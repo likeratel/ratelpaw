@@ -1,0 +1,412 @@
+import type { ClipboardItem, Locale, Quicklink } from "./types";
+
+// Sample results for the browser preview and Playwright: the core's built-in
+// commands plus a few apps and files that look like a real Mac's.
+
+export interface FakeCommand {
+  readonly key: string;
+  readonly titles: Readonly<Record<Locale, string>>;
+  readonly keywords: readonly string[];
+}
+
+export interface FakeApp {
+  readonly path: string;
+  /** The name Finder shows (the system language's). */
+  readonly title: string;
+  readonly aliases: readonly string[];
+  readonly color: string;
+}
+
+export interface FakeFile {
+  readonly path: string;
+  readonly folder: string;
+}
+
+export const FAKE_COMMANDS: readonly FakeCommand[] = [
+  {
+    key: "open-settings",
+    titles: { en: "Open ratelrun Settings", ko: "ratelrun 설정 열기" },
+    keywords: ["settings", "preferences", "shortcut", "설정", "단축키"],
+  },
+  {
+    key: "restart",
+    titles: { en: "Restart ratelrun", ko: "ratelrun 다시 시작" },
+    keywords: ["restart", "reload", "재시작"],
+  },
+  {
+    key: "quit",
+    titles: { en: "Quit ratelrun", ko: "ratelrun 종료" },
+    keywords: ["quit", "exit", "종료"],
+  },
+  {
+    key: "clipboard-history",
+    titles: { en: "Clipboard History", ko: "클립보드 기록" },
+    keywords: ["clipboard", "paste", "history", "클립보드", "붙여넣기"],
+  },
+];
+
+/** The window management commands (provider `window`), as in the core. */
+export const FAKE_WINDOW_COMMANDS: readonly FakeCommand[] = [
+  {
+    key: "left-half",
+    titles: { en: "Left Half", ko: "왼쪽 절반" },
+    keywords: ["left", "snap", "왼쪽"],
+  },
+  {
+    key: "right-half",
+    titles: { en: "Right Half", ko: "오른쪽 절반" },
+    keywords: ["right", "snap", "오른쪽"],
+  },
+  {
+    key: "top-half",
+    titles: { en: "Top Half", ko: "위쪽 절반" },
+    keywords: ["top", "위쪽"],
+  },
+  {
+    key: "bottom-half",
+    titles: { en: "Bottom Half", ko: "아래쪽 절반" },
+    keywords: ["bottom", "아래쪽"],
+  },
+  {
+    key: "maximize",
+    titles: { en: "Maximize Window", ko: "창 최대화" },
+    keywords: ["maximize", "fill", "최대화"],
+  },
+  {
+    key: "center",
+    titles: { en: "Center Window", ko: "창 가운데로" },
+    keywords: ["center", "middle", "가운데"],
+  },
+  {
+    key: "next-display",
+    titles: { en: "Move to Next Display", ko: "다음 디스플레이로 이동" },
+    keywords: ["display", "monitor", "디스플레이", "모니터"],
+  },
+];
+
+/** Words every window command answers to. */
+export const FAKE_WINDOW_KEYWORDS: readonly string[] = ["window", "창"];
+
+export const FAKE_WINDOW_SUBTITLES: Readonly<Record<Locale, string>> = {
+  en: "Window management",
+  ko: "창 관리",
+};
+
+/** The built-in command that switches the panel to clipboard history. */
+export const FAKE_CLIPBOARD_COMMAND_ID = "builtin:clipboard-history";
+
+export const FAKE_COMMAND_SUBTITLES: Readonly<Record<Locale, string>> = {
+  en: "ratelrun command",
+  ko: "ratelrun 명령",
+};
+
+export const FAKE_APPS: readonly FakeApp[] = [
+  {
+    path: "/Applications/Safari.app",
+    title: "Safari",
+    aliases: [],
+    color: "#1b8cf2",
+  },
+  {
+    path: "/Applications/Google Chrome.app",
+    title: "Google Chrome",
+    aliases: [],
+    color: "#e8453c",
+  },
+  {
+    path: "/System/Applications/Calculator.app",
+    title: "계산기",
+    aliases: ["Calculator"],
+    color: "#7a7a7a",
+  },
+  {
+    path: "/Applications/KakaoTalk.app",
+    title: "카카오톡",
+    aliases: ["KakaoTalk"],
+    color: "#f5c900",
+  },
+  {
+    path: "/Applications/Visual Studio Code.app",
+    title: "Visual Studio Code",
+    aliases: [],
+    color: "#2a7bd3",
+  },
+  {
+    path: "/Applications/Slack.app",
+    title: "Slack",
+    aliases: [],
+    color: "#4a154b",
+  },
+];
+
+export const FAKE_FILES: readonly FakeFile[] = [
+  {
+    path: "/Users/me/Documents/Quarterly Report.pdf",
+    folder: "~/Documents",
+  },
+  { path: "/Users/me/Downloads/report-draft.docx", folder: "~/Downloads" },
+  {
+    path: "/Users/me/Documents/세금계산서-2026.xlsx",
+    folder: "~/Documents",
+  },
+  { path: "/Users/me/Desktop/safari-bookmarks.html", folder: "~/Desktop" },
+  {
+    path: "/Users/me/Projects/ratelrun/README.md",
+    folder: "~/Projects/ratelrun",
+  },
+];
+
+/**
+ * Sample quicklinks for the preview. The core ships none by default; the
+ * fake starts with these so the panel has some to show.
+ */
+export const FAKE_QUICKLINKS: readonly Quicklink[] = [
+  {
+    id: "google",
+    name: "Google Search",
+    url: "https://www.google.com/search?q={query}",
+    keyword: "g",
+  },
+  {
+    id: "naver-dict",
+    name: "네이버 사전",
+    url: "https://dict.naver.com/search.dict?query={query}",
+    keyword: "nd",
+  },
+  {
+    id: "github",
+    name: "GitHub Notifications",
+    url: "https://github.com/notifications",
+  },
+];
+
+/** What a fake script does when it runs. */
+export type FakeScriptBehavior =
+  | {
+      readonly kind: "succeed";
+      readonly output: (argument: string | null) => string;
+    }
+  | {
+      readonly kind: "fail";
+      readonly exitCode: number;
+      readonly output: string;
+    }
+  | { readonly kind: "timeout"; readonly output: string }
+  | { readonly kind: "notExecutable" };
+
+export interface FakeScript {
+  readonly file: string;
+  readonly title: string;
+  readonly description: string | null;
+  readonly mode: "output" | "silent";
+  /** The argument placeholder, if it takes one. */
+  readonly argument: string | null;
+  readonly keywords: readonly string[];
+  readonly timeoutSeconds: number;
+  readonly behavior: FakeScriptBehavior;
+}
+
+/** Sample scripts in `<app data>/scripts`, with what they do. */
+export const FAKE_SCRIPTS: readonly FakeScript[] = [
+  {
+    file: "say-hello.sh",
+    title: "Say Hello",
+    description: "Greets someone",
+    mode: "output",
+    argument: "Name",
+    keywords: ["greet", "인사"],
+    timeoutSeconds: 30,
+    behavior: {
+      kind: "succeed",
+      output: (argument) => `Hello, ${argument ?? "world"}!\n`,
+    },
+  },
+  {
+    file: "disk-usage.sh",
+    title: "Disk Usage",
+    description: null,
+    mode: "output",
+    argument: null,
+    keywords: ["df", "storage"],
+    timeoutSeconds: 30,
+    behavior: {
+      kind: "fail",
+      exitCode: 1,
+      output:
+        "Filesystem   Size  Used\n/dev/disk3s1  460G  301G\ndf: /Volumes/Backup: No such file\n",
+    },
+  },
+  {
+    file: "clean-downloads.sh",
+    title: "Clean Downloads",
+    description: "Moves old downloads to the Trash",
+    mode: "silent",
+    argument: null,
+    keywords: ["tidy"],
+    timeoutSeconds: 30,
+    behavior: { kind: "succeed", output: () => "" },
+  },
+  {
+    file: "deploy-site.sh",
+    title: "Deploy Site",
+    description: null,
+    mode: "silent",
+    argument: "Branch",
+    keywords: ["publish"],
+    timeoutSeconds: 30,
+    behavior: { kind: "fail", exitCode: 2, output: "rejected\n" },
+  },
+  {
+    file: "backup-photos.sh",
+    title: "Backup Photos",
+    description: null,
+    mode: "silent",
+    argument: null,
+    keywords: [],
+    timeoutSeconds: 30,
+    behavior: { kind: "timeout", output: "" },
+  },
+  {
+    file: "nightly-build.sh",
+    title: "Nightly Build",
+    description: null,
+    mode: "output",
+    argument: null,
+    keywords: [],
+    timeoutSeconds: 10,
+    behavior: { kind: "timeout", output: "step 1\nstep 2\n" },
+  },
+  {
+    file: "draft.sh",
+    title: "Draft Script",
+    description: null,
+    mode: "output",
+    argument: null,
+    keywords: [],
+    timeoutSeconds: 30,
+    behavior: { kind: "notExecutable" },
+  },
+];
+
+/** The default script folder the fake reports. */
+export const FAKE_SCRIPT_FOLDER =
+  "/Users/me/Library/Application Support/dev.harry.ratelrun/scripts";
+
+interface FakeClip {
+  readonly text?: string;
+  readonly image?: {
+    readonly color: string;
+    readonly width: number;
+    readonly height: number;
+  };
+  readonly sourceApp: string | null;
+  readonly minutesAgo: number;
+}
+
+const FAKE_CLIPS: readonly FakeClip[] = [
+  {
+    text: 'git commit -m "feat: clipboard history"',
+    sourceApp: "Terminal",
+    minutesAgo: 1,
+  },
+  {
+    image: { color: "#3a7bd5", width: 1280, height: 800 },
+    sourceApp: "Screenshot",
+    minutesAgo: 5,
+  },
+  {
+    text: "https://example.com/ratelrun/docs",
+    sourceApp: "Safari",
+    minutesAgo: 20,
+  },
+  {
+    text: "회의록: 다음 주 화요일 오후 2시, 3층 회의실",
+    sourceApp: "메모",
+    minutesAgo: 60,
+  },
+  {
+    text: '{\n  "name": "ratelrun",\n  "private": true,\n  "version": "0.1.0"\n}',
+    sourceApp: "Visual Studio Code",
+    minutesAgo: 180,
+  },
+];
+
+const MS_PER_MINUTE = 60_000;
+
+function fakeThumbnail(color: string, width: number, height: number): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">` +
+    `<rect width="${width}" height="${height}" fill="${color}"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+/** Sample clipboard history, newest first, as the core would list it. */
+export function fakeClipboardItems(now: number): ClipboardItem[] {
+  return FAKE_CLIPS.map((clip, index) => ({
+    id: String(FAKE_CLIPS.length - index),
+    kind: clip.image ? "image" : "text",
+    text: clip.text ?? null,
+    textLength: clip.text === undefined ? null : Array.from(clip.text).length,
+    image: clip.image
+      ? {
+          url: fakeThumbnail(
+            clip.image.color,
+            clip.image.width,
+            clip.image.height,
+          ),
+          width: clip.image.width,
+          height: clip.image.height,
+        }
+      : null,
+    sourceApp: clip.sourceApp,
+    copiedAt: now - clip.minutesAgo * MS_PER_MINUTE,
+  }));
+}
+
+/** A rounded square with the app's initial, standing in for its icon. */
+export function fakeIcon(app: FakeApp): string {
+  const letter = Array.from(app.title)[0] ?? "?";
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">` +
+    `<rect width="64" height="64" rx="14" fill="${app.color}"/>` +
+    `<text x="32" y="43" font-size="30" font-family="sans-serif" ` +
+    `text-anchor="middle" fill="#fff">${letter}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+export function fileName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
+}
+
+const SYLLABLE_FIRST = 0xac00;
+const SYLLABLE_LAST = 0xd7a3;
+const SYLLABLES_PER_INITIAL = 21 * 28;
+const INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+
+function initialOf(character: string): string | null {
+  const code = character.codePointAt(0) ?? 0;
+  if (code < SYLLABLE_FIRST || code > SYLLABLE_LAST) return null;
+  return INITIALS[Math.floor((code - SYLLABLE_FIRST) / SYLLABLES_PER_INITIAL)];
+}
+
+/**
+ * A small stand-in for the core's matcher: case-insensitive substring, where
+ * a lone initial consonant also matches a syllable starting with it
+ * (`ㄱㅅㄱ` → 계산기). Layout conversion and ranking are the core's job.
+ */
+export function fakeMatches(query: string, text: string): boolean {
+  const wanted = Array.from(query.normalize("NFC").toLowerCase());
+  const found = Array.from(text.normalize("NFC").toLowerCase());
+  if (wanted.length === 0) return true;
+  for (let start = 0; start + wanted.length <= found.length; start += 1) {
+    const matches = wanted.every((character, offset) => {
+      const candidate = found[start + offset];
+      return (
+        candidate === character ||
+        (INITIALS.includes(character) && initialOf(candidate) === character)
+      );
+    });
+    if (matches) return true;
+  }
+  return false;
+}

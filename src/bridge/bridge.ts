@@ -1,0 +1,86 @@
+import type {
+  Bootstrap,
+  ClipboardPage,
+  IpcError,
+  PanelModePayload,
+  PasteOutcome,
+  ScriptOutput,
+  SearchRequest,
+  SearchResponse,
+  SearchUpdated,
+  Settings,
+} from "./types";
+
+export type Unlisten = () => void;
+export type Listener<T> = (payload: T) => void;
+
+/** Everything the web UI may ask of the core. See CONTRACT.md. */
+export interface Bridge {
+  getBootstrap(): Promise<Bootstrap>;
+  search(request: SearchRequest): Promise<SearchResponse>;
+  /**
+   * Runs a result, with the argument typed for it (scripts, quicklinks).
+   * An output-mode script answers with its output; everything else with null.
+   */
+  runResult(id: string, argument?: string | null): Promise<ScriptOutput | null>;
+  revealResult(id: string): Promise<void>;
+  hidePanel(): Promise<void>;
+  saveSettings(settings: Settings): Promise<Settings>;
+  openSettings(): Promise<void>;
+  quitApp(): Promise<void>;
+  /** Clipboard items whose text or source app contains `query`, newest first. */
+  listClipboard(query: string): Promise<ClipboardPage>;
+  /** Puts the item on the clipboard and pastes it into the previous app. */
+  pasteClip(id: string): Promise<PasteOutcome>;
+  /** Puts the item on the clipboard and hides the panel. */
+  copyClip(id: string): Promise<void>;
+  deleteClip(id: string): Promise<void>;
+  clearClipboard(): Promise<void>;
+  setClipboardRecording(enabled: boolean): Promise<Settings>;
+  /**
+   * macOS: asks for the Accessibility permission (at the user's request),
+   * which pasting and window commands need.
+   */
+  requestPastePermission(): Promise<void>;
+  /**
+   * Settings window: lets the user pick the script folder with the system
+   * dialog. The folder (not saved yet), or null if they cancelled.
+   */
+  chooseScriptFolder(): Promise<string | null>;
+  /**
+   * Settings window: lets the user pick an app; what `excludedApps` should
+   * hold for it (macOS bundle id, Windows executable name), or null.
+   */
+  chooseExcludedApp(): Promise<string | null>;
+  /** Settings window: shows the script folder in use in Finder/Explorer. */
+  openScriptFolder(): Promise<void>;
+  onSettingsChanged(listener: Listener<Settings>): Promise<Unlisten>;
+  onPanelShown(listener: Listener<PanelModePayload>): Promise<Unlisten>;
+  onPanelModeRequested(listener: Listener<PanelModePayload>): Promise<Unlisten>;
+  onSearchUpdated(listener: Listener<SearchUpdated>): Promise<Unlisten>;
+  /** A window command started by a global shortcut failed. */
+  onWindowCommandFailed(listener: Listener<IpcError>): Promise<Unlisten>;
+}
+
+/** Rejected value of every bridge call, mirroring the contract's IpcError. */
+export class BridgeError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "BridgeError";
+    this.code = code;
+  }
+}
+
+export const UNKNOWN_ERROR_CODE = "unknown";
+export const INVALID_RESPONSE_CODE = "invalid_response";
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
+export function errorCode(error: unknown): string {
+  return error instanceof BridgeError ? error.code : UNKNOWN_ERROR_CODE;
+}

@@ -1,0 +1,1011 @@
+import {
+  BridgeError,
+  type Bridge,
+  type Listener,
+  type Unlisten,
+} from "./bridge";
+import {
+  FAKE_APPS,
+  FAKE_CLIPBOARD_COMMAND_ID,
+  FAKE_COMMAND_SUBTITLES,
+  FAKE_COMMANDS,
+  FAKE_FILES,
+  FAKE_SCRIPT_FOLDER,
+  FAKE_SCRIPTS,
+  FAKE_WINDOW_COMMANDS,
+  FAKE_WINDOW_KEYWORDS,
+  FAKE_WINDOW_SUBTITLES,
+  fakeClipboardItems,
+  fakeIcon,
+  fakeMatches,
+  fileName,
+  type FakeCommand,
+  type FakeScript,
+} from "./fakeData";
+import { buildQuicklinkUrl, foldKeyword, needsQuery } from "./quicklink";
+
+/** Control characters (Unicode Cc): a keyword's query may not hold one. */
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+import {
+  argumentSchema,
+  clipboardQuerySchema,
+  clipIdSchema,
+  defaultSettings,
+  MAX_CLIPBOARD_ITEMS,
+  MAX_RESULTS,
+  resultIdSchema,
+  searchRequestSchema,
+  settingsSchema,
+  ACCESSIBILITY_REQUIRED_CODE,
+  SCRIPT_FAILED_CODE,
+  SCRIPT_MISSED_CODE,
+  SCRIPT_RUNNING_CODE,
+  SHORTCUT_ACTIONS,
+  SHORTCUT_UNAVAILABLE_CODE,
+  WINDOW_COMMAND_FAILED_CODE,
+  WINDOW_MISSED_CODE,
+  type Bootstrap,
+  type ClipboardItem,
+  type IpcError,
+  type Locale,
+  type PanelMode,
+  type PanelModePayload,
+  type PasteOutcome,
+  type Platform,
+  type Quicklink,
+  type ScriptOutput,
+  type SearchResponse,
+  type SearchResult,
+  type SearchUpdated,
+  type Settings,
+  type ShortcutAction,
+} from "./types";
+
+// In-memory stand-in for the core, used in a plain browser and in Playwright.
+// It validates input like the core does, offers the same built-in and window
+// commands plus sample apps, files and clipboard history, accepts only result and
+// clipboard ids it returned, and records what the UI asked for so tests can
+// check it.
+
+/** The folder the fake's folder dialog picks unless told otherwise. */
+export const FAKE_CHOSEN_FOLDER = "/Users/me/Scripts";
+
+/** Shortcuts the fake core pretends another app already owns. */
+export const FAKE_TAKEN_SHORTCUTS: readonly string[] = ["CmdOrCtrl+Q"];
+/** Files are looked up from this many characters on, as in the core. */
+export const FAKE_MIN_FILE_QUERY = 2;
+
+type Channel<T> = Set<Listener<T>>;
+
+export interface FakeSnapshot {
+  readonly settings: Settings;
+  /** Result ids the UI ran, oldest first. */
+  readonly ran: readonly string[];
+  /** Result ids the UI asked to show in Finder/Explorer, oldest first. */
+  readonly revealed: readonly string[];
+  /** How many times the UI asked to hide the panel. */
+  readonly hidden: number;
+  /** Queries the UI searched for, oldest first. */
+  readonly queries: readonly string[];
+  /** Clipboard ids put back on the clipboard (paste or copy), oldest first. */
+  readonly clipsCopied: readonly string[];
+  /** Clipboard ids pasted into the previous app, oldest first. */
+  readonly clipsPasted: readonly string[];
+  readonly clipsDeleted: readonly string[];
+  /** How many times the whole history was cleared. */
+  readonly clipboardCleared: number;
+  /** How many times the UI asked for the Accessibility permission. */
+  readonly permissionRequests: number;
+  /** Clipboard searches, oldest first. */
+  readonly clipboardQueries: readonly string[];
+  /** How many times the panel came back after a paste or window command failed once hidden. */
+  readonly reshown: number;
+  /** Window command ids that were applied, oldest first. */
+  readonly windowsArranged: readonly string[];
+  /** URLs quicklinks opened, oldest first. */
+  readonly opened: readonly string[];
+  /** Scripts that ran, with their argument, oldest first. */
+  readonly scriptRuns: readonly FakeScriptRun[];
+  /** How many times the settings window showed the script folder. */
+  readonly scriptFolderOpens: number;
+}
+
+export interface FakeScriptRun {
+  readonly id: string;
+  readonly argument: string | null;
+}
+
+/**
+ * When the next window command fails: with the panel still open (the
+ * window cannot be arranged), after the panel hid (it comes back with the
+ * error), or after it hid while the user moved on (it stays hidden).
+ */
+export type FakeWindowFailure = "beforeHide" | "afterHide" | "focusLost";
+
+export interface FakeBridgeControls {
+  /** The panel appeared, in launcher mode unless told otherwise. */
+  emitPanelShown(mode?: PanelMode): void;
+  /** The clipboard shortcut was pressed while the panel was in front. */
+  emitPanelModeRequested(mode: PanelMode): void;
+  /** Whether Accessibility is granted (macOS): pasting and window commands. */
+  setPasteAllowed(allowed: boolean): void;
+  /** Whether an app was in front before the panel opened. */
+  setPasteTarget(present: boolean): void;
+  /** The next window command fails at `stage`. */
+  failNextWindowCommand(stage: FakeWindowFailure): void;
+  /**
+   * A window shortcut failed while the panel was closed: the core opens
+   * the panel and sends `window-command-failed`.
+   */
+  failWindowShortcut(code: string, message: string): void;
+  /**
+   * A window shortcut failed while the panel was in front: the core sends
+   * `window-command-failed` without reopening it.
+   */
+  emitWindowCommandFailed(code: string, message: string): void;
+  /** The next paste, copy or delete fails with this error. */
+  failNextClipAction(code: string, message: string): void;
+  /**
+   * The next paste fails after the panel was hidden for it (the previous
+   * app did not come back, or the keys could not be sent): the core shows
+   * the panel again and answers with the error.
+   */
+  failNextPasteAfterHide(): void;
+  /**
+   * The next paste fails after the panel was hidden, while the user had
+   * moved on to another app: the panel stays hidden (`focusLost`).
+   */
+  loseFocusOnNextPaste(): void;
+  /** Makes every later paste answer after `ms` milliseconds (the focus wait). */
+  setPasteDelay(ms: number): void;
+  /** Makes every later clipboard list answer after `ms` milliseconds. */
+  setClipboardListDelay(ms: number): void;
+  /** Recording is paused or resumed from the panel (another window). */
+  setRecordingFromPanel(enabled: boolean): void;
+  /** Makes every later search answer after `ms` milliseconds. */
+  setSearchDelay(ms: number): void;
+  /** Makes every later search fail with `message`; null makes them work again. */
+  setSearchError(message: string | null): void;
+  /**
+   * Files arrive `ms` after the first answer, like Spotlight's late
+   * results: the answer is incomplete and `search-updated` follows. 0 (the
+   * default) answers with files at once.
+   */
+  setFileDelay(ms: number): void;
+  /**
+   * Late files rank above the rows answered first, as a file named exactly
+   * like the query would in the core.
+   */
+  setLateFilesFirst(first: boolean): void;
+  /**
+   * When `search-updated` for late files is sent: after the answer (the
+   * usual case), before it (the event overtook the answer), or never (the
+   * announcement was lost; the answer stays incomplete however often the
+   * query is searched).
+   */
+  setLateTiming(timing: FakeLateTiming): void;
+  /** The next `runResult` call fails with this error. */
+  failNextRun(code: string, message: string): void;
+  /** Makes every later script run take `ms` milliseconds. */
+  setScriptDelay(ms: number): void;
+  /**
+   * The panel is closed while the next script runs: its output comes back
+   * `deferred`, a silent failure as `script_missed`.
+   */
+  closePanelDuringNextScript(): void;
+  /** What the next folder or app dialog answers: a value, or null (cancelled). */
+  setNextChoice(choice: string | null): void;
+  /** The next dialog, or opening the script folder, fails with this error. */
+  failNextChoice(code: string, message: string): void;
+  /** The next "clear clipboard history" fails with this error. */
+  failNextClear(code: string, message: string): void;
+  snapshot(): FakeSnapshot;
+}
+
+export type FakeLateTiming = "after" | "before" | "never";
+
+export interface FakeBridge extends Bridge {
+  controls: FakeBridgeControls;
+}
+
+export interface FakeBridgeOptions {
+  /** Shortcuts reported as not registered at launch. */
+  readonly unavailable?: readonly ShortcutAction[];
+  /** The settings file "could not be read": defaults until saved. */
+  readonly settingsUnreadable?: boolean;
+  /** Window management apps reported as running. */
+  readonly windowManagers?: readonly string[];
+  /** Quicklinks the settings start with (the core's default is none). */
+  readonly quicklinks?: readonly Quicklink[];
+  /** Stored quicklinks "left out at launch" (they could not be used). */
+  readonly droppedQuicklinks?: number;
+  /** The script folder "is inside Downloads". */
+  readonly scriptFolderShared?: boolean;
+  /** Script folder entries "refused" by the scan. */
+  readonly scriptsLeftOut?: Bootstrap["scriptsLeftOut"];
+  /** How many were refused in all; defaults to those listed. */
+  readonly scriptsLeftOutTotal?: number;
+}
+
+function emit<T>(channel: Channel<T>, payload: T): void {
+  channel.forEach((listener) => listener(payload));
+}
+
+function listenTo<T>(channel: Channel<T>, listener: Listener<T>): Unlisten {
+  channel.add(listener);
+  return () => {
+    channel.delete(listener);
+  };
+}
+
+function invalid(message: string): BridgeError {
+  return new BridgeError("invalid_argument", message);
+}
+
+function unknownResult(): BridgeError {
+  return new BridgeError(
+    "unknown_result",
+    "That result is no longer available.",
+  );
+}
+
+const PRIMARY_MODIFIERS: ReadonlySet<string> = new Set([
+  "cmdorctrl",
+  "commandorcontrol",
+  "cmd",
+  "command",
+  "super",
+  "meta",
+  "ctrl",
+  "control",
+  "alt",
+  "option",
+]);
+
+/** Mirrors the core: a global shortcut needs more than Shift. */
+function hasPrimaryModifier(accelerator: string): boolean {
+  const parts = accelerator.split("+").map((part) => part.toLowerCase());
+  return parts.slice(0, -1).some((part) => PRIMARY_MODIFIERS.has(part));
+}
+
+function commandMatches(command: FakeCommand, query: string): boolean {
+  if (query === "") return true;
+  return [command.titles.en, command.titles.ko, ...command.keywords].some(
+    (text) => fakeMatches(query, text),
+  );
+}
+
+/** Window commands are only found by typing, as in the core. */
+function windowResults(query: string, locale: Locale): SearchResult[] {
+  if (query === "") return [];
+  return FAKE_WINDOW_COMMANDS.filter((command) =>
+    [
+      command.titles.en,
+      command.titles.ko,
+      ...command.keywords,
+      ...FAKE_WINDOW_KEYWORDS,
+    ].some((text) => fakeMatches(query, text)),
+  ).map((command) => ({
+    id: `window:${command.key}`,
+    title: command.titles[locale],
+    subtitle: FAKE_WINDOW_SUBTITLES[locale],
+    kind: "command",
+    icon: null,
+    revealable: false,
+    argument: null,
+  }));
+}
+
+function commandResults(query: string, locale: Locale): SearchResult[] {
+  return FAKE_COMMANDS.filter((command) => commandMatches(command, query)).map(
+    (command) => ({
+      id: `builtin:${command.key}`,
+      title: command.titles[locale],
+      subtitle: FAKE_COMMAND_SUBTITLES[locale],
+      kind: "command",
+      icon: null,
+      revealable: false,
+      argument: null,
+    }),
+  );
+}
+
+/** Apps need a query, as in the core: an empty one lists commands only. */
+function appResults(query: string): SearchResult[] {
+  if (query === "") return [];
+  return FAKE_APPS.filter((app) =>
+    [app.title, ...app.aliases].some((name) => fakeMatches(query, name)),
+  ).map((app) => ({
+    id: `app:${app.path}`,
+    title: app.title,
+    subtitle: null,
+    kind: "app",
+    icon: fakeIcon(app),
+    revealable: true,
+    argument: null,
+  }));
+}
+
+const FAKE_SCRIPT_SUBTITLES: Readonly<Record<Locale, string>> = {
+  en: "Script",
+  ko: "스크립트",
+};
+
+const FAKE_QUERY_PLACEHOLDERS: Readonly<Record<Locale, string>> = {
+  en: "Query",
+  ko: "검색어",
+};
+
+/** Scripts are only found by typing, as in the core. */
+function scriptResults(query: string, locale: Locale): SearchResult[] {
+  if (query === "") return [];
+  return FAKE_SCRIPTS.filter((script) =>
+    [script.title, script.file, ...script.keywords].some((text) =>
+      fakeMatches(query, text),
+    ),
+  ).map((script) => ({
+    id: `script:${script.file}`,
+    title: script.title,
+    subtitle: script.description ?? FAKE_SCRIPT_SUBTITLES[locale],
+    kind: "script",
+    icon: null,
+    revealable: true,
+    argument:
+      script.argument === null
+        ? null
+        : { placeholder: script.argument, required: false, value: null },
+  }));
+}
+
+function quicklinkResult(
+  link: Quicklink,
+  locale: Locale,
+  value: string | null,
+): SearchResult {
+  return {
+    id: `quicklink:${link.id}`,
+    title: link.name,
+    subtitle: link.url,
+    kind: "quicklink",
+    icon: null,
+    revealable: false,
+    argument: needsQuery(link.url)
+      ? { placeholder: FAKE_QUERY_PLACEHOLDERS[locale], required: true, value }
+      : null,
+  };
+}
+
+/**
+ * Quicklinks found by name or keyword, and `<keyword> <query>` as the
+ * keyword's link with the query filled in (first, as the core ranks it).
+ */
+function quicklinkResults(
+  links: readonly Quicklink[],
+  raw: string,
+  locale: Locale,
+): { readonly prefixed: SearchResult[]; readonly others: SearchResult[] } {
+  const query = raw.toLowerCase();
+  if (query === "") return { prefixed: [], others: [] };
+  const split = /^(\S+)\s+(\S.*)$/su.exec(raw);
+  const chosen =
+    split === null
+      ? undefined
+      : links.find(
+          (link) =>
+            needsQuery(link.url) &&
+            link.keyword !== undefined &&
+            foldKeyword(link.keyword) === foldKeyword(split[1]) &&
+            !CONTROL.test(split[2]),
+        );
+  const prefixed =
+    chosen && split ? [quicklinkResult(chosen, locale, split[2])] : [];
+  const others = links
+    .filter(
+      (link) =>
+        link !== chosen &&
+        [link.name, link.keyword ?? ""].some(
+          (text) => text !== "" && fakeMatches(query, text),
+        ),
+    )
+    .map((link) => quicklinkResult(link, locale, null));
+  return { prefixed, others };
+}
+
+function fileResults(query: string): SearchResult[] {
+  if (Array.from(query).length < FAKE_MIN_FILE_QUERY) return [];
+  return FAKE_FILES.filter((file) =>
+    fakeMatches(query, fileName(file.path)),
+  ).map((file) => ({
+    id: `file:${file.path}`,
+    title: fileName(file.path),
+    subtitle: file.folder,
+    kind: "file",
+    icon: null,
+    revealable: true,
+    argument: null,
+  }));
+}
+
+export function createFakeBridge(
+  platform: Platform = "macos",
+  options: FakeBridgeOptions = {},
+): FakeBridge {
+  let settings: Settings = {
+    ...defaultSettings(platform),
+    quicklinks: [...(options.quicklinks ?? [])],
+  };
+  let unavailable: ShortcutAction[] = [...(options.unavailable ?? [])];
+  let ran: string[] = [];
+  let revealed: string[] = [];
+  let queries: string[] = [];
+  let hidden = 0;
+  let nextRunError: BridgeError | null = null;
+  let searchDelayMs = 0;
+  let searchError: string | null = null;
+  let fileDelayMs = 0;
+  let lateFilesFirst = false;
+  let lateTiming: FakeLateTiming = "after";
+  /** The largest request sequence seen, as the core tracks it. */
+  let newestSequence = 0;
+  /** The query whose late files are in, as the core's late-answer cache. */
+  let filesReadyFor: string | null = null;
+  /** Ids returned by searches; only these may be run, as in the core. */
+  const issued = new Map<string, SearchResult>();
+  let clips: ClipboardItem[] = fakeClipboardItems(Date.now());
+  /** Clipboard ids returned by lists; only these are accepted. */
+  const issuedClips = new Set<string>();
+  let pasteAllowed = true;
+  let pasteTarget = true;
+  let clipsCopied: string[] = [];
+  let clipsPasted: string[] = [];
+  let clipsDeleted: string[] = [];
+  let clipboardCleared = 0;
+  let permissionRequests = 0;
+  let clipboardQueries: string[] = [];
+  let nextClipError: BridgeError | null = null;
+  let failPasteAfterHide = false;
+  let loseFocusOnPaste = false;
+  let clipboardListDelayMs = 0;
+  let pasteDelayMs = 0;
+  let settingsUnreadable = options.settingsUnreadable ?? false;
+  let droppedQuicklinks = options.droppedQuicklinks ?? 0;
+  let reshown = 0;
+  let windowsArranged: string[] = [];
+  let nextWindowFailure: FakeWindowFailure | null = null;
+  let opened: string[] = [];
+  let scriptRuns: FakeScriptRun[] = [];
+  let scriptDelayMs = 0;
+  let closePanelDuringScript = false;
+  /** What the next dialog answers; undefined uses the defaults below. */
+  let nextChoice: string | null | undefined;
+  let nextChoiceError: BridgeError | null = null;
+  let nextClearError: BridgeError | null = null;
+  let scriptFolderOpens = 0;
+  /** Scripts running now, as the core refuses to start one twice. */
+  const runningScripts = new Set<string>();
+  const settingsChannel: Channel<Settings> = new Set();
+  const panelChannel: Channel<PanelModePayload> = new Set();
+  const modeChannel: Channel<PanelModePayload> = new Set();
+  const updatedChannel: Channel<SearchUpdated> = new Set();
+  const windowFailedChannel: Channel<IpcError> = new Set();
+
+  const controls: FakeBridgeControls = {
+    emitPanelShown: (mode = "launcher") => {
+      newestSequence = 0;
+      emit(panelChannel, { mode });
+    },
+    emitPanelModeRequested: (mode) => {
+      emit(modeChannel, { mode });
+    },
+    setPasteAllowed: (allowed) => {
+      pasteAllowed = allowed;
+    },
+    setPasteTarget: (present) => {
+      pasteTarget = present;
+    },
+    failNextWindowCommand: (stage) => {
+      nextWindowFailure = stage;
+    },
+    failWindowShortcut: (code, message) => {
+      newestSequence = 0;
+      emit(panelChannel, { mode: "launcher" });
+      emit(windowFailedChannel, { code, message });
+    },
+    emitWindowCommandFailed: (code, message) => {
+      emit(windowFailedChannel, { code, message });
+    },
+    failNextClipAction: (code, message) => {
+      nextClipError = new BridgeError(code, message);
+    },
+    failNextPasteAfterHide: () => {
+      failPasteAfterHide = true;
+    },
+    loseFocusOnNextPaste: () => {
+      loseFocusOnPaste = true;
+    },
+    setPasteDelay: (ms) => {
+      pasteDelayMs = ms;
+    },
+    setClipboardListDelay: (ms) => {
+      clipboardListDelayMs = ms;
+    },
+    setRecordingFromPanel: (enabled) => {
+      saveRecording(enabled);
+    },
+    setSearchDelay: (ms) => {
+      searchDelayMs = ms;
+    },
+    setSearchError: (message) => {
+      searchError = message;
+    },
+    setFileDelay: (ms) => {
+      fileDelayMs = ms;
+      filesReadyFor = null;
+    },
+    setLateFilesFirst: (first) => {
+      lateFilesFirst = first;
+    },
+    setLateTiming: (timing) => {
+      lateTiming = timing;
+    },
+    failNextRun: (code, message) => {
+      nextRunError = new BridgeError(code, message);
+    },
+    setScriptDelay: (ms) => {
+      scriptDelayMs = ms;
+    },
+    closePanelDuringNextScript: () => {
+      closePanelDuringScript = true;
+    },
+    setNextChoice: (choice) => {
+      nextChoice = choice;
+    },
+    failNextChoice: (code, message) => {
+      nextChoiceError = new BridgeError(code, message);
+    },
+    failNextClear: (code, message) => {
+      nextClearError = new BridgeError(code, message);
+    },
+    snapshot: () => ({
+      settings,
+      ran,
+      revealed,
+      hidden,
+      queries,
+      clipsCopied,
+      clipsPasted,
+      clipsDeleted,
+      clipboardCleared,
+      permissionRequests,
+      clipboardQueries,
+      reshown,
+      windowsArranged,
+      opened,
+      scriptRuns,
+      scriptFolderOpens,
+    }),
+  };
+
+  function throwChoiceError(): void {
+    if (nextChoiceError === null) return;
+    const error = nextChoiceError;
+    nextChoiceError = null;
+    throw error;
+  }
+
+  /** The dialog's answer: the one set by `setNextChoice`, else `fallback`. */
+  function choose(fallback: string): string | null {
+    throwChoiceError();
+    const choice = nextChoice === undefined ? fallback : nextChoice;
+    nextChoice = undefined;
+    return choice;
+  }
+
+  function filesAreLate(raw: string): boolean {
+    const files = fileResults(raw.trim().toLowerCase());
+    return fileDelayMs > 0 && files.length > 0 && filesReadyFor !== raw;
+  }
+
+  /** Sends `search-updated` for late files, as the core would. */
+  function announceLater(raw: string, sequence: number): void {
+    if (lateTiming === "never") return;
+    setTimeout(() => {
+      // Like the core: not announced once a newer search was seen.
+      if (newestSequence > sequence) return;
+      filesReadyFor = raw;
+      emit(updatedChannel, { query: raw });
+    }, fileDelayMs);
+  }
+
+  function respond(raw: string, locale: Locale, late: boolean): SearchResponse {
+    const query = raw.trim().toLowerCase();
+    const files = fileResults(query);
+    const links = quicklinkResults(settings.quicklinks, raw.trim(), locale);
+    const matched = [
+      ...appResults(query),
+      ...scriptResults(query, locale),
+      ...links.others,
+      ...windowResults(query, locale),
+      ...commandResults(query, locale),
+    ];
+    // Like the core: a link filled in by its keyword ranks just below an
+    // exact title.
+    const exact = matched.filter(
+      (result) => result.title.toLowerCase() === query,
+    );
+    const others = [
+      ...exact,
+      ...links.prefixed,
+      ...matched.filter((result) => !exact.includes(result)),
+    ];
+    const shownFiles = late ? [] : files;
+    const filesFirst = lateFilesFirst && fileDelayMs > 0;
+    const results = (
+      filesFirst ? [...shownFiles, ...others] : [...others, ...shownFiles]
+    ).slice(0, MAX_RESULTS);
+    results.forEach((result) => issued.set(result.id, result));
+    return { results, complete: !late };
+  }
+
+  function issuedResult(id: string): SearchResult {
+    const parsed = resultIdSchema.safeParse(id);
+    if (!parsed.success) throw invalid("Invalid result id");
+    const result = issued.get(parsed.data);
+    if (!result) throw unknownResult();
+    return result;
+  }
+
+  function issuedClip(id: string): ClipboardItem {
+    if (nextClipError) {
+      const error = nextClipError;
+      nextClipError = null;
+      throw error;
+    }
+    const parsed = clipIdSchema.safeParse(id);
+    if (!parsed.success)
+      throw invalid("A clipboard id must be a positive number.");
+    const clip = clips.find((item) => item.id === parsed.data);
+    if (!issuedClips.has(parsed.data) || !clip)
+      throw new BridgeError(
+        "unknown_result",
+        "That clipboard item is no longer available.",
+      );
+    return clip;
+  }
+
+  /** Puts a clip back on the clipboard: it moves to the top. */
+  function putBack(clip: ClipboardItem): void {
+    clipsCopied = [...clipsCopied, clip.id];
+    clips = [
+      { ...clip, copiedAt: Date.now() },
+      ...clips.filter((item) => item.id !== clip.id),
+    ];
+  }
+
+  /** A window command, as `window::run_from_panel` runs it. */
+  function arrangeWindow(id: string): void {
+    if (!pasteAllowed)
+      throw new BridgeError(
+        ACCESSIBILITY_REQUIRED_CODE,
+        "ratelrun needs the Accessibility permission to move windows.",
+      );
+    if (!pasteTarget)
+      throw new BridgeError(
+        WINDOW_COMMAND_FAILED_CODE,
+        "There is no window to arrange.",
+      );
+    const failure = nextWindowFailure;
+    nextWindowFailure = null;
+    if (failure === "beforeHide")
+      throw new BridgeError(
+        WINDOW_COMMAND_FAILED_CODE,
+        "A full-screen window can't be arranged.",
+      );
+    hidden += 1;
+    if (failure === "afterHide") {
+      reshown += 1;
+      throw new BridgeError(
+        WINDOW_COMMAND_FAILED_CODE,
+        "The window couldn't be moved.",
+      );
+    }
+    if (failure === "focusLost")
+      throw new BridgeError(
+        WINDOW_MISSED_CODE,
+        "The window couldn't be moved.",
+      );
+    ran = [...ran, id];
+    windowsArranged = [...windowsArranged, id];
+  }
+
+  /** A quicklink with its query, as `Action::bind` and `open_url` do it. */
+  function openQuicklink(result: SearchResult, argument: string | null): void {
+    const link = settings.quicklinks.find(
+      (candidate) => `quicklink:${candidate.id}` === result.id,
+    );
+    if (!link) throw unknownResult();
+    const needs = needsQuery(link.url);
+    if (needs && (argument === null || argument.trim() === ""))
+      throw invalid("This quicklink needs a query.");
+    if (!needs && argument !== null)
+      throw invalid("This quicklink takes no query.");
+    const url = buildQuicklinkUrl(link.url, needs ? argument : null);
+    if (url === null)
+      throw new BridgeError("open_failed", "The link could not be opened.");
+    opened = [...opened, url];
+    ran = [...ran, result.id];
+    hidden += 1;
+  }
+
+  /** A script run, as `scripts::run_from_panel` reports it. */
+  async function runScript(
+    script: FakeScript,
+    id: string,
+    argument: string | null,
+  ): Promise<ScriptOutput | null> {
+    if (argument !== null && script.argument === null)
+      throw invalid("This result takes no argument.");
+    if (runningScripts.has(script.file))
+      throw new BridgeError(
+        SCRIPT_RUNNING_CODE,
+        `“${script.title}” is still running.`,
+      );
+    const behavior = script.behavior;
+    if (behavior.kind === "notExecutable")
+      throw new BridgeError(
+        SCRIPT_FAILED_CODE,
+        `“${script.title}” isn't executable. Make it executable with chmod +x.`,
+      );
+    runningScripts.add(script.file);
+    try {
+      if (scriptDelayMs > 0)
+        await new Promise((resolve) => setTimeout(resolve, scriptDelayMs));
+    } finally {
+      runningScripts.delete(script.file);
+    }
+    const panelClosed = closePanelDuringScript;
+    closePanelDuringScript = false;
+    scriptRuns = [...scriptRuns, { id, argument }];
+    ran = [...ran, id];
+    const timedOut = behavior.kind === "timeout";
+    const exitCode =
+      behavior.kind === "fail" ? behavior.exitCode : timedOut ? null : 0;
+    const output =
+      behavior.kind === "succeed" ? behavior.output(argument) : behavior.output;
+    if (script.mode === "output")
+      return {
+        title: script.title,
+        exitCode,
+        timedOut,
+        timeoutSeconds: script.timeoutSeconds,
+        output,
+        truncated: false,
+        deferred: panelClosed,
+      };
+    if (exitCode === 0) {
+      if (!panelClosed) hidden += 1;
+      return null;
+    }
+    const message = timedOut
+      ? `“${script.title}” was stopped after ${script.timeoutSeconds} seconds.`
+      : `“${script.title}” failed with exit code ${exitCode}.`;
+    throw new BridgeError(
+      panelClosed ? SCRIPT_MISSED_CODE : SCRIPT_FAILED_CODE,
+      message,
+    );
+  }
+
+  function saveRecording(enabled: boolean): Settings {
+    settings = { ...settings, clipboard: { ...settings.clipboard, enabled } };
+    emit(settingsChannel, settings);
+    return settings;
+  }
+
+  return {
+    controls,
+    getBootstrap: async () => ({
+      settings,
+      platform,
+      unavailableShortcuts: unavailable,
+      settingsUnreadable,
+      windowManagers: [...(options.windowManagers ?? [])],
+      scriptFolder: settings.scripts.folder ?? FAKE_SCRIPT_FOLDER,
+      defaultScriptFolder: FAKE_SCRIPT_FOLDER,
+      scriptFolderShared: options.scriptFolderShared ?? false,
+      scriptsLeftOut: [...(options.scriptsLeftOut ?? [])],
+      scriptsLeftOutTotal:
+        options.scriptsLeftOutTotal ?? options.scriptsLeftOut?.length ?? 0,
+      droppedQuicklinks,
+    }),
+    search: async (request) => {
+      const parsed = searchRequestSchema.safeParse(request);
+      if (!parsed.success) throw invalid("Invalid search");
+      const { query, locale, sequence } = parsed.data;
+      queries = [...queries, query];
+      newestSequence = Math.max(newestSequence, sequence);
+      const late = filesAreLate(query);
+      if (late && lateTiming === "before") {
+        // The files are in and announced before this answer is delivered.
+        filesReadyFor = query;
+        emit(updatedChannel, { query });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      } else if (late) announceLater(query, sequence);
+      if (searchDelayMs > 0)
+        await new Promise((resolve) => setTimeout(resolve, searchDelayMs));
+      if (searchError !== null) throw new BridgeError("unknown", searchError);
+      return respond(query, locale, late);
+    },
+    runResult: async (id, rawArgument = null) => {
+      const result = issuedResult(id);
+      const parsedArgument = argumentSchema.safeParse(rawArgument);
+      if (!parsedArgument.success) throw invalid("Invalid argument");
+      const argument = parsedArgument.data;
+      if (nextRunError) {
+        const error = nextRunError;
+        nextRunError = null;
+        throw error;
+      }
+      if (result.kind === "quicklink") {
+        openQuicklink(result, argument);
+        return null;
+      }
+      const script = FAKE_SCRIPTS.find(
+        (candidate) => `script:${candidate.file}` === result.id,
+      );
+      if (script) return runScript(script, result.id, argument);
+      if (argument !== null) throw invalid("This result takes no argument.");
+      if (result.id.startsWith("window:")) {
+        arrangeWindow(result.id);
+        return null;
+      }
+      ran = [...ran, result.id];
+      // As in the core: the panel stays open and switches to clipboard history.
+      if (result.id === FAKE_CLIPBOARD_COMMAND_ID) {
+        emit(modeChannel, { mode: "clipboard" });
+        return null;
+      }
+      hidden += 1;
+      return null;
+    },
+    revealResult: async (id) => {
+      const result = issuedResult(id);
+      if (!result.revealable)
+        throw invalid("That result has no folder to show.");
+      revealed = [...revealed, result.id];
+      hidden += 1;
+    },
+    hidePanel: async () => {
+      hidden += 1;
+    },
+    saveSettings: async (next) => {
+      const parsed = settingsSchema.safeParse(next);
+      if (!parsed.success)
+        throw new BridgeError(
+          "invalid_settings",
+          parsed.error.issues[0]?.message ?? "Invalid settings",
+        );
+      const shortcuts = SHORTCUT_ACTIONS.map(
+        (action) => parsed.data.shortcuts[action],
+      ).filter((shortcut) => shortcut !== "");
+      for (const shortcut of shortcuts) {
+        if (!hasPrimaryModifier(shortcut))
+          throw new BridgeError(
+            "invalid_settings",
+            `"${shortcut}" needs Command, Control or Option/Alt.`,
+          );
+      }
+      if (new Set(shortcuts).size !== shortcuts.length)
+        throw new BridgeError(
+          "invalid_settings",
+          `"${shortcuts[0]}" is assigned to more than one action.`,
+        );
+      const taken = shortcuts.find((shortcut) =>
+        FAKE_TAKEN_SHORTCUTS.includes(shortcut),
+      );
+      if (taken !== undefined)
+        throw new BridgeError(
+          SHORTCUT_UNAVAILABLE_CODE,
+          `The shortcut "${taken}" is already in use or not allowed.`,
+        );
+      settings = parsed.data;
+      settingsUnreadable = false;
+      droppedQuicklinks = 0;
+      // A shorter retention applies at once, as in the core.
+      clips = clips.slice(0, settings.clipboard.maxItems);
+      // Saving retries every stored shortcut, as the core does.
+      unavailable = [];
+      emit(settingsChannel, settings);
+      return settings;
+    },
+    openSettings: async () => {
+      hidden += 1;
+    },
+    quitApp: async () => {},
+    listClipboard: async (query) => {
+      const parsed = clipboardQuerySchema.safeParse({ query });
+      if (!parsed.success) throw invalid("Invalid clipboard search");
+      clipboardQueries = [...clipboardQueries, parsed.data.query];
+      if (clipboardListDelayMs > 0)
+        await new Promise((resolve) =>
+          setTimeout(resolve, clipboardListDelayMs),
+        );
+      const wanted = parsed.data.query.trim();
+      const items = clips
+        .filter(
+          (clip) =>
+            wanted === "" ||
+            [clip.text ?? "", clip.sourceApp ?? ""].some((text) =>
+              fakeMatches(wanted, text),
+            ),
+        )
+        .slice(0, MAX_CLIPBOARD_ITEMS);
+      items.forEach((item) => issuedClips.add(item.id));
+      return {
+        items,
+        recording: settings.clipboard.enabled,
+        pasteAllowed,
+      };
+    },
+    pasteClip: async (id): Promise<PasteOutcome> => {
+      const clip = issuedClip(id);
+      putBack(clip);
+      if (!pasteAllowed) return { pasted: false, reason: "accessibility" };
+      if (!pasteTarget) return { pasted: false, reason: "noTarget" };
+      hidden += 1;
+      if (pasteDelayMs > 0)
+        await new Promise((resolve) => setTimeout(resolve, pasteDelayMs));
+      if (loseFocusOnPaste) {
+        loseFocusOnPaste = false;
+        return { pasted: false, reason: "focusLost" };
+      }
+      if (failPasteAfterHide) {
+        failPasteAfterHide = false;
+        reshown += 1;
+        throw new BridgeError(
+          "clipboard_failed",
+          "The item was copied but could not be pasted; paste it yourself.",
+        );
+      }
+      clipsPasted = [...clipsPasted, clip.id];
+      return { pasted: true, reason: null };
+    },
+    copyClip: async (id) => {
+      putBack(issuedClip(id));
+      hidden += 1;
+    },
+    deleteClip: async (id) => {
+      const clip = issuedClip(id);
+      clips = clips.filter((item) => item.id !== clip.id);
+      issuedClips.delete(clip.id);
+      clipsDeleted = [...clipsDeleted, clip.id];
+    },
+    clearClipboard: async () => {
+      if (nextClearError !== null) {
+        const error = nextClearError;
+        nextClearError = null;
+        throw error;
+      }
+      clips = [];
+      issuedClips.clear();
+      clipboardCleared += 1;
+    },
+    setClipboardRecording: async (enabled) => saveRecording(enabled),
+    requestPastePermission: async () => {
+      permissionRequests += 1;
+      hidden += 1;
+    },
+    chooseScriptFolder: async () => choose(FAKE_CHOSEN_FOLDER),
+    chooseExcludedApp: async () =>
+      choose(platform === "macos" ? "com.example.Vault" : "Vault.exe"),
+    openScriptFolder: async () => {
+      throwChoiceError();
+      scriptFolderOpens += 1;
+    },
+    onSettingsChanged: async (listener) => listenTo(settingsChannel, listener),
+    onPanelShown: async (listener) => listenTo(panelChannel, listener),
+    onPanelModeRequested: async (listener) => listenTo(modeChannel, listener),
+    onSearchUpdated: async (listener) => listenTo(updatedChannel, listener),
+    onWindowCommandFailed: async (listener) =>
+      listenTo(windowFailedChannel, listener),
+  };
+}
