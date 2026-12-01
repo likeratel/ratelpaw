@@ -16,7 +16,7 @@ pub enum RawImage {
     /// A complete `.bmp` file (Windows `CF_DIB` with a file header added).
     #[cfg_attr(not(windows), allow(dead_code))]
     Bmp(Vec<u8>),
-    /// A TIFF (macOS `public.tiff`), decoded by ratelrun within its limits
+    /// A TIFF (macOS `public.tiff`), decoded by ratelpaw within its limits
     /// rather than by AppKit.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Tiff(Vec<u8>),
@@ -46,7 +46,7 @@ pub enum Captured {
     /// The clipboard holds nothing at all (no types or formats): it was
     /// cleared.
     Empty,
-    /// Nothing ratelrun records: only unsupported types (rich text only, a
+    /// Nothing ratelpaw records: only unsupported types (rich text only, a
     /// PDF selection, an app's own objects), or the clipboard could not be
     /// read.
     Nothing,

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openPanel, snapshot } from "./helpers";
+import { found, openPanel, snapshot } from "./helpers";
 
 const INPUT = "input[role=combobox]";
 
@@ -21,18 +21,18 @@ test.beforeEach(async ({ page }) => {
 
 async function search(page: Page, query: string): Promise<void> {
   await page.locator(INPUT).fill(query);
-  await expect(page.getByRole("option").first()).toBeVisible();
+  await expect(found(page).first()).toBeVisible();
 }
 
 test("scripts are found by title and keyword", async ({ page }) => {
   // Not listed for an empty query.
-  await expect(page.getByRole("option")).not.toContainText([/Say Hello/]);
+  await expect(found(page)).not.toContainText([/Say Hello/]);
   await search(page, "say hello");
   const row = page.getByRole("option", { name: /Say Hello/ });
   await expect(row).toContainText("Greets someone");
   await expect(row).toContainText("Script");
   await search(page, "인사");
-  await expect(page.getByRole("option")).toHaveText([/Say Hello/]);
+  await expect(found(page)).toHaveText([/Say Hello/]);
 });
 
 test("Tab types a script's argument and Enter shows its output", async ({
@@ -155,7 +155,7 @@ test("a script that isn't executable says how to fix it", async ({ page }) => {
 test("a running script is shown and can't be started twice", async ({
   page,
 }) => {
-  await page.evaluate(() => window.__ratelrunFake?.setScriptDelay(800));
+  await page.evaluate(() => window.__ratelpawFake?.setScriptDelay(800));
   await search(page, "say hello");
   await page.keyboard.press("Enter");
   await expect(page.getByText("Running “Say Hello”…")).toBeVisible();
@@ -173,7 +173,7 @@ test("output that came back while the panel was closed shows at the next opening
   page,
 }) => {
   await page.evaluate(() =>
-    window.__ratelrunFake?.closePanelDuringNextScript(),
+    window.__ratelpawFake?.closePanelDuringNextScript(),
   );
   await search(page, "say hello");
   await page.keyboard.press("Enter");
@@ -183,7 +183,7 @@ test("output that came back while the panel was closed shows at the next opening
   await expect(
     page.getByRole("region", { name: "Output of Say Hello" }),
   ).toHaveCount(0);
-  await page.evaluate(() => window.__ratelrunFake?.emitPanelShown());
+  await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
   await expect(
     page.getByRole("region", { name: "Output of Say Hello" }),
   ).toContainText("Hello, world!");
@@ -193,7 +193,7 @@ test("a silent failure while the panel was closed is told at the next opening", 
   page,
 }) => {
   await page.evaluate(() =>
-    window.__ratelrunFake?.closePanelDuringNextScript(),
+    window.__ratelpawFake?.closePanelDuringNextScript(),
   );
   await search(page, "deploy site");
   await page.keyboard.press("Enter");
@@ -201,7 +201,7 @@ test("a silent failure while the panel was closed is told at the next opening", 
     .poll(async () => (await snapshot(page)).scriptRuns.length)
     .toBe(1);
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await page.evaluate(() => window.__ratelrunFake?.emitPanelShown());
+  await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
   await expect(page.getByRole("alert")).toHaveText(
     "The last script didn't succeed: “Deploy Site” failed with exit code 2.",
   );
@@ -277,7 +277,7 @@ test("the argument row shows what is typed, and an empty one is no argument", as
 test("output does not take over while another argument is typed", async ({
   page,
 }) => {
-  await page.evaluate(() => window.__ratelrunFake?.setScriptDelay(500));
+  await page.evaluate(() => window.__ratelpawFake?.setScriptDelay(500));
   await search(page, "disk usage");
   await page.keyboard.press("Enter");
   await search(page, "say hello");
@@ -301,19 +301,19 @@ test("output does not take over while another argument is typed", async ({
 test("outputs that waited are shown one at a time, also after clipboard history", async ({
   page,
 }) => {
-  await page.evaluate(() => window.__ratelrunFake?.setScriptDelay(400));
+  await page.evaluate(() => window.__ratelpawFake?.setScriptDelay(400));
   await search(page, "say hello");
   await page.keyboard.press("Enter");
   await search(page, "disk usage");
   await page.keyboard.press("Enter");
   await page.evaluate(() =>
-    window.__ratelrunFake?.emitPanelModeRequested("clipboard"),
+    window.__ratelpawFake?.emitPanelModeRequested("clipboard"),
   );
   await expect
     .poll(async () => (await snapshot(page)).scriptRuns.length)
     .toBe(2);
   await page.evaluate(() =>
-    window.__ratelrunFake?.emitPanelModeRequested("launcher"),
+    window.__ratelpawFake?.emitPanelModeRequested("launcher"),
   );
   await expect(
     page.getByRole("region", { name: "Output of Say Hello" }),
@@ -340,14 +340,14 @@ test("a quick second Enter does not close the output it produced", async ({
 
 test("an output that waited closes with the first Enter", async ({ page }) => {
   await page.evaluate(() =>
-    window.__ratelrunFake?.closePanelDuringNextScript(),
+    window.__ratelpawFake?.closePanelDuringNextScript(),
   );
   await search(page, "say hello");
   await page.keyboard.press("Enter");
   await expect
     .poll(async () => (await snapshot(page)).scriptRuns.length)
     .toBe(1);
-  await page.evaluate(() => window.__ratelrunFake?.emitPanelShown());
+  await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
   const output = page.getByRole("region", { name: "Output of Say Hello" });
   await expect(output).toBeVisible();
   // No Enter of the run can follow output shown at a later opening, so the
@@ -359,7 +359,7 @@ test("an output that waited closes with the first Enter", async ({ page }) => {
 test("Tab while the rows load waits for them and types the argument", async ({
   page,
 }) => {
-  await page.evaluate(() => window.__ratelrunFake?.setSearchDelay(300));
+  await page.evaluate(() => window.__ratelpawFake?.setSearchDelay(300));
   await page.locator(INPUT).fill("say hello");
   await page.keyboard.press("Tab");
   await expect(

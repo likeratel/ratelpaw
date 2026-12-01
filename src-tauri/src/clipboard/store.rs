@@ -272,7 +272,7 @@ impl Store {
         Ok(added)
     }
 
-    /// Moves an item to the top (ratelrun put it back on the clipboard).
+    /// Moves an item to the top (ratelpaw put it back on the clipboard).
     pub fn promote(&mut self, id: i64, now: i64) -> rusqlite::Result<bool> {
         let changed = self.connection.execute(
             "UPDATE clips SET copied_at = ?2 WHERE id = ?1",
@@ -613,7 +613,7 @@ mod tests {
     #[test]
     fn delete_and_clear_remove_the_data_from_the_file() {
         let directory = tempfile::tempdir().unwrap();
-        let marker = "ratelrun-secret-marker-7f3a";
+        let marker = "ratelpaw-secret-marker-7f3a";
         let image_marker = sample_png(64, 64, 77);
         {
             let mut store = Store::open(directory.path()).unwrap();

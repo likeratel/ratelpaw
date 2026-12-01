@@ -1,9 +1,9 @@
-//! App icons, served to the panel through the `ratelrun-icon` URI scheme.
+//! App icons, served to the panel through the `ratelpaw-icon` URI scheme.
 //!
 //! A search result carries only an icon URL with an opaque id. The panel's
 //! `<img>` asks the scheme for it; the handler looks the id up in the app
-//! index (so it can only ever serve icons of indexed apps, never an
-//! arbitrary path), renders the icon on a blocking thread the first time and
+//! index and the browsers web search found (so it can only ever serve icons
+//! of known apps, never an arbitrary path), renders the icon on a blocking thread the first time and
 //! caches it as PNG in the app cache directory. Searching never waits for an
 //! icon.
 
@@ -19,7 +19,7 @@ use tauri::http::{header, Response, StatusCode};
 
 use super::apps::AppIndex;
 
-pub const SCHEME: &str = "ratelrun-icon";
+pub const SCHEME: &str = "ratelpaw-icon";
 /// Rendered size: 32 points on a 2× display.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub const ICON_PIXELS: u32 = 64;
@@ -70,15 +70,36 @@ pub fn is_icon_id(text: &str) -> bool {
 
 type Renderer = Box<dyn Fn(&Path) -> Option<Vec<u8>> + Send + Sync>;
 
+/// Apps whose icons may be served, by icon id.
+pub trait IconSource: Send + Sync {
+    fn path_for_icon(&self, icon: &str) -> Option<PathBuf>;
+}
+
+impl IconSource for AppIndex {
+    fn path_for_icon(&self, icon: &str) -> Option<PathBuf> {
+        AppIndex::path_for_icon(self, icon)
+    }
+}
+
 pub struct IconCache {
     dir: PathBuf,
-    apps: Arc<AppIndex>,
+    sources: Vec<Arc<dyn IconSource>>,
     render: Renderer,
 }
 
 impl IconCache {
     pub fn new(dir: PathBuf, apps: Arc<AppIndex>, render: Renderer) -> Self {
-        Self { dir, apps, render }
+        Self {
+            dir,
+            sources: vec![apps],
+            render,
+        }
+    }
+
+    /// Also serves the icons `source` knows (the browsers of web search).
+    pub fn with_source(mut self, source: Arc<dyn IconSource>) -> Self {
+        self.sources.push(source);
+        self
     }
 
     /// Icons as the platform draws them (macOS); none elsewhere.
@@ -95,7 +116,10 @@ impl IconCache {
         if !is_icon_id(id) {
             return None;
         }
-        let app = self.apps.path_for_icon(id)?;
+        let app = self
+            .sources
+            .iter()
+            .find_map(|source| source.path_for_icon(id))?;
         let cached = self.dir.join(format!("{id}.png"));
         if let Ok(bytes) = fs::read(&cached) {
             return Some(bytes);
@@ -169,9 +193,9 @@ mod tests {
     fn urls_use_the_platform_form() {
         let url = url("0123456789abcdef");
         if cfg!(windows) {
-            assert_eq!(url, "http://ratelrun-icon.localhost/0123456789abcdef");
+            assert_eq!(url, "http://ratelpaw-icon.localhost/0123456789abcdef");
         } else {
-            assert_eq!(url, "ratelrun-icon://localhost/0123456789abcdef");
+            assert_eq!(url, "ratelpaw-icon://localhost/0123456789abcdef");
         }
     }
 

@@ -1,8 +1,8 @@
-# ratelrun IPC contract
+# ratelpaw IPC contract
 
 The Rust core (`src-tauri`) owns windows, global shortcuts, the tray, settings persistence, result
 providers, the app and file indexes, usage history, clipboard history, window management, script
-commands, quicklinks and everything a result does when it runs. The web UI (`src`) owns the search panel and the
+commands, quicklinks, web search and everything a result does when it runs. The web UI (`src`) owns the search panel and the
 settings form. They talk only through the commands and events below. All payloads are JSON with
 camelCase keys.
 
@@ -10,12 +10,12 @@ camelCase keys.
 
 | Label | URL | Purpose |
 | --- | --- | --- |
-| `panel` | `index.html?view=panel` | The search panel. 680×440 logical px, borderless, transparent, always on top, not in the taskbar or window cycle. Created hidden at launch. Shown centred on the monitor under the cursor; on macOS it opens on the current Space, also over full-screen apps. |
-| `settings` | `index.html?view=settings` | Normal window, 600×640 (at least 420×360), created on demand. Titled "ratelrun Settings" / "ratelrun 설정" by the system language. |
+| `panel` | `index.html?view=panel` | The search panel. 680×440 logical px, borderless, transparent (on macOS with the native `popover` vibrancy material behind the page, corner radius 14 px), always on top, not in the taskbar or window cycle. Created hidden at launch. Shown centred on the monitor under the cursor; on macOS it opens on the current Space, also over full-screen apps. |
+| `settings` | `index.html?view=settings` | Normal window, 600×640 (at least 420×360), created on demand. Titled "ratelpaw settings" / "ratelpaw 설정" by the system language. |
 
 The app lives in the menu bar (macOS, no Dock icon) or the system tray (Windows). The tray menu has
-_Open ratelrun_ (shows the panel), _Settings…_ and _Quit ratelrun_ (Korean: _ratelrun 열기_, _설정…_,
-_ratelrun 종료_). Its language is chosen at launch like the UI's: the first of the system's preferred
+_Open ratelpaw_ (shows the panel), _Settings…_ and _Quit ratelpaw_ (Korean: _ratelpaw 열기_, _설정…_,
+_ratelpaw 종료_). Its language is chosen at launch like the UI's: the first of the system's preferred
 languages that is Korean or English, else English. A tag counts only as a whole language code:
 `ko`, `ko-KR` and `ko_KR` (any case) are Korean, `kok` (Konkani) is not. Closing the settings window never quits the app.
 
@@ -57,7 +57,8 @@ type ShortcutAction =
   | "windowLeftHalf" | "windowRightHalf" | "windowTopHalf" | "windowBottomHalf"
   | "windowMaximize" | "windowCenter" | "windowNextDisplay";
 type PanelMode = "launcher" | "clipboard";
-type ResultKind = "command" | "app" | "file" | "script" | "quicklink";
+type ResultKind = "command" | "app" | "file" | "script" | "quicklink" | "web";
+type SearchEngine = "google" | "naver" | "duckDuckGo" | "bing" | "custom" | "off";
 
 interface Settings {                  // persisted as settings.json in the app config dir
   version: 1;
@@ -96,6 +97,15 @@ interface Settings {                  // persisted as settings.json in the app c
   };
   // Added in unit 5. A file without it has none, which is also the default. See _Quicklinks_.
   quicklinks: Quicklink[];
+  // Added after 0.1.0. A file without it, or without one of its fields, gets the default
+  // { engine: "google", customUrl: "" }. See _Web search_.
+  webSearch: {
+    engine: SearchEngine;
+    // The custom engine's URL template, kept while another engine is chosen (switching back
+    // restores it). At most 2048 characters without control characters; while `engine` is
+    // "custom" it must also be a valid web search template (see _Web search_).
+    customUrl: string;
+  };
 }
 
 interface Quicklink {
@@ -120,7 +130,7 @@ interface Bootstrap {
   settingsUnreadable: boolean;
   // Names of known window management apps running now (macOS: Rectangle, Rectangle Pro, Moom,
   // Amethyst, Loop, by bundle id); always [] on Windows. The settings window says their shortcuts
-  // may overlap ratelrun's window shortcuts. At most 16 names of at most 64 characters.
+  // may overlap ratelpaw's window shortcuts. At most 16 names of at most 64 characters.
   windowManagers: string[];
   scriptFolder: string;               // the script folder in use (absolute); at most 4096 characters
   defaultScriptFolder: string;        // the folder used when `scripts.folder` is null; same limit
@@ -158,7 +168,7 @@ interface SearchResult {
   subtitle: string | null;            // files: the folder, with the home folder shown as "~"
   kind: ResultKind;
   // The result's own icon (apps on macOS), or null for the kind's icon. Always one of
-  // "ratelrun-icon://localhost/<id>" (macOS) or "http://ratelrun-icon.localhost/<id>" (Windows);
+  // "ratelpaw-icon://localhost/<id>" (macOS) or "http://ratelpaw-icon.localhost/<id>" (Windows);
   // the browser preview also uses "data:image/…". The UI rejects any other URL.
   icon: string | null;
   revealable: boolean;                // reveal_result can show it in Finder/Explorer
@@ -186,7 +196,8 @@ interface ScriptOutput {              // what an output-mode script answers (see
 }
 
 interface SearchResponse {
-  results: SearchResult[];            // best match first, at most 50
+  // Best match first, then the web search items (kind "web"); at most 50 in all.
+  results: SearchResult[];
   // false while a slow source (Spotlight) is still searching this query; `search-updated`
   // follows if it finds more.
   complete: boolean;
@@ -208,8 +219,8 @@ interface ClipboardItem {
   text: string | null;                // text items: the first 2000 characters
   textLength: number | null;          // text items: length in characters
   image: {                            // image items
-    // Thumbnail (at most 480 px a side): "ratelrun-clip://localhost/<id>" (macOS) or
-    // "http://ratelrun-clip.localhost/<id>" (Windows); the browser preview also uses
+    // Thumbnail (at most 480 px a side): "ratelpaw-clip://localhost/<id>" (macOS) or
+    // "http://ratelpaw-clip.localhost/<id>" (Windows); the browser preview also uses
     // "data:image/…". The UI rejects any other URL.
     url: string;
     width: number;                    // of the stored image, in pixels
@@ -246,7 +257,7 @@ Two actions may not share a shortcut. The clipboard ranges above are checked by 
 Lengths are counted in characters (Unicode code points), not UTF-16 units: 100 emoji make a valid
 name. "Spaces" are Unicode White_Space plus U+FEFF, as JavaScript's `\s` and `trim` see them.
 
-Unknown fields in `Settings` (including `clipboard`, `scripts` and each `Quicklink`),
+Unknown fields in `Settings` (including `clipboard`, `scripts`, `webSearch` and each `Quicklink`),
 `SearchRequest` and `ClipboardQuery` are rejected. `save_settings` refuses settings with any invalid
 quicklink. Loading is more forgiving for quicklinks only: when `quicklinks` is a list, each entry is
 checked on its own (malformed, breaking a rule, repeating an earlier id or keyword, or past the 100th)
@@ -302,7 +313,7 @@ app couldn't be used, anything else that no app could be chosen.
 | `choose_script_folder` | – | `string \| null` | Settings window only. The core shows the system's folder dialog (attached to the settings window, starting in the folder in use) and answers with the folder picked, or null if cancelled. Nothing is saved: the form puts it in `scripts.folder` and saves it with the rest. A path that is not UTF-8 or breaks the `scripts.folder` rules is refused with `invalid_argument`. |
 | `choose_excluded_app` | – | `string \| null` | Settings window only. The core shows the system's file dialog for an app (macOS `.app`, starting in `/Applications`; Windows `.exe`) and answers with what `clipboard.excludedApps` holds for it: macOS the bundle's `CFBundleIdentifier` from `Contents/Info.plist` (read only if it is a regular file of at most 4 MiB, the app index's limit; opened without blocking, so a FIFO swapped in is refused rather than waited on), which must be reverse-DNS characters only (`A-Z a-z 0-9 . -`); Windows the file name, which must end in `.exe` (any characters before it; the UI's check matches line separators too). Either must also fit `excludedApps`. `invalid_argument` otherwise; null if cancelled. The UI accepts an answer that is either form. |
 | `open_script_folder` | – | – | Settings window only. Shows the script folder in use (not the form's unsaved one): macOS `open -R <folder>` (selected in its parent's Finder window), Windows `explorer.exe "<folder>"` (passed raw in quotes, since Explorer splits its command line on commas; a path holding `"` is refused, as for reveal), macOS with an argument list. It is never opened with its default handler, since a folder named `….app` would be launched. `open_failed` if it does not exist or cannot be shown. |
-| `request_paste_permission` | – | – | Panel only, and only when the user asks (a button in clipboard history, or next to a window command's `accessibility_required` error). Hides the panel (keeping focus), asks macOS for Accessibility (`AXIsProcessTrustedWithOptions` with the prompt, which also lists ratelrun in the pane) and opens System Settings › Privacy & Security › Accessibility. Pasting and window commands share this permission. Does nothing on Windows. |
+| `request_paste_permission` | – | – | Panel only, and only when the user asks (a button in clipboard history, or next to a window command's `accessibility_required` error). Hides the panel (keeping focus), asks macOS for Accessibility (`AXIsProcessTrustedWithOptions` with the prompt, which also lists ratelpaw in the pane) and opens System Settings › Privacy & Security › Accessibility. Pasting and window commands share this permission. Does nothing on Windows. |
 
 The dialogs run in the core (`tauri-plugin-dialog`'s Rust API). No capability grants the plugin's
 own commands, so the web UI cannot open a dialog or browse the disk itself; it only receives the one
@@ -321,14 +332,48 @@ current query arrive, the previous rows stay on screen (they are cleared when th
 `Enter`, `⌘Enter` and the quick-run keys never run them: the request waits and runs against the new
 rows. It is dropped if the search fails, the query changes or the panel reopens before they arrive.
 
-An incomplete answer (`complete: false`) still answers its query. A key pressed while its rows are on
-screen runs them at once: the user is aiming at what they see. A request that waited for the answer
-(pressed before any row of the query was on screen), or one pressed while the incomplete answer has no
-rows, waits on: it runs when the answer is complete, because a late file may become the best match.
-If rows are in but the answer is still incomplete 1.6 s after the key press, it runs against those
-rows. With no rows the UI then sends the same `search` once more (an announcement may have been lost
-or have overtaken its answer); if that answer is still incomplete 1 s later, the UI treats it as
-complete, shows "No results" and drops the request (or runs, if rows came in meanwhile). If no answer
+An incomplete answer (`complete: false`) still answers its query. The row a key aims at (the selected
+row for `Enter`, `⌘Enter` and `Tab`, the numbered row for a quick-run key) is taken when the key is
+pressed, while this query's rows are on screen:
+
+- (a) If it is a web search item (kind `web`), that item runs at once, even while more rows are
+  coming: the user sees what it searches and in which browser. It is never queued, and rows that
+  arrive later never run in its place. This holds for the default browser's item selected because
+  nothing else was found, a browser moved to with the arrow keys or the pointer, and a quick-run key
+  on a web search item.
+- (b) Any other row runs at once: the user is aiming at what they see.
+- If the answer has no rows other than web search items and the key aims at no row (a quick-run key
+  past the last row), the request waits like one pressed before the rows.
+- An auto-repeated key (`KeyboardEvent.repeat`, a held-down key) never runs anything: `Enter`,
+  `⌘Enter` and the quick-run keys act on their first press only, in every panel mode.
+
+A request that waited for the answer (pressed before any row of the query was on screen: the screen
+still showed an older query's rows, or none) is queued. It runs when the answer is complete, because
+a late file may become the best match. Web search items do not count as rows for deciding this (they
+are offered for any typed text), so an answer with only web search items is waited on like one with
+no rows. A queued request aims at the settled rows: a quick-run key at its numbered row; `Enter`,
+`⌘Enter` and `Tab` at the first row (the best match), or, if the user chose a row of this query
+(see below), at that row wherever late rows moved it. It never aims at an index into older rows: a
+move (arrow keys or the pointer; the pointer counts only when its screen position changed, so the
+mousemove browsers send when the list scrolls under a resting pointer is not a move. The first event
+inside the list after the pointer enters it, or after the panel opens, only records the position, so
+entering the list in one step selects nothing until the pointer moves again) made while
+older rows are on screen moves only the highlight. It
+chooses nothing, and when the first rows of the new query arrive the first row is selected. A move
+on this query's rows is a choice: late rows keep it selected, and it drops a queued request (the
+user will press again on what they chose).
+
+- (c) A queued request **never runs a web search item**: the user has not seen it, so what they typed
+  is not sent anywhere unseen. If it aims at one (including through the fallback below), it is dropped
+  and the default browser's item is selected, so the next `Enter` searches. If it aims at another row,
+  that row runs.
+
+If rows other than web search items are in but the answer is still incomplete 1.6 s after the key
+press, a queued request runs against those rows. With no such rows the UI then sends the same `search`
+once more (an announcement may have been lost or have overtaken its answer); if that answer is still
+incomplete 1 s later, the UI treats it as complete and settles the request against its rows by the
+rules above (with only web search items, that drops it and selects the default browser's item; with
+web search off and no rows, it shows "No results" and drops the request). If no answer
 arrives at all, the request is dropped 1 s after that, so a request never waits longer than about
 3.6 s. More typing, a reopened panel or a failed
 search drops it.
@@ -342,7 +387,9 @@ replaces the rows. The event may overtake the answer it belongs to: the UI remem
 the current opening) and searches again as soon as that incomplete answer arrives. The UI decides from
 what it has received, not from what it has rendered, so an event between an answer and its rendering
 is not lost. The selected row stays selected wherever it moved; if it is no longer among the
-rows, the first row is selected. `search-updated` for any other query, or after the answer is
+rows, the first row is selected. A web search item counts as selected only if the user moved to it
+(arrow keys or the pointer) on this query's rows; one that was selected because it was the first row yields
+to the new first row. `search-updated` for any other query, or after the answer is
 complete, is ignored.
 
 ### Searching
@@ -359,6 +406,8 @@ complete, is ignored.
   which halves every 14 days without use. Usage never lifts a weaker match over a better one: for
   `safari`, Safari (exact) stays above a much-used Safari Technology Preview (prefix). Counts are kept per
   result id in `usage.json` in the app data directory (at most 2000 ids; nothing about the query).
+- Web search items (provider `web`) are not ranked: they follow every other row, in their own
+  order, and get no usage boost. The other rows are cut so that the answer stays at 50 in all.
 - Every provider runs at once on its own thread with a time budget. A provider that misses it is left
   out of the answer; Spotlight (budget 100 ms) may keep searching for up to 1.5 s. When it finishes,
   fails or runs out of time, the core sends `search-updated` and serves its rows (possibly none) to
@@ -388,10 +437,10 @@ complete, is ignored.
 
 | Id | Title (en / ko) | Runs |
 | --- | --- | --- |
-| `builtin:open-settings` | Open ratelrun Settings / ratelrun 설정 열기 | shows the settings window |
-| `builtin:restart` | Restart ratelrun / ratelrun 다시 시작 | restarts the app |
-| `builtin:quit` | Quit ratelrun / ratelrun 종료 | quits the app |
-| `builtin:clipboard-history` | Clipboard History / 클립보드 기록 | switches the panel to clipboard history (the panel stays open) |
+| `builtin:open-settings` | Open ratelpaw settings / ratelpaw 설정 열기 | shows the settings window |
+| `builtin:restart` | Restart ratelpaw / ratelpaw 다시 시작 | restarts the app |
+| `builtin:quit` | Quit ratelpaw / ratelpaw 종료 | quits the app |
+| `builtin:clipboard-history` | Clipboard history / 클립보드 기록 | switches the panel to clipboard history (the panel stays open) |
 
 Each one is found by its title in either language and by a few keywords (`settings`, `설정`, `quit`,
 `종료`, …). An empty query lists all of them.
@@ -433,9 +482,9 @@ Id `app:<absolute path>`. Running opens the app (macOS `open <path>` with an arg
 
 ### Icon scheme
 
-`ratelrun-icon://localhost/<id>` (`http://ratelrun-icon.localhost/<id>` on Windows) answers `200
-image/png` for an `<id>` (16 lower-case hex digits) of an indexed app and `404` for anything else; it
-never reads a path from the URL. The panel's CSP allows images from this scheme and the clipboard
+`ratelpaw-icon://localhost/<id>` (`http://ratelpaw-icon.localhost/<id>` on Windows) answers `200
+image/png` for an `<id>` (16 lower-case hex digits) of an indexed app or of a browser web search
+found, and `404` for anything else; it never reads a path from the URL. The panel's CSP allows images from this scheme and the clipboard
 thumbnail scheme only (besides `self` and `data:`).
 
 ## Files (provider `file`)
@@ -466,7 +515,7 @@ Keys are matched by physical key (`KeyboardEvent.code`), so they work with Korea
 | `Enter` | Run the selected result |
 | `⌘1`–`⌘9` (macOS), `Ctrl+1`–`9` or `Alt+1`–`9` (Windows) | Run the n-th result |
 | `⌘Enter` (macOS), `Ctrl+Enter` or `Alt+Enter` (Windows) | Show the selected app, file or script in Finder/Explorer (`reveal_result`); nothing for commands. The footer shows the key while the selected row is revealable. |
-| `Tab` | Type the selected result's argument (a script with `@ratelrun.argument`, a quicklink with `{query}`), when the selected row answers the current query and takes one; the footer then shows the key. Otherwise `Tab` and `Shift+Tab` are left to the browser and move the focus, except that `Tab` while the rows for a typed (non-empty) query are still loading waits for them, like `Enter`, and then types the argument of the row it means if that row takes one. |
+| `Tab` | Type the selected result's argument (a script with `@ratelpaw.argument`, a quicklink with `{query}`), when the selected row answers the current query and takes one; the footer then shows the key. Otherwise `Tab` and `Shift+Tab` are left to the browser and move the focus, except that `Tab` while the rows for a typed (non-empty) query are still loading waits for them, like `Enter`, and then types the argument of the row it means if that row takes one. |
 | `Esc` | Hide the panel (`hide_panel`) |
 
 `Enter` on a result whose argument is `required` and has no `value` also opens the argument field
@@ -494,7 +543,9 @@ argument field closes. At most 5 wait; past that the oldest is dropped.
 
 Results update on every input event, including while an IME is composing, so Hangul narrows the list
 before a syllable is committed. While Hangul is being composed the keys above still work; `Enter` runs
-the selection once the IME has committed the syllable. A plain `Enter` that follows within 300 ms
+the selection once the IME has committed the syllable. It is judged by the screen when it was pressed:
+if the rows on screen then did not answer the query, or have been replaced since, it is a queued
+request (see _Commands_, rule (c)), so it never runs a web search item that arrived after the press. A plain `Enter` that follows within 300 ms
 (WebView2 sends the committing `Enter` twice) is ignored once, so the result runs once. A pending
 `Enter` is forgotten when a new composition starts or the input loses focus, so a composition that
 never ends cannot block later `Enter`s. While another IME (for example Japanese) is
@@ -513,10 +564,10 @@ one, else null.
 ### Folder and index
 
 - One folder: `Settings.scripts.folder`, or by default `scripts` in the app data directory (macOS
-  `~/Library/Application Support/dev.harry.ratelrun/scripts`, Windows
-  `%APPDATA%\dev.harry.ratelrun\scripts`). The default folder is created at launch, readable and
+  `~/Library/Application Support/dev.harry.ratelpaw/scripts`, Windows
+  `%APPDATA%\dev.harry.ratelpaw\scripts`). The default folder is created at launch, readable and
   writable by the user only (0700 on macOS), so the user has a place to put scripts that already
-  passes the permission rule below; ratelrun already keeps its data next to it. A folder the user
+  passes the permission rule below; ratelpaw already keeps its data next to it. A folder the user
   chose is never created: if it is missing, there are simply no scripts.
 - Only the folder's own entries are scripts (no subfolders), hidden entries left out; the first 200
   by title are listed. On Windows only `.ps1`, `.bat`, `.cmd`, `.py`, `.js`, `.mjs` and `.cjs`
@@ -542,16 +593,16 @@ one, else null.
 
 Comment lines among the first 40 lines (of the first 8 KB) of the file; `#`, `//`, `--`, `::`,
 `REM` and `@REM` start a comment. A UTF-8 byte order mark and CRLF line ends are fine; other bytes
-are decoded lossily. A file without `@ratelrun.title` is not a script command.
+are decoded lossily. A file without `@ratelpaw.title` is not a script command.
 
 | Field | Value |
 | --- | --- |
-| `@ratelrun.title` | Required; up to 100 characters (control characters dropped, longer cut) |
-| `@ratelrun.description` | Up to 200 characters; the subtitle |
-| `@ratelrun.mode` | `output` (the default, also for an unknown value) or `silent` |
-| `@ratelrun.argument` | The script takes one optional argument; the value is its placeholder (up to 60 characters, "Argument" if empty) |
-| `@ratelrun.keywords` | Up to 10 words of up to 32 characters, separated by commas or spaces |
-| `@ratelrun.timeout` | Whole seconds (a trailing `s` is allowed), 1–300; default 30, more than 300 is 300, anything else 30 |
+| `@ratelpaw.title` | Required; up to 100 characters (control characters dropped, longer cut) |
+| `@ratelpaw.description` | Up to 200 characters; the subtitle |
+| `@ratelpaw.mode` | `output` (the default, also for an unknown value) or `silent` |
+| `@ratelpaw.argument` | The script takes one optional argument; the value is its placeholder (up to 60 characters, "Argument" if empty) |
+| `@ratelpaw.keywords` | Up to 10 words of up to 32 characters, separated by commas or spaces |
+| `@ratelpaw.timeout` | Whole seconds (a trailing `s` is allowed), 1–300; default 30, more than 300 is 300, anything else 30 |
 
 The first occurrence of a field wins; unknown fields are ignored.
 
@@ -561,16 +612,16 @@ The first occurrence of a field wins; unknown fields are ignored.
   - A symbolic link in the folder is followed only if its target is inside the folder; otherwise it
     is not a script (left out of the index, refused if it changed since). The folder is the one
     place the user chose to trust; a link out of it would let anything able to write there point
-    ratelrun at any file.
+    ratelpaw at any file.
   - macOS: the folder, every folder between it and a link's target, and the script must belong to
     the user (or root) and not be writable by group or others. Whoever can change a script or the
-    folder decides what runs as the user at the next Enter, so ratelrun refuses ("…can be changed by
+    folder decides what runs as the user at the next Enter, so ratelpaw refuses ("…can be changed by
     other users…chmod go-w").
   - macOS: every folder above the script folder up to `/` must belong to the user or root and not be
     writable by group or others, unless it is sticky (`/tmp`), as OpenSSH's `StrictModes`: whoever
     can rename a folder above could swap the script folder.
   - Windows: the script folder must be inside the user's profile folder (`%USERPROFILE%`), whose
-    access list by default lets only the user, `SYSTEM` and Administrators write ("ratelrun runs
+    access list by default lets only the user, `SYSTEM` and Administrators write ("ratelpaw runs
     scripts only from a folder inside your user folder…"). Reading each folder's access list is left
     for a later version.
   - Consequences: on macOS any folder whose owners or permissions fail these rules is refused, which
@@ -593,12 +644,12 @@ The first occurrence of a field wins; unknown fields are ignored.
     `py` from `PATH`; `.js`/`.mjs`/`.cjs` with `node` from `PATH`. No console window. PowerShell
     binds an argument starting with `-` to the script's parameter of that name, as on its own
     command line; scripts that take free text should read `$args`.
-  - The script inherits ratelrun's environment (`PATH`, `HOME`, locale), as a script started from a
+  - The script inherits ratelpaw's environment (`PATH`, `HOME`, locale), as a script started from a
     terminal would; started from the Dock or Finder, `PATH` is the system's short default, so
     `#!/usr/bin/env node` may not find a `node` installed elsewhere. No variable is added or removed.
-  - No other open file of ratelrun's reaches the script: macOS marks every descriptor above standard
+  - No other open file of ratelpaw's reaches the script: macOS marks every descriptor above standard
     error close-on-exec just before the script starts; Windows passes only inheritable handles,
-    which ratelrun never creates.
+    which ratelpaw never creates.
 - Time limit: the header's (default 30 s, at most 300 s). The script runs in its own process tree
   (macOS a new process group; Windows a Job Object the process joins before it runs) and the whole
   tree is killed when time is up. Processes that leave the tree themselves (`setsid`, a job
@@ -606,7 +657,7 @@ The first occurrence of a field wins; unknown fields are ignored.
   not timed out. Processes a script leaves running when it ends normally are left alone; output is
   read for up to 0.3 s more. If they still hold the output then, a reading thread stays until they
   close it (dropping what it reads) and the log says so, with the script's file name.
-- Scripts keep running if ratelrun quits while they run; nothing kills them on exit.
+- Scripts keep running if ratelpaw quits while they run; nothing kills them on exit.
 - Output: stdout and stderr through one pipe (in the order written); the first 64 KB are kept,
   the rest is read and dropped. A UTF-8 character the cut splits is dropped whole.
 - One run per script at a time: running it again while it runs fails with `script_running`. Other
@@ -647,12 +698,76 @@ placeholder: "Query" / "검색어", required: true, value }`; one without has no
   query can never choose one. Other schemes (`file:`, `javascript:`, app schemes) are refused when
   the settings are validated: a custom scheme hands the text to whatever app registered it, which
   can start local actions. Allowing chosen ones explicitly is left for later.
-- There is no default quicklink: a web search shipped by default would send what the user typed to
-  a third party after one stray Enter. Opening a quicklink is the app's only network use, and only
-  the user starts it.
+- There is no default quicklink. Opening a quicklink and running a web search item (see _Web
+  search_) are the app's only network use, and only the user starts them: nothing is sent while
+  typing.
 - The settings window lists the quicklinks and can add, edit, remove and reorder them (the order
   is the order of `Settings.quicklinks`). Edits are checked against the rules above before they
   reach the list and are saved with the rest of the form.
+
+## Web search (provider `web`)
+
+For every typed query (not empty once trimmed) the answer ends with web search items, after every
+other row, unless `Settings.webSearch.engine` is `off`. Kind `web`, not revealable, no argument,
+subtitle the engine's name ("Google", "Naver", "DuckDuckGo", "Bing", or a custom template's host).
+They take part in `↑`/`↓` and the quick-run keys like any row. When nothing else matches they are
+the only rows, so the first (the default browser's) is selected and `Enter` runs it; otherwise the
+top result stays selected. An empty query has none. A key aimed at a web search item on screen runs
+it at once, and a request queued before the rows were on screen never runs one (see _Commands_,
+rules (a) to (c) after `search`).
+
+- Items, at most 9: first the default browser's, titled `Search “{query}” · {Browser}` /
+  `“{query}” 검색 · {Browser}` with that browser's icon; then one for each other installed browser,
+  the one last used through web search first (by when it was last run), browsers never used this
+  way after them by name (ignoring case). `{query}` is the query trimmed and in NFC, as typed.
+  `{Browser}` is the browser's name without control characters, format characters (such as bidi
+  overrides and zero-width characters) or line and paragraph separators (the same set the script
+  folder spells out in the log), at most 64 characters; a browser whose name is left empty, or whose
+  id holds any of them, is not listed.
+- If the default browser cannot be determined, the first item is `Search “{query}” · Default
+  browser` / `“{query}” 검색 · 기본 브라우저` without an icon, which opens the URL like a quicklink
+  (macOS `open -u`, Windows `ShellExecuteW`); the other browsers follow. Other platforms have no
+  browsers and no items.
+- The URL: the engine's template with `{query}` replaced by the query, encoded and checked exactly as
+  a quicklink's (see _Quicklinks_). Templates: Google `https://www.google.com/search?q={query}`, Naver
+  `https://search.naver.com/search.naver?query={query}`, DuckDuckGo `https://duckduckgo.com/?q={query}`,
+  Bing `https://www.bing.com/search?q={query}`. A custom template follows the quicklink rules, starts
+  with `http://` or `https://` (no `mailto:`) and must contain `{query}`; `save_settings` refuses
+  anything else with `invalid_settings`.
+- Id `web:<key>`, `<key>` 16 lower-case hex digits: a hash of the URL and the browser. The core
+  builds the URL when it answers the search and binds it to the key (for as many keys as it
+  remembers issued ids), so running the item opens exactly the URL it was shown for, in that browser,
+  even if the settings or the query changed since; the UI never sends a URL or a query. The same text
+  searched again gets the same ids, so a selected item stays selected when late rows arrive.
+- Running one opens the URL in its browser (macOS `/usr/bin/open -a <app> <url>` with an argument
+  list, from `/`, where `<app>` is the absolute path of the exact `.app` bundle found, which must
+  still exist; the bundle id only keys the usage entry; Windows the browser's executable with the URL as its one argument), then
+  hides the panel and leaves the focus with the browser. `open_failed` if the browser cannot be
+  started. The run is counted for the browser (`usage.json` entry `web:browser/<id>`, which only
+  orders the items), never for the item or the query.
+- Browsers are found when the app index is built (at launch, and when the panel opens if the index is
+  older than 60 seconds), at most 16:
+  - macOS: Launch Services' apps for `https` URLs (`NSWorkspace.URLsForApplicationsToOpenURL:`) and
+    the default one (`URLForApplicationToOpenURL:`), named and drawn like indexed apps. An app counts
+    as a browser if its `Info.plist` declares the `http` and `https` URL schemes and an HTML document
+    type (`public.html`, or the `html`/`htm` extension); apps known to declare that without being
+    browsers (iTerm2), ratelpaw itself, and apps inside a hidden folder or a `Library/Caches` folder
+    (test tools' browser builds) are left out, and so is any app not installed in an Applications
+    folder (`/Applications`, `/System/Applications`, `~/Applications`, each with subfolders, or
+    `/System/Volumes/Preboot/Cryptexes/App/System/Applications`, where Safari lives since macOS 13):
+    a copy on a mounted disk (`/Volumes/…`), in `~/Downloads` or elsewhere is not listed. The default
+    browser is always kept, wherever it is. Copies with the same bundle id are listed once.
+  - Windows: `SOFTWARE\Clients\StartMenuInternet\*` in `HKEY_CURRENT_USER`, then
+    `HKEY_LOCAL_MACHINE` (a key in both once): the name is the key's default value, the executable
+    is read from `shell\open\command`: the quoted path, or unquoted up to the first `.exe` followed by
+    whitespace or the end. It must be a `.exe` on a drive (`C:\…`). A network share (`\\server\…`,
+    including `\\?\` and `\\.\` paths) is refused at discovery and again at launch, and so is a drive
+    letter mapped to a network share (at launch). The default
+    is the `ProgId` of `HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoiceLatest`
+    (newer Windows 11 builds), else the `ProgId` value of its `ProgId` subkey, else that of
+    `…\https\UserChoice`,
+    matched against each browser's `Capabilities\URLAssociations\https`, else against the
+    executable of that ProgId's own `shell\open\command`. No icons yet.
 
 ## Clipboard history
 
@@ -667,13 +782,13 @@ clipboard shortcut is unavailable; the `builtin:clipboard-history` command still
 
 - A watcher thread checks the clipboard's change counter every 500 ms (`NSPasteboard.changeCount` on
   macOS, `GetClipboardSequenceNumber` on Windows) and reads the clipboard only when it changed. What
-  was on the clipboard when ratelrun started is not recorded. While recording is paused, changes are
+  was on the clipboard when ratelpaw started is not recorded. While recording is paused, changes are
   noted but never recorded, also not after resuming.
 - If the change counter moves while the clipboard is read (another copy landed), the reading is
   dropped and the clipboard is read again at the next check.
 - Text (plain text only; rich text is kept as its plain text) wins over an image. Images are taken as
   PNG (macOS `public.png`, Windows' registered `PNG` format), else converted to PNG (macOS TIFF,
-  Windows `CF_DIB`). ratelrun decodes every image itself, never through AppKit, with limits: at most
+  Windows `CF_DIB`). ratelpaw decodes every image itself, never through AppKit, with limits: at most
   16384 pixels a side and 256 MB of decoded pixels; a larger image is skipped. A 32-bit `CF_DIB`
   without an alpha mask is read as opaque. Copied files are not recorded. Text over 1 MB (UTF-8),
   images over 10 MB (as PNG) and TIFF or bitmap data over 64 MB are skipped; the log says so with the
@@ -711,7 +826,7 @@ clipboard shortcut is unavailable; the `builtin:clipboard-history` command still
 - Copying content that is already stored (same text, or byte-identical image data as found on the
   clipboard, compared before decoding) moves that item to the top instead of adding another; its
   source app becomes the latest one.
-- What ratelrun itself puts on the clipboard (`clipboard_paste`, `clipboard_copy`) is recognized by
+- What ratelpaw itself puts on the clipboard (`clipboard_paste`, `clipboard_copy`) is recognized by
   the change count it produced and only moves the existing item to the top.
 - Clipboard content is never written to the log.
 
@@ -733,14 +848,14 @@ Limits of recording (also for the README):
   the default list covers those, and the other names are kept as they may still match.
 - Images are decoded by the `image` and `tiff` crates inside the app process. The release build
   aborts on a panic (`panic = "abort"`), so a decoder bug that panics on a crafted image (a TIFF
-  copied on macOS, a bitmap on Windows) would quit ratelrun; the size and memory limits above do not
+  copied on macOS, a bitmap on Windows) would quit ratelpaw; the size and memory limits above do not
   prevent that. This is accepted for now: run `cargo audit` (and keep these crates current) before
   each release. Isolating decoding would need a child process or unwinding panics for the whole app.
 
 ### Storage
 
 - `clipboard.sqlite3` in the app data directory (macOS
-  `~/Library/Application Support/dev.harry.ratelrun/`, Windows `%APPDATA%\dev.harry.ratelrun\`).
+  `~/Library/Application Support/dev.harry.ratelpaw/`, Windows `%APPDATA%\dev.harry.ratelpaw\`).
   **It is not encrypted**: anyone who can read the user's files can read the history. On macOS the
   file is created readable by the user only (mode 0600).
 - Images are stored in the same database as BLOBs (the PNG and a thumbnail), not as separate files,
@@ -754,7 +869,7 @@ Limits of recording (also for the README):
 - Deleting uses SQLite's `secure_delete`, which overwrites the freed space in the file; clearing
   everything also runs `VACUUM` (if it fails, the items are still gone and clearing succeeds; the
   failure is logged). Copies the operating system or file system may keep elsewhere are out of
-  ratelrun's reach: the rollback journal (`clipboard.sqlite3-journal`) and the temporary file
+  ratelpaw's reach: the rollback journal (`clipboard.sqlite3-journal`) and the temporary file
   `VACUUM` writes are deleted after use, but their old blocks are not overwritten and may stay on
   disk until reused, as may backups and SSD blocks.
 - If the database cannot be opened, the app still runs; `clipboard_list` fails with
@@ -762,7 +877,7 @@ Limits of recording (also for the README):
 
 ### Thumbnail scheme
 
-`ratelrun-clip://localhost/<id>` (`http://ratelrun-clip.localhost/<id>` on Windows) answers `200
+`ratelpaw-clip://localhost/<id>` (`http://ratelpaw-clip.localhost/<id>` on Windows) answers `200
 image/png` with the thumbnail of an image item whose id a recent `clipboard_list` returned, and `404`
 for anything else; it never reads a path from the URL. Responses carry `Cache-Control: no-store`, so a
 deleted item does not stay in the web view's cache. The panel's CSP allows images from this scheme.
@@ -773,7 +888,7 @@ deleted item does not stay in the web view's cache. The panel's CSP allows image
 open), then:
 
 - macOS without Accessibility (`AXIsProcessTrusted`, checked on every call, never prompting; the
-  same permission also lets ratelrun move other apps' windows, see _Window management_): the
+  same permission also lets ratelpaw move other apps' windows, see _Window management_): the
   panel stays open and the answer is `{ pasted: false, reason: "accessibility" }`. The UI says the
   item was copied and must be pasted by hand, and offers a button for `request_paste_permission`.
 - No app was in front before the panel opened: the panel stays open, `reason: "noTarget"`.
@@ -782,7 +897,7 @@ open), then:
   `SendInput`). Just before the keystroke the core checks again that the previous app is in front.
   If the app does not come back in time, another app came to the front, or the keystroke cannot be
   sent, the item stays on the clipboard and:
-  - if ratelrun or the previous app is in front, the panel is shown again as it was (no
+  - if ratelpaw or the previous app is in front, the panel is shown again as it was (no
     `panel-shown`, so the UI keeps its view and shows the error) and the call fails with
     `clipboard_failed`;
   - otherwise the user has moved on and the panel does not take the focus from them: it stays
@@ -836,7 +951,7 @@ wraps around. Edges are rounded to whole device pixels, so two halves meet witho
   shortcut acts like the launcher command (the app the panel was opened over).
 - macOS: `AXFocusedWindow` of the app (by process id), through the Accessibility API; the value
   must be an `AXUIElement` and positions and sizes must be `AXValue`s of the expected type.
-  Windows: the foreground window itself (`GetForegroundWindow`). ratelrun's own windows are never
+  Windows: the foreground window itself (`GetForegroundWindow`). ratelpaw's own windows are never
   arranged.
 - The target is recorded together with its app's identity when the panel opens (or the shortcut
   is pressed): macOS the process id with the app's bundle id and launch time
@@ -846,7 +961,7 @@ wraps around. Edges are rounded to whole device pixels, so two halves meet witho
   nothing is changed and the command fails with "There is no window to arrange." If the panel
   closed back to a different app than the one checked (it was reopened over another meanwhile),
   nothing is changed either, and the failure follows step 5.
-- Accessibility (macOS) is the permission ratelrun already asks for to paste; with it, ratelrun can
+- Accessibility (macOS) is the permission ratelpaw already asks for to paste; with it, ratelpaw can
   also read and set other apps' window frames. It is used for nothing else.
 
 ### Steps and failures
@@ -880,7 +995,7 @@ wraps around. Edges are rounded to whole device pixels, so two halves meet witho
    window, adds back the invisible resize borders
    DWM draws around windows (`DWMWA_EXTENDED_FRAME_BOUNDS`) and uses `SetWindowPos` without
    activating or reordering; windows of apps running as administrator cannot be changed.
-5. A failure after the panel hid follows the rule of pasting: if ratelrun or the previous app is in
+5. A failure after the panel hid follows the rule of pasting: if ratelpaw or the previous app is in
    front, the panel comes back as it was with the error (`window_command_failed`); otherwise it
    stays closed, the call fails with `window_missed`, and the UI says what happened the next time
    the panel opens.
@@ -903,19 +1018,19 @@ that cannot be registered is listed in `unavailableShortcuts` and explained in t
   (next display). Win+arrows are the system's Snap keys; Ctrl+Alt is AltGr on many layouts, so
   only keys that type no character are used; Shift keeps them clear of the Ctrl+Alt+arrow keys
   some graphics drivers use to rotate the screen. Visual Studio Code's column selection
-  (Ctrl+Shift+Alt+arrows) is taken over while ratelrun runs.
+  (Ctrl+Shift+Alt+arrows) is taken over while ratelpaw runs.
 
 ### Coordinates
 
 macOS: Accessibility frames are in points with the origin at the top-left of the primary display
 (y down); AppKit's screen frames have their origin at its bottom-left (y up) and are flipped
 against the primary display's height. Displays to the left of or above the primary have negative
-coordinates. Windows: physical pixels of the virtual screen; ratelrun is per-monitor DPI aware, so
+coordinates. Windows: physical pixels of the virtual screen; ratelpaw is per-monitor DPI aware, so
 windows on monitors with different scales are measured in the same pixels.
 
 ## Settings window
 
-One scrolling page with links to its sections, in this order. Everything except clearing clipboard
+One scrolling page with a sidebar of links to its sections (the one at the top of the window is marked), in this order. Everything except clearing clipboard
 history and showing the script folder is saved with the form's Save button.
 
 - **General**: launch at login.
@@ -928,18 +1043,21 @@ history and showing the script folder is saved with the form's Save button.
   an app with `choose_excluded_app`, or reset to the defaults. A retention field holding anything but
   a whole number in range says so, and Save sends nothing until it is fixed. Likewise an app
   typed but not added, or a quicklink typed or being edited but not added or updated: Save says
-  so and sends nothing, rather than saving without it. _Clear Clipboard
-  History…_ asks in place (Cancel focused, Esc cancels) and calls `clipboard_clear`. The hint says
+  so and sends nothing, rather than saving without it. _Clear clipboard
+  history…_ asks in place (Cancel focused, Esc cancels) and calls `clipboard_clear`. The hint says
   the history is unencrypted.
 - **Script commands**: the folder in use, or the form's unsaved choice with "Takes effect when you
-  save"; _Choose Folder…_ (`choose_script_folder`), _Show in Finder/Explorer_ (`open_script_folder`,
-  disabled while a new folder is unsaved; see `open_script_folder`) and _Use Default Folder_. The shared-folder warning and the
+  save"; _Choose folder…_ (`choose_script_folder`), _Show in Finder/Explorer_ (`open_script_folder`,
+  disabled while a new folder is unsaved; see `open_script_folder`) and _Use default folder_. The shared-folder warning and the
   left-out files.
 - **Quicklinks**: the list with move up and down, edit and remove; one form adds a link or, after
   Edit, changes that one (Esc cancels). Links left out at launch (`droppedQuicklinks`) are counted at
   the top of the window.
+- **Web search**: the engine (Google, Naver, DuckDuckGo, Bing, Custom URL or Off). Custom URL shows
+  a field for the template, checked as you type; Save sends nothing while the custom engine is
+  chosen and its URL is not valid.
 - **About**: the version (from `package.json`, kept equal to `tauri.conf.json` and `Cargo.toml` by
   a test) and the MIT license.
 
 The form follows saves from elsewhere field by field (`rebaseDraft`): fields the user has not edited
-take the new values, edits stay. Below 520 px wide, labels go above their fields.
+take the new values, edits stay. Below 520 px wide, the sidebar becomes a strip of links above the page and labels go above their fields.

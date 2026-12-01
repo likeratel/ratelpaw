@@ -1,3 +1,67 @@
+/*
+ * The ratel palette (see docs/brand.md): charcoal #141414, bone #D9D4C6 and
+ * honey #E39B12. Every surface and text colour below is derived from them.
+ * Text pairs meet WCAG AA (4.5:1) against the surface they sit on.
+ */
+
+:root {
+  color-scheme: light dark;
+  --charcoal: #141414;
+  --bone: #d9d4c6;
+  --honey: #e39b12;
+
+  /* Light: bone paper, charcoal ink, honey darkened for text. */
+  --surface: #efece4;
+  --surface-raised: #f8f6f1;
+  --text: #141414;
+  --text-muted: #625e56;
+  --line: rgba(20, 20, 20, 0.1);
+  --line-strong: rgba(20, 20, 20, 0.18);
+  --inner-line: rgba(255, 255, 255, 0.7);
+  --honey-ink: #835500;
+  --honey-tint: rgba(227, 155, 18, 0.16);
+  --key-bg: rgba(20, 20, 20, 0.05);
+  --key-line: rgba(20, 20, 20, 0.14);
+  --error: #b23a26;
+  --error-bg: rgba(178, 58, 38, 0.08);
+  --success: #2a7445;
+  --on-honey: #141414;
+  /* Non-text marks need 3:1 against the surface: honey alone is 2:1 on bone. */
+  --focus-ring: var(--honey-ink);
+  --switch-off: #7a756b;
+  --switch-on: var(--honey-ink);
+  --switch-knob-on: #ffffff;
+
+  --font-sans:
+    "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI",
+    "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    /* Dark: charcoal glass, bone ink, honey as is. */
+    --surface: #1b1b1d;
+    --surface-raised: #242426;
+    --text: #ece8de;
+    --text-muted: #a39e92;
+    --line: rgba(217, 212, 198, 0.1);
+    --line-strong: rgba(217, 212, 198, 0.18);
+    --inner-line: rgba(217, 212, 198, 0.12);
+    --honey-ink: #e39b12;
+    --honey-tint: rgba(227, 155, 18, 0.16);
+    --key-bg: rgba(217, 212, 198, 0.07);
+    --key-line: rgba(217, 212, 198, 0.16);
+    --error: #ff7a66;
+    --error-bg: rgba(255, 122, 102, 0.1);
+    --success: #6fcf8e;
+    --focus-ring: var(--honey);
+    --switch-off: #77736a;
+    --switch-on: var(--honey);
+    --switch-knob-on: var(--charcoal);
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -7,13 +71,7 @@
 html,
 body {
   margin: 0;
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    "Apple SD Gothic Neo",
-    "Malgun Gothic",
-    sans-serif;
+  font-family: var(--font-sans);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
 }
@@ -23,4 +81,48 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+/* Present to assistive technology, hidden on screen. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The paw glyph (assets/glyph.svg), painted in the current colour. */
+.paw-glyph {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  -webkit-mask: url("../assets/glyph.svg") center / contain no-repeat;
+  mask: url("../assets/glyph.svg") center / contain no-repeat;
+}
+
+/* A key on the keyboard: footer hints and the row's quick-run badge. */
+kbd,
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--key-line);
+  border-radius: 5px;
+  background: var(--key-bg);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
 }

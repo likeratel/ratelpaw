@@ -12,7 +12,7 @@ import {
 declare global {
   interface Window {
     /** Present only outside Tauri, so tests and previews can drive the fake core. */
-    __ratelrunFake?: FakeBridgeControls;
+    __ratelpawFake?: FakeBridgeControls;
   }
 }
 
@@ -96,7 +96,7 @@ function selectBridge(): Bridge {
       scriptsLeftOutTotal: fakeCount(FAKE_SCRIPTS_LEFT_OUT_TOTAL_PARAM),
     }),
   });
-  window.__ratelrunFake = fake.controls;
+  window.__ratelpawFake = fake.controls;
   return fake;
 }
 

@@ -9,6 +9,11 @@ export interface FakeCommand {
   readonly keywords: readonly string[];
 }
 
+/** A built-in command, with what it does under its title. */
+export interface FakeBuiltinCommand extends FakeCommand {
+  readonly subtitles: Readonly<Record<Locale, string>>;
+}
+
 export interface FakeApp {
   readonly path: string;
   /** The name Finder shows (the system language's). */
@@ -22,25 +27,35 @@ export interface FakeFile {
   readonly folder: string;
 }
 
-export const FAKE_COMMANDS: readonly FakeCommand[] = [
+export const FAKE_COMMANDS: readonly FakeBuiltinCommand[] = [
   {
     key: "open-settings",
-    titles: { en: "Open ratelrun Settings", ko: "ratelrun 설정 열기" },
+    titles: { en: "Open ratelpaw settings", ko: "ratelpaw 설정 열기" },
+    subtitles: {
+      en: "Change shortcuts, clipboard, scripts and more",
+      ko: "단축키, 클립보드, 스크립트 등 설정 바꾸기",
+    },
     keywords: ["settings", "preferences", "shortcut", "설정", "단축키"],
   },
   {
     key: "restart",
-    titles: { en: "Restart ratelrun", ko: "ratelrun 다시 시작" },
+    titles: { en: "Restart ratelpaw", ko: "ratelpaw 다시 시작" },
+    subtitles: { en: "Quit and start again", ko: "종료한 뒤 다시 실행" },
     keywords: ["restart", "reload", "재시작"],
   },
   {
     key: "quit",
-    titles: { en: "Quit ratelrun", ko: "ratelrun 종료" },
+    titles: { en: "Quit ratelpaw", ko: "ratelpaw 종료" },
+    subtitles: {
+      en: "Stop ratelpaw until you open it again",
+      ko: "다시 열 때까지 ratelpaw 끄기",
+    },
     keywords: ["quit", "exit", "종료"],
   },
   {
     key: "clipboard-history",
-    titles: { en: "Clipboard History", ko: "클립보드 기록" },
+    titles: { en: "Clipboard history", ko: "클립보드 기록" },
+    subtitles: { en: "Search what you copied", ko: "복사한 내용 검색" },
     keywords: ["clipboard", "paste", "history", "클립보드", "붙여넣기"],
   },
 ];
@@ -95,11 +110,6 @@ export const FAKE_WINDOW_SUBTITLES: Readonly<Record<Locale, string>> = {
 /** The built-in command that switches the panel to clipboard history. */
 export const FAKE_CLIPBOARD_COMMAND_ID = "builtin:clipboard-history";
 
-export const FAKE_COMMAND_SUBTITLES: Readonly<Record<Locale, string>> = {
-  en: "ratelrun command",
-  ko: "ratelrun 명령",
-};
-
 export const FAKE_APPS: readonly FakeApp[] = [
   {
     path: "/Applications/Safari.app",
@@ -151,8 +161,8 @@ export const FAKE_FILES: readonly FakeFile[] = [
   },
   { path: "/Users/me/Desktop/safari-bookmarks.html", folder: "~/Desktop" },
   {
-    path: "/Users/me/Projects/ratelrun/README.md",
-    folder: "~/Projects/ratelrun",
+    path: "/Users/me/Projects/ratelpaw/README.md",
+    folder: "~/Projects/ratelpaw",
   },
 ];
 
@@ -290,7 +300,7 @@ export const FAKE_SCRIPTS: readonly FakeScript[] = [
 
 /** The default script folder the fake reports. */
 export const FAKE_SCRIPT_FOLDER =
-  "/Users/me/Library/Application Support/dev.harry.ratelrun/scripts";
+  "/Users/me/Library/Application Support/dev.harry.ratelpaw/scripts";
 
 interface FakeClip {
   readonly text?: string;
@@ -315,7 +325,7 @@ const FAKE_CLIPS: readonly FakeClip[] = [
     minutesAgo: 5,
   },
   {
-    text: "https://example.com/ratelrun/docs",
+    text: "https://example.com/ratelpaw/docs",
     sourceApp: "Safari",
     minutesAgo: 20,
   },
@@ -325,7 +335,7 @@ const FAKE_CLIPS: readonly FakeClip[] = [
     minutesAgo: 60,
   },
   {
-    text: '{\n  "name": "ratelrun",\n  "private": true,\n  "version": "0.1.0"\n}',
+    text: '{\n  "name": "ratelpaw",\n  "private": true,\n  "version": "0.1.0"\n}',
     sourceApp: "Visual Studio Code",
     minutesAgo: 180,
   },
@@ -364,6 +374,29 @@ export function fakeClipboardItems(now: number): ClipboardItem[] {
 }
 
 /** A rounded square with the app's initial, standing in for its icon. */
+/** A browser the fake core "found" for web search. */
+export interface FakeBrowser {
+  /** The bundle id, as the core's `Browser.id` on macOS. */
+  readonly id: string;
+  readonly app: FakeApp;
+}
+
+/** Safari is the default; Chrome and Firefox are the others. */
+export const FAKE_BROWSERS: readonly FakeBrowser[] = [
+  { id: "com.apple.Safari", app: FAKE_APPS[0] },
+  { id: "com.google.Chrome", app: FAKE_APPS[1] },
+  {
+    id: "org.mozilla.firefox",
+    app: {
+      path: "/Applications/Firefox.app",
+      title: "Firefox",
+      aliases: [],
+      color: "#ff7139",
+    },
+  },
+];
+export const FAKE_DEFAULT_BROWSER = "com.apple.Safari";
+
 export function fakeIcon(app: FakeApp): string {
   const letter = Array.from(app.title)[0] ?? "?";
   const svg =

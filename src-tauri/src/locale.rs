@@ -50,17 +50,17 @@ pub enum Text {
 impl Text {
     pub fn get(self, locale: Locale) -> &'static str {
         match (self, locale) {
-            (Self::OpenPanel, Locale::En) => "Open ratelrun",
-            (Self::OpenPanel, Locale::Ko) => "ratelrun 열기",
+            (Self::OpenPanel, Locale::En) => "Open ratelpaw",
+            (Self::OpenPanel, Locale::Ko) => "ratelpaw 열기",
             (Self::Settings, Locale::En) => "Settings…",
             (Self::Settings, Locale::Ko) => "설정…",
-            (Self::Quit, Locale::En) => "Quit ratelrun",
-            (Self::Quit, Locale::Ko) => "ratelrun 종료",
-            (Self::SettingsTitle, Locale::En) => "ratelrun Settings",
-            (Self::SettingsTitle, Locale::Ko) => "ratelrun 설정",
-            (Self::ChooseScriptFolder, Locale::En) => "Choose the Script Folder",
+            (Self::Quit, Locale::En) => "Quit ratelpaw",
+            (Self::Quit, Locale::Ko) => "ratelpaw 종료",
+            (Self::SettingsTitle, Locale::En) => "ratelpaw settings",
+            (Self::SettingsTitle, Locale::Ko) => "ratelpaw 설정",
+            (Self::ChooseScriptFolder, Locale::En) => "Choose the script folder",
             (Self::ChooseScriptFolder, Locale::Ko) => "스크립트 폴더 선택",
-            (Self::ChooseApp, Locale::En) => "Choose an App to Exclude",
+            (Self::ChooseApp, Locale::En) => "Choose an app to exclude",
             (Self::ChooseApp, Locale::Ko) => "제외할 앱 선택",
         }
     }

@@ -17,6 +17,7 @@ export function AboutSection() {
       <p className="section-hint">
         {t("settings.about.license")} · {t("settings.about.copyright")}
       </p>
+      <p className="section-hint">{t("settings.about.font")}</p>
     </section>
   );
 }

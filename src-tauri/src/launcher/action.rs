@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use tauri::AppHandle;
 
 use crate::{
+    browsers::Browser,
     error::{IpcError, IpcResult, OPEN_FAILED},
     panel::{self, FocusReturn, PanelMode},
     platform, quicklink,
@@ -40,6 +41,13 @@ pub enum Action {
     },
     /// Opens a checked `http`, `https` or `mailto` URL in its default app.
     OpenUrl(String),
+    /// A web search: the URL the core built when the item was shown, opened
+    /// in `browser`, or with the system's default when that is None (the
+    /// default browser could not be determined).
+    WebSearch {
+        url: String,
+        browser: Option<Browser>,
+    },
 }
 
 impl Action {
@@ -53,7 +61,8 @@ impl Action {
             | Self::Open(_)
             | Self::Reveal(_)
             | Self::Quicklink { .. }
-            | Self::OpenUrl(_) => FocusReturn::Keep,
+            | Self::OpenUrl(_)
+            | Self::WebSearch { .. } => FocusReturn::Keep,
             Self::Restart
             | Self::Quit
             | Self::ShowClipboardHistory
@@ -149,6 +158,7 @@ pub async fn execute(app: &AppHandle, action: &Action) -> IpcResult<Option<Scrip
             .await
         }
         Action::OpenUrl(url) => open_url(url).await,
+        Action::WebSearch { url, browser } => open_web_search(url, browser.as_ref()).await,
         Action::Quicklink { name, .. } => {
             log::error!("Quicklink {name} was run without being bound to its query.");
             Err(IpcError::new(OPEN_FAILED, "The link could not be opened."))
@@ -168,6 +178,24 @@ async fn open_url(url: &str) -> IpcResult<()> {
         platform::open_url(&url)
     })
     .await
+}
+
+/// A web search URL is an `http` or `https` link, checked again before the
+/// OS gets it; it opens in the chosen browser, or the default one.
+async fn open_web_search(url: &str, browser: Option<&Browser>) -> IpcResult<()> {
+    let refused = |reason: String| {
+        log::error!("A web search URL was refused: {reason}");
+        IpcError::new(OPEN_FAILED, "The search could not be opened.")
+    };
+    let url = quicklink::checked_url(url).map_err(refused)?;
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err(refused("not a web link".into()));
+    }
+    let summary = "The search could not be opened";
+    match browser.cloned() {
+        Some(browser) => run_blocking(summary, move || platform::open_url_in(&url, &browser)).await,
+        None => run_blocking(summary, move || platform::open_url(&url)).await,
+    }
 }
 
 /// Runs an OS call off the async runtime. The detail (which may hold a
@@ -290,6 +318,21 @@ mod tests {
         let opened = Action::OpenUrl("https://example.com".into());
         assert_eq!(opened.focus_after(), FocusReturn::Keep);
         assert_eq!(opened.reveal(), None);
+    }
+
+    #[test]
+    fn a_web_search_takes_no_argument_and_hands_focus_to_the_browser() {
+        let search = Action::WebSearch {
+            url: "https://www.google.com/search?q=rust".into(),
+            browser: None,
+        };
+        assert_eq!(search.focus_after(), FocusReturn::Keep);
+        assert_eq!(search.reveal(), None);
+        assert!(!search.keeps_panel_open());
+        assert!(!search.hides_panel_itself());
+        assert_eq!(search.clone().bind(None), Ok(search.clone()));
+        // The query was bound when the item was shown; nothing replaces it.
+        assert!(search.bind(Some("other".into())).is_err());
     }
 
     #[test]

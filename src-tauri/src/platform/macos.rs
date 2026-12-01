@@ -5,7 +5,7 @@
 //! closure so it cannot outlive the window.
 
 use std::{
-    ffi::c_void,
+    ffi::{c_void, OsStr},
     io,
     path::Path,
     process::{Child, Command, Stdio},
@@ -134,7 +134,7 @@ pub fn capture_focus() -> Option<PreviousFocus> {
     })
 }
 
-/// Whether ratelrun itself is the frontmost application.
+/// Whether ratelpaw itself is the frontmost application.
 pub fn is_self_frontmost() -> bool {
     objc2::rc::autoreleasepool(|_| {
         let own_pid = i32::try_from(std::process::id()).ok();
@@ -201,6 +201,32 @@ pub fn open_url(url: &str) -> io::Result<()> {
     run_open(Command::new(OPEN_COMMAND).arg("-u").arg(url))
 }
 
+/// Opens a checked web URL in one browser: `open -a <app> <url>` with an
+/// argument list, naming the exact bundle that was found (not its bundle
+/// id, which another copy of the app could answer to). `open` takes an
+/// argument in the form of a URL as a URL; it runs from `/`, so no relative
+/// file of that name can exist.
+pub fn open_url_in(url: &str, browser: &crate::browsers::Browser) -> io::Result<()> {
+    let arguments = open_in_app_arguments(url, &browser.app)?;
+    run_open(Command::new(OPEN_COMMAND).args(arguments).current_dir("/"))
+}
+
+/// The arguments of `open` for `open_url_in`. The app must be an existing
+/// `.app` folder at an absolute path (starting with `/`, so it can never
+/// be read as an option).
+fn open_in_app_arguments<'a>(url: &'a str, app: &'a Path) -> io::Result<[&'a OsStr; 3]> {
+    let refused = |reason: &str| io::Error::new(io::ErrorKind::InvalidInput, reason.to_owned());
+    if !app.as_os_str().as_encoded_bytes().starts_with(b"/") {
+        return Err(refused("the browser's path is not absolute"));
+    }
+    let bundle = app
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("app"));
+    if !bundle || !super::existing_absolute(app)?.is_dir() {
+        return Err(refused("the browser is not an app bundle"));
+    }
+    Ok([OsStr::new("-a"), app.as_os_str(), OsStr::new(url)])
+}
 /// Runs `open` with an argument list (no shell) and waits for its verdict.
 fn run_open(command: &mut Command) -> io::Result<()> {
     let child = command
@@ -265,14 +291,14 @@ extern "C" {
 const ACCESSIBILITY_SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
-/// Whether ratelrun has the Accessibility permission, which pasting into
+/// Whether ratelpaw has the Accessibility permission, which pasting into
 /// other apps and moving their windows need. Only checks; never prompts.
 pub fn accessibility_granted() -> bool {
     // SAFETY: a plain query without arguments.
     unsafe { AXIsProcessTrusted() }
 }
 
-/// Asks for Accessibility at the user's request: macOS adds ratelrun to the
+/// Asks for Accessibility at the user's request: macOS adds ratelpaw to the
 /// list and shows its prompt, and the settings pane opens.
 pub fn request_accessibility() -> io::Result<()> {
     // SAFETY: the keys and values are valid CF objects that outlive the
@@ -309,6 +335,31 @@ pub fn request_accessibility() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_web_search_opens_in_the_exact_app_bundle_found() {
+        let folder = tempfile::tempdir().unwrap();
+        let app = folder.path().join("Browser.app");
+        std::fs::create_dir(&app).unwrap();
+        let url = "https://www.google.com/search?q=a%20b";
+        let arguments = open_in_app_arguments(url, &app).unwrap();
+        assert_eq!(
+            arguments,
+            [OsStr::new("-a"), app.as_os_str(), OsStr::new(url)]
+        );
+        // Not absolute, missing, not a bundle folder, or a file.
+        let file = folder.path().join("File.app");
+        std::fs::write(&file, b"").unwrap();
+        for refused in [
+            Path::new("Browser.app"),
+            Path::new("-a.app"),
+            &folder.path().join("Missing.app"),
+            folder.path(),
+            &file,
+        ] {
+            assert!(open_in_app_arguments(url, refused).is_err(), "{refused:?}");
+        }
+    }
 
     #[test]
     fn an_app_is_told_apart_by_bundle_id_and_launch_time() {

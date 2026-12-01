@@ -1,15 +1,15 @@
-//! The `@ratelrun.*` header of a script command.
+//! The `@ratelpaw.*` header of a script command.
 //!
 //! A header is a run of comment lines near the top of the file:
 //!
 //! ```text
 //! #!/bin/bash
-//! # @ratelrun.title Say Hello
-//! # @ratelrun.description Greets someone
-//! # @ratelrun.mode output
-//! # @ratelrun.argument Name
-//! # @ratelrun.keywords greet, hello
-//! # @ratelrun.timeout 10
+//! # @ratelpaw.title Say Hello
+//! # @ratelpaw.description Greets someone
+//! # @ratelpaw.mode output
+//! # @ratelpaw.argument Name
+//! # @ratelpaw.keywords greet, hello
+//! # @ratelpaw.timeout 10
 //! ```
 //!
 //! Comment lines may start with `#`, `//`, `--`, `REM` or `::` (so shell,
@@ -31,10 +31,10 @@ pub const MAX_KEYWORDS: usize = 10;
 pub const MAX_KEYWORD_CHARS: usize = 32;
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 pub const MAX_TIMEOUT: Duration = Duration::from_secs(300);
-/// Used when `@ratelrun.argument` has no placeholder text.
+/// Used when `@ratelpaw.argument` has no placeholder text.
 pub const DEFAULT_PLACEHOLDER: &str = "Argument";
 
-const FIELD_PREFIX: &str = "@ratelrun.";
+const FIELD_PREFIX: &str = "@ratelpaw.";
 const BYTE_ORDER_MARK: char = '\u{feff}';
 
 /// How a script's result is shown.
@@ -58,7 +58,7 @@ pub struct Header {
     pub timeout: Duration,
 }
 
-/// The header of a script, or `None` if it has no `@ratelrun.title`.
+/// The header of a script, or `None` if it has no `@ratelpaw.title`.
 /// Unknown fields are ignored; the first occurrence of a field wins; bad
 /// values fall back to the defaults (an unknown mode is `output`, a
 /// timeout that is not a whole number of seconds is 30 s, and one above
@@ -102,7 +102,7 @@ pub fn parse(text: &str) -> Option<Header> {
     })
 }
 
-/// `("title", "Say Hello")` for `# @ratelrun.title Say Hello`.
+/// `("title", "Say Hello")` for `# @ratelpaw.title Say Hello`.
 fn field(line: &str) -> Option<(&str, &str)> {
     let body = strip_comment(line.trim())?.trim_start();
     let rest = body.strip_prefix(FIELD_PREFIX)?;
@@ -110,7 +110,7 @@ fn field(line: &str) -> Option<(&str, &str)> {
         .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
         .unwrap_or(rest.len());
     let (key, value) = rest.split_at(end);
-    // `@ratelrun.titles` is not `title`: the key must end at a space.
+    // `@ratelpaw.titles` is not `title`: the key must end at a space.
     if key.is_empty() || !(value.is_empty() || value.starts_with(char::is_whitespace)) {
         return None;
     }
@@ -181,12 +181,12 @@ mod tests {
     fn reads_every_field() {
         let header = parse(
             "#!/bin/bash\n\
-             # @ratelrun.title Say Hello\n\
-             # @ratelrun.description Greets someone\n\
-             # @ratelrun.mode silent\n\
-             # @ratelrun.argument Name\n\
-             # @ratelrun.keywords greet, hello  wave\n\
-             # @ratelrun.timeout 10\n\
+             # @ratelpaw.title Say Hello\n\
+             # @ratelpaw.description Greets someone\n\
+             # @ratelpaw.mode silent\n\
+             # @ratelpaw.argument Name\n\
+             # @ratelpaw.keywords greet, hello  wave\n\
+             # @ratelpaw.timeout 10\n\
              echo \"Hello, $1\"\n",
         )
         .unwrap();
@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn a_title_alone_gets_the_defaults() {
-        let header = parse("# @ratelrun.title Minimal\n").unwrap();
+        let header = parse("# @ratelpaw.title Minimal\n").unwrap();
         assert_eq!(header.mode, Mode::Output);
         assert_eq!(header.argument, None);
         assert!(header.keywords.is_empty());
@@ -216,15 +216,15 @@ mod tests {
     #[test]
     fn accepts_every_comment_style() {
         for line in [
-            "# @ratelrun.title T",
-            "#@ratelrun.title T",
-            "// @ratelrun.title T",
-            "-- @ratelrun.title T",
-            ":: @ratelrun.title T",
-            "REM @ratelrun.title T",
-            "rem @ratelrun.title T",
-            "@REM @ratelrun.title T",
-            "   # @ratelrun.title T   ",
+            "# @ratelpaw.title T",
+            "#@ratelpaw.title T",
+            "// @ratelpaw.title T",
+            "-- @ratelpaw.title T",
+            ":: @ratelpaw.title T",
+            "REM @ratelpaw.title T",
+            "rem @ratelpaw.title T",
+            "@REM @ratelpaw.title T",
+            "   # @ratelpaw.title T   ",
         ] {
             assert_eq!(parse(line).map(|h| h.title).as_deref(), Some("T"), "{line}");
         }
@@ -235,14 +235,14 @@ mod tests {
         for text in [
             "",
             "echo hello",
-            "@ratelrun.title Not a comment",
-            "x = \"# @ratelrun.title In a string\"",
-            "REMARK @ratelrun.title Not REM",
-            "# @ratelrun.titles Wrong key",
-            "# @ratelrun.title",
-            "# @ratelrun.title    ",
-            "# @ratelrun.description No title",
-            "/ @ratelrun.title One slash",
+            "@ratelpaw.title Not a comment",
+            "x = \"# @ratelpaw.title In a string\"",
+            "REMARK @ratelpaw.title Not REM",
+            "# @ratelpaw.titles Wrong key",
+            "# @ratelpaw.title",
+            "# @ratelpaw.title    ",
+            "# @ratelpaw.description No title",
+            "/ @ratelpaw.title One slash",
         ] {
             assert_eq!(parse(text), None, "{text:?}");
         }
@@ -251,29 +251,29 @@ mod tests {
     #[test]
     fn handles_bom_crlf_and_batch_files() {
         let header = parse(
-            "\u{feff}@echo off\r\nREM @ratelrun.title Backup\r\nREM @ratelrun.mode SILENT\r\necho done\r\n",
+            "\u{feff}@echo off\r\nREM @ratelpaw.title Backup\r\nREM @ratelpaw.mode SILENT\r\necho done\r\n",
         )
         .unwrap();
         assert_eq!(header.title, "Backup");
         assert_eq!(header.mode, Mode::Silent);
-        let powershell = parse("\u{feff}# @ratelrun.title PS\r\nparam($name)\r\n").unwrap();
+        let powershell = parse("\u{feff}# @ratelpaw.title PS\r\nparam($name)\r\n").unwrap();
         assert_eq!(powershell.title, "PS");
     }
 
     #[test]
     fn only_the_top_of_the_file_counts() {
         let mut text = "echo\n".repeat(MAX_HEADER_LINES);
-        text.push_str("# @ratelrun.title Too Late\n");
+        text.push_str("# @ratelpaw.title Too Late\n");
         assert_eq!(parse(&text), None);
         let mut text = "echo\n".repeat(MAX_HEADER_LINES - 1);
-        text.push_str("# @ratelrun.title Just In Time\n");
+        text.push_str("# @ratelpaw.title Just In Time\n");
         assert_eq!(parse(&text).unwrap().title, "Just In Time");
     }
 
     #[test]
     fn the_first_occurrence_of_a_field_wins() {
         let header = parse(
-            "# @ratelrun.title First\n# @ratelrun.title Second\n# @ratelrun.mode silent\n# @ratelrun.mode output\n",
+            "# @ratelpaw.title First\n# @ratelpaw.title Second\n# @ratelpaw.mode silent\n# @ratelpaw.mode output\n",
         )
         .unwrap();
         assert_eq!(header.title, "First");
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn bad_values_fall_back_to_defaults() {
         let header = parse(
-            "# @ratelrun.title T\n# @ratelrun.mode fullscreen\n# @ratelrun.timeout soon\n# @ratelrun.argument\n# @ratelrun.unknown x\n",
+            "# @ratelpaw.title T\n# @ratelpaw.mode fullscreen\n# @ratelpaw.timeout soon\n# @ratelpaw.argument\n# @ratelpaw.unknown x\n",
         )
         .unwrap();
         assert_eq!(header.mode, Mode::Output);
@@ -300,18 +300,18 @@ mod tests {
             ("86400", MAX_TIMEOUT),
             ("1", Duration::from_secs(1)),
         ] {
-            let text = format!("# @ratelrun.title T\n# @ratelrun.timeout {value}\n");
+            let text = format!("# @ratelpaw.title T\n# @ratelpaw.timeout {value}\n");
             assert_eq!(parse(&text).unwrap().timeout, expected, "{value}");
         }
     }
 
     #[test]
     fn long_lines_and_garbage_are_cut_not_fatal() {
-        let long_title = format!("# @ratelrun.title {}\n", "가".repeat(10_000));
+        let long_title = format!("# @ratelpaw.title {}\n", "가".repeat(10_000));
         let header = parse(&long_title).unwrap();
         assert_eq!(header.title.chars().count(), MAX_TITLE_CHARS);
         let keywords = format!(
-            "# @ratelrun.title T\n# @ratelrun.keywords {} {}\n",
+            "# @ratelpaw.title T\n# @ratelpaw.keywords {} {}\n",
             (0..50)
                 .map(|i| format!("k{i}"))
                 .collect::<Vec<_>>()
@@ -321,13 +321,13 @@ mod tests {
         let header = parse(&keywords).unwrap();
         assert_eq!(header.keywords.len(), MAX_KEYWORDS);
         // Control characters never reach a title.
-        let header = parse("# @ratelrun.title A\u{7}B\u{1b}[31mC\n").unwrap();
+        let header = parse("# @ratelpaw.title A\u{7}B\u{1b}[31mC\n").unwrap();
         assert_eq!(header.title, "AB[31mC");
         // Arbitrary bytes, decoded lossily, never panic.
         let bytes: Vec<u8> = (0..=255u8).cycle().take(MAX_HEADER_BYTES).collect();
         let _ = parse(&String::from_utf8_lossy(&bytes));
-        let _ = parse("\0\0\0# @ratelrun.title \0");
-        assert_eq!(parse("# @ratelrun.title \0").map(|h| h.title), None);
+        let _ = parse("\0\0\0# @ratelpaw.title \0");
+        assert_eq!(parse("# @ratelpaw.title \0").map(|h| h.title), None);
         let _ = parse(&"\n".repeat(100_000));
         let _ = parse(&"#".repeat(100_000));
     }

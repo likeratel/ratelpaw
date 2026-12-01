@@ -215,21 +215,21 @@ mod tests {
 
     #[test]
     fn ranks_exact_prefix_word_substring_and_subsequence() {
-        assert_eq!(score("quit ratelrun", "Quit ratelrun"), Some(EXACT));
-        assert_eq!(score("qui", "Quit ratelrun"), Some(PREFIX));
-        assert_eq!(score("rat", "Quit ratelrun"), Some(WORD_PREFIX));
-        assert_eq!(score("elr", "Quit ratelrun"), Some(SUBSTRING));
-        assert_eq!(score("qrr", "Quit ratelrun"), Some(SUBSEQUENCE));
-        assert_eq!(score("xyz", "Quit ratelrun"), None);
+        assert_eq!(score("quit ratelpaw", "Quit ratelpaw"), Some(EXACT));
+        assert_eq!(score("qui", "Quit ratelpaw"), Some(PREFIX));
+        assert_eq!(score("rat", "Quit ratelpaw"), Some(WORD_PREFIX));
+        assert_eq!(score("elp", "Quit ratelpaw"), Some(SUBSTRING));
+        assert_eq!(score("qrp", "Quit ratelpaw"), Some(SUBSEQUENCE));
+        assert_eq!(score("xyz", "Quit ratelpaw"), None);
     }
 
     #[test]
     fn matches_korean_text() {
-        assert_eq!(score("설정", "ratelrun 설정 열기"), Some(WORD_PREFIX));
+        assert_eq!(score("설정", "ratelpaw 설정 열기"), Some(WORD_PREFIX));
         assert_eq!(score("설", "설정"), Some(PREFIX));
-        assert_eq!(score("종료", "ratelrun 종료"), Some(WORD_PREFIX));
-        assert_eq!(score("열기", "ratelrun 설정 열기"), Some(WORD_PREFIX));
-        assert_eq!(score("정열", "ratelrun 설정 열기"), Some(SUBSEQUENCE));
+        assert_eq!(score("종료", "ratelpaw 종료"), Some(WORD_PREFIX));
+        assert_eq!(score("열기", "ratelpaw 설정 열기"), Some(WORD_PREFIX));
+        assert_eq!(score("정열", "ratelpaw 설정 열기"), Some(SUBSEQUENCE));
     }
 
     #[test]
@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn best_score_takes_the_strongest_alias() {
         let pattern = Pattern::new("pref");
-        let texts = ["Open ratelrun Settings", "preferences"];
+        let texts = ["Open ratelpaw settings", "preferences"];
         assert_eq!(pattern.best_score(texts), Some(PREFIX));
         assert_eq!(Pattern::new("nothing").best_score(texts), None);
     }

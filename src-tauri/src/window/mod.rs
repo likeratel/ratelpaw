@@ -49,7 +49,7 @@ const FRAME_TOLERANCE: f64 = 1.0;
 /// Why a window could not be arranged. Messages are safe to show.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WindowError {
-    /// macOS: ratelrun does not have the Accessibility permission.
+    /// macOS: ratelpaw does not have the Accessibility permission.
     NotPermitted,
     /// No app was in front, or it has no focused window.
     NoWindow,
@@ -90,7 +90,7 @@ impl WindowError {
     fn message(self) -> &'static str {
         match self {
             Self::NotPermitted => {
-                "ratelrun needs the Accessibility permission to move windows."
+                "ratelpaw needs the Accessibility permission to move windows."
             }
             Self::NoWindow => "There is no window to arrange.",
             Self::FullScreen => "A full-screen window can't be arranged.",
@@ -312,7 +312,7 @@ pub async fn run_from_panel(app: &AppHandle, command: WindowCommand) -> IpcResul
 }
 
 /// A failure after the panel hid and gave `previous` the focus back, with
-/// the rule of pasting: the panel comes back with the error while ratelrun
+/// the rule of pasting: the panel comes back with the error while ratelpaw
 /// or `previous` is in front; otherwise it stays closed and the answer is
 /// `window_missed`, told at the next opening.
 async fn failed_after_hiding(

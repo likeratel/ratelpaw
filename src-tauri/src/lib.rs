@@ -1,3 +1,4 @@
+mod browsers;
 #[cfg(target_os = "macos")]
 mod bundle_plist;
 mod clipboard;
@@ -19,6 +20,7 @@ mod state;
 mod store;
 mod task;
 mod tray;
+mod web_search;
 mod window;
 
 use std::sync::Arc;
@@ -38,6 +40,7 @@ use crate::{
         quicklinks::Quicklinks,
         scripts::Scripts,
         usage::Usage,
+        web::WebSearch,
         window_commands::WindowCommands,
         Provider, Registry,
     },
@@ -131,7 +134,7 @@ pub fn run() {
     match result {
         Ok(app) => app.run(keep_running_without_windows),
         Err(error) => {
-            eprintln!("ratelrun could not start: {error}");
+            eprintln!("ratelpaw could not start: {error}");
             std::process::exit(1);
         }
     }
@@ -192,8 +195,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The result providers: built-in commands, window commands, apps, script
-/// commands, quicklinks and files. The script and quicklink providers are
-/// also managed on their own, so saving settings can update them.
+/// commands, quicklinks, files and (after all of them) web search. The
+/// script, quicklink and web search providers are also managed on their
+/// own, so saving settings can update them.
 fn build_launcher(
     app: &App,
     settings: &Settings,
@@ -217,6 +221,11 @@ fn build_launcher(
             .with_shared_roots(shared_roots),
     );
     let quicklinks = Arc::new(Quicklinks::new(settings.quicklinks.clone()));
+    let usage = Arc::new(Usage::load(&paths.app_data_dir()?));
+    let web = Arc::new(WebSearch::for_platform(
+        settings.web_search.clone(),
+        Arc::clone(&usage),
+    ));
     let mut providers: Vec<Arc<dyn Provider>> = vec![
         Arc::new(BuiltinCommands),
         Arc::new(WindowCommands),
@@ -229,9 +238,11 @@ fn build_launcher(
     if let Some(files) = Files::for_platform(home, user_folders) {
         providers.push(Arc::new(files));
     }
-    let usage = Usage::load(&paths.app_data_dir()?);
-    let registry = Registry::new(providers, usage)?;
-    let icons = IconCache::for_platform(paths.app_cache_dir()?.join("icons"), app_index);
+    providers.push(Arc::clone(&web) as Arc<dyn Provider>);
+    let registry = Registry::with_usage(providers, usage)?;
+    let icons = IconCache::for_platform(paths.app_cache_dir()?.join("icons"), app_index)
+        .with_source(Arc::clone(&web) as Arc<dyn icons::IconSource>);
+    app.manage(web);
     Ok((registry, icons))
 }
 

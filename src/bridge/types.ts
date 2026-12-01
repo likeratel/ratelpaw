@@ -5,9 +5,11 @@ import {
   hasSpaceOrControl,
   MAX_QUICKLINK_KEYWORD,
   MAX_QUICKLINK_NAME,
+  MAX_QUICKLINK_URL,
   MAX_QUICKLINKS,
   QUICKLINK_ID_PATTERN,
   templateProblem,
+  webTemplateProblem,
 } from "./quicklink";
 
 // Zod schemas for every payload in CONTRACT.md. Anything that crosses the
@@ -21,6 +23,16 @@ export const RESULT_KINDS = [
   "file",
   "script",
   "quicklink",
+  "web",
+] as const;
+/** Search engines of the web search items; "off" shows none. */
+export const SEARCH_ENGINES = [
+  "google",
+  "naver",
+  "duckDuckGo",
+  "bing",
+  "custom",
+  "off",
 ] as const;
 /** The window management shortcuts, in the core's order. */
 export const WINDOW_SHORTCUT_ACTIONS = [
@@ -56,8 +68,8 @@ export const MAX_ICON_URL_LENGTH = 64 * 1024;
  * rejected so a result can never make the panel load a remote URL.
  */
 export const ICON_URL_PREFIXES = [
-  "ratelrun-icon://localhost/",
-  "http://ratelrun-icon.localhost/",
+  "ratelpaw-icon://localhost/",
+  "http://ratelpaw-icon.localhost/",
   "data:image/",
 ] as const;
 export const SETTINGS_VERSION = 1;
@@ -95,8 +107,8 @@ export const MAX_CLIPBOARD_ITEMS = 200;
 export const CLIP_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
 /** Where clipboard thumbnails may come from (see ICON_URL_PREFIXES). */
 export const CLIP_IMAGE_URL_PREFIXES = [
-  "ratelrun-clip://localhost/",
-  "http://ratelrun-clip.localhost/",
+  "ratelpaw-clip://localhost/",
+  "http://ratelpaw-clip.localhost/",
   "data:image/",
 ] as const;
 
@@ -215,6 +227,24 @@ export const quicklinksSchema = z
     { message: "Quicklink keywords must be unique" },
   );
 
+/**
+ * `Settings.webSearch`. The custom URL is kept while another engine is
+ * chosen (switching back restores it) and checked as a template only while
+ * `custom` is.
+ */
+export const webSearchSettingsSchema = z
+  .object({
+    engine: z.enum(SEARCH_ENGINES),
+    customUrl: chars(MAX_QUICKLINK_URL).refine(noControl, {
+      message: "No control characters",
+    }),
+  })
+  .refine(
+    (web) =>
+      web.engine !== "custom" || webTemplateProblem(web.customUrl) === null,
+    { message: "Enter a valid search URL with {query}" },
+  );
+
 export const settingsSchema = z.object({
   version: z.literal(SETTINGS_VERSION),
   shortcuts: shortcutsSchema,
@@ -222,6 +252,7 @@ export const settingsSchema = z.object({
   clipboard: clipboardSettingsSchema,
   scripts: scriptSettingsSchema,
   quicklinks: quicklinksSchema,
+  webSearch: webSearchSettingsSchema,
 });
 
 export const bootstrapSchema = z
@@ -400,6 +431,8 @@ export type ResultArgument = z.infer<typeof resultArgumentSchema>;
 export type ScriptOutput = z.infer<typeof scriptOutputSchema>;
 export type ScriptSettings = z.infer<typeof scriptSettingsSchema>;
 export type Quicklink = z.infer<typeof quicklinkSchema>;
+export type WebSearchSettings = z.infer<typeof webSearchSettingsSchema>;
+export type SearchEngine = (typeof SEARCH_ENGINES)[number];
 export type LeftOutReason = (typeof LEFT_OUT_REASONS)[number];
 
 /** Error codes from CONTRACT.md that the UI treats specially. */
@@ -515,5 +548,7 @@ export function defaultSettings(platform: Platform): Settings {
     scripts: { folder: null },
     // No default quicklink: see `Settings::quicklinks` in the core.
     quicklinks: [],
+    // Web search items are offered, and sent nowhere until one is run.
+    webSearch: { engine: "google", customUrl: "" },
   };
 }

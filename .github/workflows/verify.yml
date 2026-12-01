@@ -73,6 +73,6 @@ jobs:
       - name: Upload desktop packages
         uses: actions/upload-artifact@v4
         with:
-          name: ratelrun-${{ matrix.name }}
+          name: ratelpaw-${{ matrix.name }}
           path: src-tauri/target/release/bundle/**
           if-no-files-found: error

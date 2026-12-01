@@ -11,7 +11,7 @@ use tauri_plugin_autostart::ManagerExt;
 use crate::{
     clipboard::ClipboardHistory,
     error::{IpcError, IpcResult, AUTOSTART_FAILED, INVALID_SETTINGS, SETTINGS_SAVE_FAILED},
-    launcher::{quicklinks::Quicklinks, scripts::Scripts},
+    launcher::{quicklinks::Quicklinks, scripts::Scripts, web::WebSearch},
     settings::{Settings, Shortcuts},
     shortcuts,
     state::AppState,
@@ -38,7 +38,7 @@ pub async fn save(app: &AppHandle, settings: Settings) -> IpcResult<Settings> {
 /// holds while quicklinks were left out at launch: writing would drop them
 /// from the file, which the settings window tells the user only a save
 /// does. (Patching just this field in the file on disk was the other
-/// choice; it would mean reading, editing and validating a file ratelrun
+/// choice; it would mean reading, editing and validating a file ratelpaw
 /// has already judged partly unusable, for a change the next save writes
 /// anyway.)
 pub async fn set_clipboard_recording(app: &AppHandle, enabled: bool) -> IpcResult<Settings> {
@@ -107,11 +107,14 @@ async fn save_locked(app: &AppHandle, state: &AppState, settings: Settings) -> I
     Ok(settings)
 }
 
-/// Quicklinks and the script folder take effect at once (a new folder is
-/// scanned in the background).
+/// Quicklinks, the web search engine and the script folder take effect at
+/// once (a new folder is scanned in the background).
 fn apply_launcher(app: &AppHandle, settings: &Settings) {
     if let Some(quicklinks) = app.try_state::<Arc<Quicklinks>>() {
         quicklinks.replace(settings.quicklinks.clone());
+    }
+    if let Some(web) = app.try_state::<Arc<WebSearch>>() {
+        web.set_settings(settings.web_search.clone());
     }
     if let Some(scripts) = app.try_state::<Arc<Scripts>>() {
         scripts.set_folder(settings.scripts.folder.as_deref());

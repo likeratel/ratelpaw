@@ -8,7 +8,7 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use tauri_plugin_global_shortcut::{Modifiers, Shortcut};
 
-use crate::{quicklink::Quicklink, window::WindowCommand};
+use crate::{quicklink::Quicklink, web_search::WebSearchSettings, window::WindowCommand};
 
 pub const SETTINGS_VERSION: u32 = 1;
 
@@ -359,10 +359,15 @@ pub struct Settings {
     pub scripts: ScriptSettings,
     /// Added in unit 5; files written before it have none. There is no
     /// default link: a web search shipped by default would send what the
-    /// user typed to a third party with one stray Enter, and ratelrun uses
+    /// user typed to a third party with one stray Enter, and ratelpaw uses
     /// no network unless the user set that up.
     #[serde(default)]
     pub quicklinks: Vec<Quicklink>,
+    /// The engine of the panel's web search items. Added after 0.1.0;
+    /// files written before it get the default (Google). Nothing is sent
+    /// until the user runs one of those items.
+    #[serde(default)]
+    pub web_search: WebSearchSettings,
 }
 
 impl Default for Settings {
@@ -374,6 +379,7 @@ impl Default for Settings {
             clipboard: ClipboardSettings::default(),
             scripts: ScriptSettings::default(),
             quicklinks: Vec::new(),
+            web_search: WebSearchSettings::default(),
         }
     }
 }
@@ -386,6 +392,7 @@ impl Settings {
         self.clipboard.validate()?;
         self.scripts.validate()?;
         crate::quicklink::validate_all(&self.quicklinks)?;
+        self.web_search.validate()?;
         self.shortcuts.parsed().map(drop)
     }
 }
@@ -561,7 +568,8 @@ mod tests {
                     "excludedApps": DEFAULT_EXCLUDED_APPS
                 },
                 "scripts": { "folder": null },
-                "quicklinks": []
+                "quicklinks": [],
+                "webSearch": { "engine": "google", "customUrl": "" }
             })
         );
     }
@@ -593,6 +601,55 @@ mod tests {
             "shortcuts": { "togglePanel": "Alt+Space" },
             "launchAtLogin": false,
             "scripts": { "folder": null, "watch": true }
+        });
+        assert!(serde_json::from_value::<Settings>(unknown).is_err());
+    }
+
+    #[test]
+    fn a_settings_file_from_before_web_search_still_loads() {
+        // What the first release wrote: everything but `webSearch`.
+        let old = serde_json::json!({
+            "version": 1,
+            "shortcuts": Shortcuts::default(),
+            "launchAtLogin": false,
+            "clipboard": ClipboardSettings::default(),
+            "scripts": { "folder": null },
+            "quicklinks": []
+        });
+        let settings: Settings = serde_json::from_value(old).unwrap();
+        assert!(settings.validate().is_ok());
+        assert_eq!(settings.web_search, WebSearchSettings::default());
+        assert_eq!(
+            settings.web_search.engine,
+            crate::web_search::SearchEngine::Google
+        );
+        // Saved again, it gains the field.
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(
+            saved["webSearch"],
+            serde_json::json!({ "engine": "google", "customUrl": "" })
+        );
+        let custom = with(|s| {
+            s.web_search = WebSearchSettings {
+                engine: crate::web_search::SearchEngine::Custom,
+                custom_url: "https://example.com/?q={query}".into(),
+            }
+        });
+        assert!(custom.validate().is_ok());
+        let text = serde_json::to_string(&custom).unwrap();
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), custom);
+        let broken = with(|s| {
+            s.web_search = WebSearchSettings {
+                engine: crate::web_search::SearchEngine::Custom,
+                custom_url: "https://{query}.example.com/".into(),
+            }
+        });
+        assert!(broken.validate().is_err());
+        let unknown = serde_json::json!({
+            "version": 1,
+            "shortcuts": { "togglePanel": "Alt+Space" },
+            "launchAtLogin": false,
+            "webSearch": { "engine": "google", "safeSearch": true }
         });
         assert!(serde_json::from_value::<Settings>(unknown).is_err());
     }

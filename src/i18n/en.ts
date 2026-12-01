@@ -1,17 +1,16 @@
 export const en = {
-  "app.name": "ratelrun",
+  "app.name": "ratelpaw",
   "common.errorWithDetail": "{summary} {detail}",
 
-  "panel.label": "ratelrun",
+  "panel.label": "ratelpaw",
   "panel.search": "Search",
   "panel.placeholder": "Search apps, files and commands…",
   "panel.results": "Results",
-  "panel.empty": "No results",
+  "panel.empty": "Nothing matches; try a shorter word.",
   "panel.loading": "Searching…",
   "panel.searchFailed": "Couldn't search.",
   "panel.runFailed": "Couldn't run “{title}”.",
   "panel.hideFailed": "Couldn't close the panel.",
-  "panel.hint.select": "Select",
   "panel.hint.run": "Run",
   "panel.hint.close": "Close",
   "panel.kind.command": "Command",
@@ -22,12 +21,22 @@ export const en = {
   "panel.revealFailed": "Couldn't show “{title}” in its folder.",
   "panel.windowFailed": "Couldn't arrange the window.",
   "panel.windowNeedsPermission":
-    "To move windows, allow ratelrun under System Settings › Privacy & Security › Accessibility.",
+    "To move windows, allow ratelpaw under System Settings › Privacy & Security › Accessibility.",
   "panel.windowMissed": "The last window command didn't work: {detail}",
-  "panel.openAccessibility": "Open Accessibility Settings",
+  "panel.openAccessibility": "Open Accessibility settings",
   "panel.permissionFailed": "Couldn't open the Accessibility settings.",
   "panel.kind.script": "Script",
   "panel.kind.quicklink": "Quicklink",
+  "panel.kind.web": "Web",
+  "panel.section.web": "Web search",
+  "panel.section.app": "Apps",
+  "panel.section.file": "Files",
+  "panel.section.command": "Commands",
+  "panel.section.script": "Scripts",
+  "panel.section.quicklink": "Quicklinks",
+  "panel.noLocal": "Nothing on this computer matches; search the web below.",
+  "panel.hint.quickRun": "Quick run",
+  "panel.hint.clipboard": "Clipboard history",
   "panel.hint.argument": "Argument",
   "panel.hint.back": "Back",
   "panel.hint.copy": "Copy",
@@ -45,7 +54,7 @@ export const en = {
   "output.copied": "Output copied.",
   "output.copyFailed": "Couldn't copy the output.",
 
-  "clipboard.label": "Clipboard History",
+  "clipboard.label": "Clipboard history",
   "clipboard.search": "Search clipboard history",
   "clipboard.placeholder": "Search clipboard history…",
   "clipboard.back": "Back to search",
@@ -82,12 +91,12 @@ export const en = {
   "clipboard.confirmClearAction": "Delete all",
   "clipboard.cancel": "Cancel",
   "clipboard.copiedNeedsPermission":
-    "Copied, but not pasted: paste it yourself with {keys}. To let ratelrun paste for you, allow it under Privacy & Security › Accessibility.",
+    "Copied, but not pasted: paste it yourself with {keys}. To let ratelpaw paste for you, allow it under Privacy & Security › Accessibility.",
   "clipboard.copiedNoTarget":
     "Copied, but there was no app to paste into: paste it yourself with {keys}.",
-  "clipboard.openAccessibility": "Open Accessibility Settings",
+  "clipboard.openAccessibility": "Open Accessibility settings",
   "clipboard.pasteNeedsPermission":
-    "↵ only copies until ratelrun has the Accessibility permission.",
+    "↵ only copies until ratelpaw has the Accessibility permission.",
   "clipboard.permissionFailed": "Couldn't open the Accessibility settings.",
   "clipboard.pasteFailed": "Couldn't paste the item.",
   "clipboard.pasteMissed":
@@ -96,7 +105,7 @@ export const en = {
   "clipboard.deleteFailed": "Couldn't delete the item.",
   "clipboard.clearFailed": "Couldn't clear clipboard history.",
 
-  "settings.title": "ratelrun Settings",
+  "settings.title": "ratelpaw settings",
   "settings.loading": "Loading settings…",
   "settings.loadFailed": "Couldn't load settings.",
   "settings.unreadable":
@@ -110,7 +119,7 @@ export const en = {
   "settings.shortcuts": "Shortcuts",
   "settings.shortcutsHint":
     "Press these anywhere to open the search panel or clipboard history, or to arrange the window in front. Keys are read by position, so the input language doesn't matter.",
-  "settings.shortcut.togglePanel": "Open ratelrun",
+  "settings.shortcut.togglePanel": "Open ratelpaw",
   "settings.shortcut.disabled": "Disabled",
   "settings.shortcut.recording": "Press keys…",
   "settings.shortcut.clear": "Disable {name}",
@@ -118,15 +127,15 @@ export const en = {
     "Add Command, Control or Option/Alt to the key.",
   "settings.shortcut.unsupported": "That key can't be used in a shortcut.",
   "settings.shortcut.unavailable":
-    "{shortcut} isn't working: another app is using it, so ratelrun couldn't register it. Open ratelrun from the menu bar icon until this is fixed.",
+    "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Open ratelpaw from the menu bar icon until this is fixed.",
   "settings.shortcut.spotlight":
-    "Spotlight uses ⌘Space. To give it to ratelrun, open System Settings › Keyboard › Keyboard Shortcuts › Spotlight, turn off “Show Spotlight search”, then press Save here.",
+    "Spotlight uses ⌘Space. To give it to ratelpaw, open System Settings › Keyboard › Keyboard Shortcuts › Spotlight, turn off “Show Spotlight search”, then press Save here.",
   "settings.shortcut.otherApp":
     "Quit or reconfigure the app that uses it, then press Save here, or record a different shortcut.",
 
   "settings.shortcut.clipboardHistory": "Open clipboard history",
   "settings.shortcut.unavailableClipboard":
-    "{shortcut} isn't working: another app is using it, so ratelrun couldn't register it. Until this is fixed, open clipboard history with the “Clipboard History” command in the search panel.",
+    "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, open clipboard history with the “Clipboard history” command in the search panel.",
   "settings.shortcut.windowLeftHalf": "Window: left half",
   "settings.shortcut.windowRightHalf": "Window: right half",
   "settings.shortcut.windowTopHalf": "Window: top half",
@@ -135,17 +144,17 @@ export const en = {
   "settings.shortcut.windowCenter": "Window: center",
   "settings.shortcut.windowNextDisplay": "Window: next display",
   "settings.shortcut.unavailableWindow":
-    "{shortcut} isn't working: another app is using it, so ratelrun couldn't register it. Until this is fixed, use the window commands in the search panel.",
+    "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, use the window commands in the search panel.",
   "settings.windowManagerRunning":
     "{app} is running; the window shortcuts may overlap.",
   "settings.clipboard": "Clipboard history",
   "settings.clipboard.record": "Record clipboard history",
   "settings.clipboard.hint":
-    "Text and images you copy are kept unencrypted in ratelrun's data folder on this computer, for {days} days or the last {items} items. Copies the app marks as private, and copies made while an excluded app is in front, are not saved. Some passwords are still recorded, such as those copied from a browser extension or a command-line tool: see Limits in the README.",
+    "Text and images you copy are kept unencrypted in ratelpaw's data folder on this computer, for {days} days or the last {items} items. Copies the app marks as private, and copies made while an excluded app is in front, are not saved. Some passwords are still recorded, such as those copied from a browser extension or a command-line tool: see Limits in the README.",
 
   "settings.scripts": "Script commands",
   "settings.scripts.hint":
-    "Scripts in this folder with a comment line like “# @ratelrun.title My Script” near the top appear in the search panel. On macOS they must be executable (chmod +x) and not writable by other users.",
+    "Scripts in this folder with a comment line like “# @ratelpaw.title My Script” near the top appear in the search panel. On macOS they must be executable (chmod +x) and not writable by other users.",
   "settings.scripts.folder": "Folder",
   "settings.scripts.shared":
     "This folder is inside Downloads, a synced folder (iCloud Drive, Dropbox, OneDrive, …) or a folder other accounts share. Files that arrive there could become commands; use a folder only you write to.",
@@ -181,7 +190,7 @@ export const en = {
   "settings.quicklinks.problem.full": "You can have up to 100 quicklinks.",
 
   "settings.general": "General",
-  "settings.launchAtLogin": "Open ratelrun at login",
+  "settings.launchAtLogin": "Open ratelpaw at login",
   "settings.sections": "Sections",
   "settings.invalid": "Fix the fields marked above before saving.",
   "settings.pending":
@@ -204,8 +213,8 @@ export const en = {
   "settings.clipboard.excludedNew.macos": "Bundle ID",
   "settings.clipboard.excludedNew.windows": "Program file name",
   "settings.clipboard.excludedAdd": "Add",
-  "settings.clipboard.excludedChoose": "Choose App…",
-  "settings.clipboard.excludedReset": "Reset to Defaults",
+  "settings.clipboard.excludedChoose": "Choose app…",
+  "settings.clipboard.excludedReset": "Reset to defaults",
   "settings.clipboard.excludedRemove": "Remove {app}",
   "settings.clipboard.excludedProblem.invalid":
     "Enter an app identifier of up to 255 characters, without control characters.",
@@ -215,10 +224,10 @@ export const en = {
     "The list can hold up to 100 apps.",
   "settings.clipboard.chooseFailed": "Couldn't choose an app.",
   "settings.clipboard.chooseRefused": "Couldn't use that app.",
-  "settings.clipboard.clear": "Clear Clipboard History…",
+  "settings.clipboard.clear": "Clear clipboard history…",
   "settings.clipboard.confirmClear":
     "Delete every item in clipboard history now? This can't be undone and doesn't wait for Save.",
-  "settings.clipboard.confirmClearAction": "Delete All",
+  "settings.clipboard.confirmClearAction": "Delete all",
   "settings.clipboard.cancel": "Cancel",
   "settings.clipboard.clearing": "Clearing…",
   "settings.clipboard.cleared": "Clipboard history was cleared.",
@@ -227,11 +236,11 @@ export const en = {
   "settings.scripts.default": "Default folder",
   "settings.scripts.custom": "Chosen folder",
   "settings.scripts.pending": "Takes effect when you save.",
-  "settings.scripts.choose": "Choose Folder…",
+  "settings.scripts.choose": "Choose folder…",
   "settings.scripts.openFinder": "Show in Finder",
   "settings.scripts.openExplorer": "Show in Explorer",
   "settings.scripts.openPending": "Save first to show the new folder.",
-  "settings.scripts.useDefault": "Use Default Folder",
+  "settings.scripts.useDefault": "Use default folder",
   "settings.scripts.chooseFailed": "Couldn't use that folder.",
   "settings.scripts.openFailed": "Couldn't show the script folder.",
   "settings.scripts.leftOutMore":
@@ -242,16 +251,38 @@ export const en = {
   "settings.quicklinks.moveDown": "Move {name} down",
   "settings.quicklinks.editing": "Editing “{name}”",
   "settings.quicklinks.newLink": "New quicklink",
-  "settings.quicklinks.update": "Update Quicklink",
+  "settings.quicklinks.update": "Update quicklink",
   "settings.quicklinks.cancelEdit": "Cancel",
+
+  "settings.webSearch": "Web search",
+  "settings.webSearch.hint":
+    "When you type in the search panel, web search items for your text follow the results: one for your default browser, then one for each other browser. Nothing is sent while you type; the search opens in the browser only when you run an item.",
+  "settings.webSearch.engine": "Search engine",
+  "settings.webSearch.engine.google": "Google",
+  "settings.webSearch.engine.naver": "Naver",
+  "settings.webSearch.engine.duckDuckGo": "DuckDuckGo",
+  "settings.webSearch.engine.bing": "Bing",
+  "settings.webSearch.engine.custom": "Custom URL",
+  "settings.webSearch.engine.off": "Off",
+  "settings.webSearch.customUrl": "Search URL",
+  "settings.webSearch.problem.empty":
+    "Enter a search URL with {query} where the text you type should go.",
+  "settings.webSearch.problem.scheme":
+    "A search URL must start with http:// or https://.",
+  "settings.webSearch.problem.query":
+    "Put {query} where the text you type should go.",
+  "settings.webSearch.problem.length":
+    "Enter a search URL of up to 2048 characters.",
 
   "settings.about": "About",
   "settings.about.version": "Version {version}",
   "settings.about.description":
-    "A keyboard launcher that works offline. It uses the network only when you open a quicklink.",
+    "A keyboard launcher that works offline. It uses the network only when you run a quicklink or a web search item.",
   "settings.about.license": "MIT License",
   "settings.about.copyright":
-    "Copyright © 2026 likeratel and ratelrun contributors",
+    "Copyright © 2026 likeratel and ratelpaw contributors",
+  "settings.about.font":
+    "Font: Pretendard, © 2021 Kil Hyung-jin, SIL Open Font License 1.1",
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -3,8 +3,10 @@ import {
   buildQuicklinkUrl,
   checkedUrl,
   MAX_QUICKLINK_URL,
+  ENGINE_TEMPLATES,
   needsQuery,
   templateProblem,
+  webTemplateProblem,
 } from "./quicklink";
 
 // The same cases as `quicklink.rs`, so the UI and the core agree.
@@ -99,5 +101,61 @@ describe("quicklinks", () => {
     expect(buildQuicklinkUrl(path, "%2e%2e")).toBe(
       "https://example.com/docs/%252e%252e",
     );
+  });
+});
+
+// The same cases as `web_search.rs`.
+describe("web search engines", () => {
+  it("build each engine's URL with the quicklink encoder", () => {
+    expect(buildQuicklinkUrl(ENGINE_TEMPLATES.google, "한글 rust")).toBe(
+      "https://www.google.com/search?q=%ED%95%9C%EA%B8%80%20rust",
+    );
+    expect(buildQuicklinkUrl(ENGINE_TEMPLATES.naver, "한글 rust")).toBe(
+      "https://search.naver.com/search.naver?query=%ED%95%9C%EA%B8%80%20rust",
+    );
+    expect(buildQuicklinkUrl(ENGINE_TEMPLATES.duckDuckGo, "한글 rust")).toBe(
+      "https://duckduckgo.com/?q=%ED%95%9C%EA%B8%80%20rust",
+    );
+    expect(buildQuicklinkUrl(ENGINE_TEMPLATES.bing, "한글 rust")).toBe(
+      "https://www.bing.com/search?q=%ED%95%9C%EA%B8%80%20rust",
+    );
+    for (const [query, encoded] of [
+      ["a & b", "a%20%26%20b"],
+      ["c#", "c%23"],
+      ["a/b", "a%2Fb"],
+      ["🦡 ratel", "%F0%9F%A6%A1%20ratel"],
+      ["q=1&r=2", "q%3D1%26r%3D2"],
+      ["50%", "50%25"],
+    ] as const)
+      expect(buildQuicklinkUrl(ENGINE_TEMPLATES.google, query)).toBe(
+        `https://www.google.com/search?q=${encoded}`,
+      );
+  });
+
+  it("hold a custom URL to the quicklink rules, web links with {query} only", () => {
+    for (const ok of [
+      "https://example.com/search?q={query}",
+      "HTTP://example.com/{query}",
+      "https://example.com/#{query}",
+    ])
+      expect(webTemplateProblem(ok)).toBeNull();
+    expect(webTemplateProblem("")).toBe("empty");
+    expect(webTemplateProblem("https://example.com/search")).toBe("query");
+    expect(webTemplateProblem("mailto:{query}")).toBe("scheme");
+    expect(webTemplateProblem("javascript:alert({query})")).toBe("scheme");
+    expect(webTemplateProblem("file:///{query}")).toBe("scheme");
+    expect(webTemplateProblem("https://{query}.example.com/")).toBe("host");
+    expect(webTemplateProblem("https://example.com{query}")).toBe("host");
+    expect(webTemplateProblem("https://user:{query}@example.com/")).toBe(
+      "host",
+    );
+    expect(webTemplateProblem("https://example.com/?q={query} x")).toBe(
+      "spaces",
+    );
+    expect(
+      webTemplateProblem(
+        `https://example.com/?q={query}${"a".repeat(MAX_QUICKLINK_URL)}`,
+      ),
+    ).toBe("length");
   });
 });

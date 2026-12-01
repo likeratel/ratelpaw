@@ -12,6 +12,7 @@ use std::{
 use tauri::{AppHandle, WebviewWindow};
 use windows_sys::Win32::{
     Foundation::HWND,
+    Storage::FileSystem::GetDriveTypeW,
     System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
     },
@@ -68,7 +69,7 @@ pub fn capture_focus() -> Option<PreviousFocus> {
 }
 
 /// Whether the window recorded by `capture_focus` is in front again.
-/// Whether a window of ratelrun's own process is in the foreground.
+/// Whether a window of ratelpaw's own process is in the foreground.
 pub fn is_self_frontmost() -> bool {
     // SAFETY: plain queries; a null window has no process.
     unsafe {
@@ -116,6 +117,59 @@ pub fn open_path(path: &Path) -> io::Result<()> {
 /// Opens a checked `http`, `https` or `mailto` URL in its default app.
 pub fn open_url(url: &str) -> io::Result<()> {
     shell_open(OsStr::new(url))
+}
+
+/// `GetDriveTypeW`'s answer for a network drive (`DRIVE_REMOTE` in
+/// `WinBase.h`; its windows-sys feature is not otherwise needed).
+const DRIVE_REMOTE: u32 = 4;
+
+/// Opens a checked web URL in one browser: its executable with the URL as
+/// the one argument (no shell). A failed start is the failure; the
+/// browser's exit code means nothing. An executable on a network share
+/// (`\\server\…`, or a drive letter mapped to one) is refused, as
+/// discovery refuses shares.
+pub fn open_url_in(url: &str, browser: &crate::browsers::Browser) -> io::Result<()> {
+    if browser.app.as_os_str().to_string_lossy().starts_with(r"\\")
+        || on_network_drive(&browser.app)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the browser is on a network share",
+        ));
+    }
+    let exe = super::existing_absolute(&browser.app)?;
+    let is_exe = exe
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+    if !is_exe {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the browser is not an executable",
+        ));
+    }
+    Command::new(exe)
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(drop)
+}
+
+/// Whether `path` starts with a drive letter that is mapped to a network
+/// share (`X:\…`).
+fn on_network_drive(path: &Path) -> bool {
+    let text = path.as_os_str().to_string_lossy();
+    let bytes = text.as_bytes();
+    let drive =
+        bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'\\';
+    if !drive {
+        return false;
+    }
+    let root = wide(OsStr::new(&text[..3]));
+    // SAFETY: `root` is a NUL-terminated `X:\` that outlives the call.
+    unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE }
 }
 
 /// ShellExecute "open" on a path or URL.

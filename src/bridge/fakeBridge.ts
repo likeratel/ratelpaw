@@ -6,9 +6,10 @@ import {
 } from "./bridge";
 import {
   FAKE_APPS,
+  FAKE_BROWSERS,
   FAKE_CLIPBOARD_COMMAND_ID,
-  FAKE_COMMAND_SUBTITLES,
   FAKE_COMMANDS,
+  FAKE_DEFAULT_BROWSER,
   FAKE_FILES,
   FAKE_SCRIPT_FOLDER,
   FAKE_SCRIPTS,
@@ -19,10 +20,16 @@ import {
   fakeIcon,
   fakeMatches,
   fileName,
+  type FakeBrowser,
   type FakeCommand,
   type FakeScript,
 } from "./fakeData";
-import { buildQuicklinkUrl, foldKeyword, needsQuery } from "./quicklink";
+import {
+  buildQuicklinkUrl,
+  ENGINE_TEMPLATES,
+  foldKeyword,
+  needsQuery,
+} from "./quicklink";
 
 /** Control characters (Unicode Cc): a keyword's query may not hold one. */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
@@ -53,12 +60,14 @@ import {
   type PasteOutcome,
   type Platform,
   type Quicklink,
+  type SearchEngine,
   type ScriptOutput,
   type SearchResponse,
   type SearchResult,
   type SearchUpdated,
   type Settings,
   type ShortcutAction,
+  type WebSearchSettings,
 } from "./types";
 
 // In-memory stand-in for the core, used in a plain browser and in Playwright.
@@ -106,8 +115,16 @@ export interface FakeSnapshot {
   readonly opened: readonly string[];
   /** Scripts that ran, with their argument, oldest first. */
   readonly scriptRuns: readonly FakeScriptRun[];
+  /** Web searches run: the browser (null: the default) and URL, oldest first. */
+  readonly webSearches: readonly FakeWebSearch[];
   /** How many times the settings window showed the script folder. */
   readonly scriptFolderOpens: number;
+}
+
+export interface FakeWebSearch {
+  /** The browser's id, or null when opened with the unknown default. */
+  readonly browser: string | null;
+  readonly url: string;
 }
 
 export interface FakeScriptRun {
@@ -186,6 +203,13 @@ export interface FakeBridgeControls {
   setLateTiming(timing: FakeLateTiming): void;
   /** The next `runResult` call fails with this error. */
   failNextRun(code: string, message: string): void;
+  /**
+   * The default browser the core "found"; null when it could not be
+   * determined (a generic default item is offered instead).
+   */
+  setDefaultBrowser(id: string | null): void;
+  /** The web search engine, as if saved in the settings window. */
+  setWebSearchEngine(engine: SearchEngine, customUrl?: string): void;
   /** Makes every later script run take `ms` milliseconds. */
   setScriptDelay(ms: number): void;
   /**
@@ -301,7 +325,7 @@ function commandResults(query: string, locale: Locale): SearchResult[] {
     (command) => ({
       id: `builtin:${command.key}`,
       title: command.titles[locale],
-      subtitle: FAKE_COMMAND_SUBTITLES[locale],
+      subtitle: command.subtitles[locale],
       kind: "command",
       icon: null,
       revealable: false,
@@ -411,6 +435,52 @@ function quicklinkResults(
   return { prefixed, others };
 }
 
+/** A stable 64-bit FNV-1a hash in hex, as opaque as the core's keys. */
+function fakeHash(text: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(text)) {
+    hash ^= BigInt(byte);
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
+const FAKE_ENGINE_LABELS = {
+  google: "Google",
+  naver: "Naver",
+  duckDuckGo: "DuckDuckGo",
+  bing: "Bing",
+} as const;
+
+/** The engine's template and the name shown under an item, or null if off. */
+function engineOf(
+  web: WebSearchSettings,
+): { readonly template: string; readonly label: string } | null {
+  if (web.engine === "off") return null;
+  if (web.engine === "custom") {
+    try {
+      const host = new URL(web.customUrl.split("{query}").join("q")).hostname;
+      return { template: web.customUrl, label: host };
+    } catch {
+      return null;
+    }
+  }
+  return {
+    template: ENGINE_TEMPLATES[web.engine],
+    label: FAKE_ENGINE_LABELS[web.engine],
+  };
+}
+
+function webTitle(
+  locale: Locale,
+  query: string,
+  browser: FakeBrowser | null,
+): string {
+  if (locale === "ko")
+    return `“${query}” 검색 · ${browser?.app.title ?? "기본 브라우저"}`;
+  return `Search “${query}” · ${browser?.app.title ?? "Default browser"}`;
+}
+
 function fileResults(query: string): SearchResult[] {
   if (Array.from(query).length < FAKE_MIN_FILE_QUERY) return [];
   return FAKE_FILES.filter((file) =>
@@ -451,6 +521,13 @@ export function createFakeBridge(
   let filesReadyFor: string | null = null;
   /** Ids returned by searches; only these may be run, as in the core. */
   const issued = new Map<string, SearchResult>();
+  /** What each web search item opens, bound when it was shown. */
+  const webTargets = new Map<string, FakeWebSearch>();
+  let webSearches: FakeWebSearch[] = [];
+  let defaultBrowser: string | null = FAKE_DEFAULT_BROWSER;
+  /** When each browser was last used through web search (a counter). */
+  const browserUses = new Map<string, number>();
+  let browserClock = 0;
   let clips: ClipboardItem[] = fakeClipboardItems(Date.now());
   /** Clipboard ids returned by lists; only these are accepted. */
   const issuedClips = new Set<string>();
@@ -551,6 +628,13 @@ export function createFakeBridge(
     failNextRun: (code, message) => {
       nextRunError = new BridgeError(code, message);
     },
+    setDefaultBrowser: (id) => {
+      defaultBrowser = id;
+    },
+    setWebSearchEngine: (engine, customUrl = "") => {
+      settings = { ...settings, webSearch: { engine, customUrl } };
+      emit(settingsChannel, settings);
+    },
     setScriptDelay: (ms) => {
       scriptDelayMs = ms;
     },
@@ -582,6 +666,7 @@ export function createFakeBridge(
       windowsArranged,
       opened,
       scriptRuns,
+      webSearches,
       scriptFolderOpens,
     }),
   };
@@ -617,6 +702,44 @@ export function createFakeBridge(
     }, fileDelayMs);
   }
 
+  /**
+   * The web search items for a typed query, as the core offers them: the
+   * default browser (or a generic default), then the others by last use,
+   * then by name. Each id is bound to the URL built now.
+   */
+  function webResults(raw: string, locale: Locale): SearchResult[] {
+    const query = raw.trim().normalize("NFC");
+    if (query === "") return [];
+    const engine = engineOf(settings.webSearch);
+    if (engine === null) return [];
+    const url = buildQuicklinkUrl(engine.template, query);
+    if (url === null) return [];
+    const first = FAKE_BROWSERS.find(
+      (browser) => browser.id === defaultBrowser,
+    );
+    const others = FAKE_BROWSERS.filter((browser) => browser !== first).sort(
+      (left, right) =>
+        (browserUses.get(right.id) ?? 0) - (browserUses.get(left.id) ?? 0) ||
+        left.app.title
+          .toLowerCase()
+          .localeCompare(right.app.title.toLowerCase()),
+    );
+    const choices: (FakeBrowser | null)[] = [first ?? null, ...others];
+    return choices.map((browser) => {
+      const id = `web:${fakeHash(`${url}\u0000${browser?.id ?? ""}`)}`;
+      webTargets.set(id, { browser: browser?.id ?? null, url });
+      return {
+        id,
+        title: webTitle(locale, query, browser),
+        subtitle: engine.label,
+        kind: "web",
+        icon: browser === null ? null : fakeIcon(browser.app),
+        revealable: false,
+        argument: null,
+      };
+    });
+  }
+
   function respond(raw: string, locale: Locale, late: boolean): SearchResponse {
     const query = raw.trim().toLowerCase();
     const files = fileResults(query);
@@ -640,9 +763,15 @@ export function createFakeBridge(
     ];
     const shownFiles = late ? [] : files;
     const filesFirst = lateFilesFirst && fileDelayMs > 0;
-    const results = (
-      filesFirst ? [...shownFiles, ...others] : [...others, ...shownFiles]
-    ).slice(0, MAX_RESULTS);
+    // Like the core: the web search items follow every other row.
+    const web = webResults(raw, locale);
+    const results = [
+      ...(filesFirst
+        ? [...shownFiles, ...others]
+        : [...others, ...shownFiles]
+      ).slice(0, MAX_RESULTS - web.length),
+      ...web,
+    ];
     results.forEach((result) => issued.set(result.id, result));
     return { results, complete: !late };
   }
@@ -687,7 +816,7 @@ export function createFakeBridge(
     if (!pasteAllowed)
       throw new BridgeError(
         ACCESSIBILITY_REQUIRED_CODE,
-        "ratelrun needs the Accessibility permission to move windows.",
+        "ratelpaw needs the Accessibility permission to move windows.",
       );
     if (!pasteTarget)
       throw new BridgeError(
@@ -847,6 +976,20 @@ export function createFakeBridge(
       }
       if (result.kind === "quicklink") {
         openQuicklink(result, argument);
+        return null;
+      }
+      if (result.kind === "web") {
+        if (argument !== null) throw invalid("This result takes no argument.");
+        const target = webTargets.get(result.id);
+        if (!target) throw unknownResult();
+        // Opened as it was shown; the use orders the browsers next time.
+        webSearches = [...webSearches, target];
+        if (target.browser !== null) {
+          browserClock += 1;
+          browserUses.set(target.browser, browserClock);
+        }
+        ran = [...ran, result.id];
+        hidden += 1;
         return null;
       }
       const script = FAKE_SCRIPTS.find(

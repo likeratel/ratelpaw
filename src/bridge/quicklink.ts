@@ -22,10 +22,18 @@ export const QUICKLINK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
  */
 const SPACE_OR_CONTROL = /[\s\u0000-\u001f\u007f-\u009f]/;
 /** Two different queries must lead to the same place. */
-const SAMPLE_QUERIES = ["ratelrunsamplea", "ratelrunsampleb"] as const;
+const SAMPLE_QUERIES = ["ratelpawsamplea", "ratelpawsampleb"] as const;
 /** Queries the URL parser would resolve away as path segments. */
 const DOT_SEGMENTS: ReadonlySet<string> = new Set([".", ".."]);
 const WEB_PREFIXES = ["http://", "https://"] as const;
+
+/** Templates of the built-in web search engines (as the core's). */
+export const ENGINE_TEMPLATES = {
+  google: "https://www.google.com/search?q={query}",
+  naver: "https://search.naver.com/search.naver?query={query}",
+  duckDuckGo: "https://duckduckgo.com/?q={query}",
+  bing: "https://www.bing.com/search?q={query}",
+} as const;
 
 /** Length in characters (code points), as the core counts them. */
 export function charCount(text: string): number {
@@ -140,4 +148,27 @@ export function buildQuicklinkUrl(
 
 export function hasSpaceOrControl(text: string): boolean {
   return SPACE_OR_CONTROL.test(text);
+}
+
+/**
+ * Why a custom web search URL is refused, or null if it is fine: the
+ * quicklink rules, `http` or `https` only, and `{query}` required.
+ */
+export function webTemplateProblem(
+  template: string,
+):
+  | "empty"
+  | "length"
+  | "spaces"
+  | "scheme"
+  | "host"
+  | "invalid"
+  | "query"
+  | null {
+  if (template === "") return "empty";
+  const lower = template.toLowerCase();
+  if (!WEB_PREFIXES.some((prefix) => lower.startsWith(prefix))) return "scheme";
+  const problem = templateProblem(template);
+  if (problem !== null) return problem;
+  return needsQuery(template) ? null : "query";
 }

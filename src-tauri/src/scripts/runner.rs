@@ -15,15 +15,15 @@
 //!   stays until they close it (it drops what it reads) and the report says
 //!   so (`output_left_open`), so the caller can log it.
 //! - Standard input is empty, and the working folder is the script folder.
-//! - The script gets no other open file of ratelrun's: Rust opens its own
+//! - The script gets no other open file of ratelpaw's: Rust opens its own
 //!   files close-on-exec, and on Unix every other descriptor above standard
 //!   error is marked close-on-exec just before the script starts (libraries
 //!   may open files without it). Windows only passes handles marked
-//!   inheritable, which ratelrun never creates.
-//! - The script inherits ratelrun's environment (`PATH`, `HOME`, the
+//!   inheritable, which ratelpaw never creates.
+//! - The script inherits ratelpaw's environment (`PATH`, `HOME`, the
 //!   locale), as a script started from a terminal would. Started from the
 //!   Dock or Finder, that `PATH` is the system's short default.
-//! - The script keeps running if ratelrun quits while it runs.
+//! - The script keeps running if ratelpaw quits while it runs.
 //! - A script that ends on its own just as the time limit passes is
 //!   reported as it ended, not as timed out: the status is checked once
 //!   more before the kill, and the kill is judged from the real status.
@@ -219,7 +219,7 @@ impl Capture {
         let (signal, done) = mpsc::channel();
         let sink = Arc::clone(&shared);
         thread::Builder::new()
-            .name("ratelrun-script-output".into())
+            .name("ratelpaw-script-output".into())
             .spawn(move || {
                 let mut chunk = [0u8; READ_CHUNK];
                 loop {

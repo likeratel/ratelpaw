@@ -10,7 +10,8 @@
 //! block the async runtime nor hold the panel's answer for longer than its
 //! budget. It ranks the merged candidates by match score plus a usage boost
 //! (`usage`), and remembers which ids it handed out (`issued`): `run_result`
-//! accepts nothing else.
+//! accepts nothing else. A trailing provider (web search) is not ranked:
+//! its rows follow all the others, in its own order.
 //!
 //! Adding a source of results means implementing
 //! `Provider`, adding its actions to `Action`, and registering it where the
@@ -28,6 +29,7 @@ pub mod quicklinks;
 mod scan;
 pub mod scripts;
 pub mod usage;
+pub mod web;
 pub mod window_commands;
 
 use std::{
@@ -157,6 +159,9 @@ pub enum ResultKind {
     File,
     Script,
     Quicklink,
+    /// A web search with the typed query (`web`), listed after every
+    /// other kind.
+    Web,
 }
 
 /// The one argument a result takes (`ResultArgument` in `CONTRACT.md`).
@@ -244,6 +249,19 @@ pub trait Provider: Send + Sync {
     /// The panel is opening (called every time, unlike `refresh`). Must not
     /// block: a provider with work to do starts it in the background.
     fn panel_opened(&self) {}
+    /// A trailing provider's rows are not ranked: they follow every ranked
+    /// row, in the provider's own order, and get no usage boost (their
+    /// score is ignored). It must answer within its budget: late answers
+    /// are not kept for it.
+    fn trailing(&self) -> bool {
+        false
+    }
+    /// For a trailing provider: the usage entry a run of `key` counts
+    /// toward, or None to count nothing. (A ranked provider's run counts
+    /// toward its result id, which ranks it.)
+    fn usage_id(&self, _key: &str) -> Option<String> {
+        None
+    }
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -401,7 +419,17 @@ pub struct Registry {
 
 impl Registry {
     /// Fails when two providers share an id or an id is not well formed.
+    #[cfg(test)]
     pub fn new(providers: Vec<Arc<dyn Provider>>, usage: Usage) -> Result<Self, String> {
+        Self::with_usage(providers, Arc::new(usage))
+    }
+
+    /// As `new`, with usage history shared with a provider (web search
+    /// orders browsers by it).
+    pub fn with_usage(
+        providers: Vec<Arc<dyn Provider>>,
+        usage: Arc<Usage>,
+    ) -> Result<Self, String> {
         for (index, provider) in providers.iter().enumerate() {
             let id = provider.id();
             if !is_provider_id(id) {
@@ -415,7 +443,7 @@ impl Registry {
             providers,
             late: Arc::new(LateAnswers::default()),
             issued: Mutex::new(IssuedIds::default()),
-            usage: Arc::new(usage),
+            usage,
             newest_sequence: Arc::new(AtomicU64::new(0)),
             refresh: Arc::new(RefreshState::default()),
         })
@@ -453,24 +481,30 @@ impl Registry {
             })
             .collect();
         let mut scored = Vec::new();
+        let mut trailing = Vec::new();
         let mut pending = Vec::new();
         // The tasks run in parallel; each deadline counts from the start.
         for (provider, work) in tasks {
             let id = provider.id();
             let budget = provider.time_budget();
+            let rows = if provider.trailing() {
+                &mut trailing
+            } else {
+                &mut scored
+            };
             let mut task = match work {
                 Work::Ready(candidates) => {
-                    scored.extend(candidates.into_iter().filter_map(|c| into_result(id, c)));
+                    rows.extend(candidates.into_iter().filter_map(|c| into_result(id, c)));
                     continue;
                 }
                 Work::Running(task) => task,
             };
             match tokio::time::timeout_at(started + budget, &mut task).await {
                 Ok(Ok(candidates)) => {
-                    scored.extend(candidates.into_iter().filter_map(|c| into_result(id, c)))
+                    rows.extend(candidates.into_iter().filter_map(|c| into_result(id, c)))
                 }
                 Ok(Err(error)) => log::error!("The {id} provider failed: {error}"),
-                Err(_) => match provider.late_budget() {
+                Err(_) => match provider.late_budget().filter(|_| !provider.trailing()) {
                     Some(late) => pending.push((id, task, started + late)),
                     None => log::warn!(
                         "The {id} provider took longer than {budget:?}; its results were left out."
@@ -478,7 +512,7 @@ impl Registry {
                 },
             }
         }
-        let results = self.rank(scored);
+        let results = self.rank(scored, trailing);
         // Issued even if a newer search started: the UI may keep this answer
         // (searches can start out of order), and every id here is the core's.
         {
@@ -497,8 +531,20 @@ impl Registry {
         SearchOutcome { results, late }
     }
 
-    /// Adds the usage boost and keeps the best `MAX_RESULTS`.
-    fn rank(&self, scored: Vec<(Score, SearchResult)>) -> Vec<SearchResult> {
+    /// Adds the usage boost, keeps the best, and puts the trailing rows
+    /// after them: `MAX_RESULTS` in all, the trailing rows always included
+    /// (they are few).
+    fn rank(
+        &self,
+        scored: Vec<(Score, SearchResult)>,
+        trailing: Vec<(Score, SearchResult)>,
+    ) -> Vec<SearchResult> {
+        let trailing: Vec<SearchResult> = trailing
+            .into_iter()
+            .take(MAX_RESULTS)
+            .map(|(_, result)| result)
+            .collect();
+        let room = MAX_RESULTS - trailing.len();
         let now = usage::now_seconds();
         let mut boosted: Vec<(Score, SearchResult)> = scored
             .into_iter()
@@ -507,8 +553,9 @@ impl Registry {
         boosted.sort_by(|(left, _), (right, _)| right.cmp(left));
         boosted
             .into_iter()
-            .take(MAX_RESULTS)
+            .take(room)
             .map(|(_, result)| result)
+            .chain(trailing)
             .collect()
     }
 
@@ -533,10 +580,23 @@ impl Registry {
             .ok_or(ResolveError::NotRevealable)
     }
 
-    /// Counts a run for ranking. The caller persists `usage()` off the
-    /// async runtime.
-    pub fn record_use(&self, id: &str) {
-        self.usage.record(id, usage::now_seconds());
+    /// Counts a run for ranking, under the result id, or for a trailing
+    /// provider under the id it names (if any). True if something was
+    /// counted; the caller then persists `usage()` off the async runtime.
+    pub fn record_use(&self, id: &str) -> bool {
+        let trailing = split_result_id(id).ok().and_then(|(provider_id, key)| {
+            self.providers
+                .iter()
+                .find(|provider| provider.id() == provider_id && provider.trailing())
+                .map(|provider| provider.usage_id(key))
+        });
+        let counted = match trailing {
+            Some(Some(usage_id)) => usage_id,
+            Some(None) => return false,
+            None => id.to_owned(),
+        };
+        self.usage.record(&counted, usage::now_seconds());
+        true
     }
 
     pub fn usage(&self) -> Arc<Usage> {
@@ -567,7 +627,7 @@ impl Registry {
         let providers = self.providers.clone();
         let state = Arc::clone(&self.refresh);
         let spawned = std::thread::Builder::new()
-            .name("ratelrun-index".into())
+            .name("ratelpaw-index".into())
             .spawn(move || {
                 let guard = RefreshGuard(state);
                 let started = Instant::now();

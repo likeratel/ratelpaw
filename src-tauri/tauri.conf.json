@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ratelrun",
+  "productName": "ratelpaw",
   "version": "0.1.0",
-  "identifier": "dev.harry.ratelrun",
+  "identifier": "dev.harry.ratelpaw",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [],
     "macOSPrivateApi": true,
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ratelrun-icon: http://ratelrun-icon.localhost ratelrun-clip: http://ratelrun-clip.localhost; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: ratelpaw-icon: http://ratelpaw-icon.localhost ratelpaw-clip: http://ratelpaw-clip.localhost; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
@@ -26,6 +26,9 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "../licenses/Pretendard-OFL.txt": "licenses/Pretendard-OFL.txt"
+    },
     "category": "Productivity",
     "shortDescription": "A keyboard launcher that works offline.",
     "macOS": {

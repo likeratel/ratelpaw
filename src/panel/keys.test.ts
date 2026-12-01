@@ -7,10 +7,12 @@ import {
   isHangul,
   moveSelection,
   isEarlyOutputEnter,
+  isRunAction,
   OUTPUT_ENTER_GUARD_MS,
   panelHandlesTab,
   panelKeyAction,
   quickRunLabel,
+  quickRunRangeLabel,
   revealKeyLabel,
   type CompositionState,
   type PanelKeyInput,
@@ -242,6 +244,11 @@ describe("selection", () => {
     expect(quickRunLabel(8, "windows")).toBe("Ctrl+9");
     expect(quickRunLabel(9, "macos")).toBeNull();
   });
+
+  it("labels the quick-run keys as one range for the footer", () => {
+    expect(quickRunRangeLabel("macos")).toBe("⌘1–9");
+    expect(quickRunRangeLabel("windows")).toBe("Ctrl+1–9");
+  });
 });
 
 describe("run requests", () => {
@@ -306,5 +313,17 @@ describe("panelHandlesTab", () => {
   it("never changes other keys", () => {
     expect(panelHandlesTab({ type: "run" }, base)).toBe(true);
     expect(panelHandlesTab({ type: "hide" }, base)).toBe(true);
+  });
+});
+
+describe("run actions", () => {
+  it("treats Enter, quick-run keys and reveal as run actions", () => {
+    expect(isRunAction({ type: "run" })).toBe(true);
+    expect(isRunAction({ type: "runAfterComposition" })).toBe(true);
+    expect(isRunAction({ type: "runIndex", index: 2 })).toBe(true);
+    expect(isRunAction({ type: "reveal" })).toBe(true);
+    expect(isRunAction({ type: "move", delta: 1 })).toBe(false);
+    expect(isRunAction({ type: "hide" })).toBe(false);
+    expect(isRunAction({ type: "argument" })).toBe(false);
   });
 });

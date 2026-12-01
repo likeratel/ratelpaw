@@ -24,11 +24,14 @@ pub const PANEL_MODE_REQUESTED: &str = "panel-mode-requested";
 /// Late results for a query are ready; the panel searches it again.
 pub const SEARCH_UPDATED: &str = "search-updated";
 const PANEL_URL: &str = "index.html?view=panel";
-const PANEL_TITLE: &str = "ratelrun";
+const PANEL_TITLE: &str = "ratelpaw";
 /// Logical pixels; the UI is laid out for this size.
 pub const PANEL_WIDTH: f64 = 680.0;
 pub const PANEL_HEIGHT: f64 = 440.0;
 const DEFAULT_SCALE: f64 = 1.0;
+/// Logical pixels; matches the page's `.panel` border radius (panel.css).
+#[cfg(target_os = "macos")]
+const PANEL_CORNER_RADIUS: f64 = 14.0;
 
 /// What the panel shows.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -60,7 +63,19 @@ pub fn create(app: &App) -> tauri::Result<()> {
 }
 
 fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let window = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App(PANEL_URL.into()))
+    let builder = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App(PANEL_URL.into()));
+    // Native vibrancy behind the translucent page (macOS only; the page is
+    // solid elsewhere). The transparent window already needs
+    // `macOSPrivateApi`, so this adds no new trade-off.
+    #[cfg(target_os = "macos")]
+    let builder = builder.effects(
+        tauri::window::EffectsBuilder::new()
+            .effect(tauri::window::Effect::Popover)
+            .state(tauri::window::EffectState::Active)
+            .radius(PANEL_CORNER_RADIUS)
+            .build(),
+    );
+    let window = builder
         .title(PANEL_TITLE)
         .inner_size(PANEL_WIDTH, PANEL_HEIGHT)
         .transparent(true)
@@ -165,7 +180,7 @@ pub async fn hide_returning_focus(app: &AppHandle) -> IpcResult<Option<PreviousF
 
 /// An action after `hide_returning_focus` failed: shows the panel again as
 /// it was (no `panel-shown`, so the UI keeps its view and shows why), with
-/// `previous` again the app to return to. Only while ratelrun or `previous`
+/// `previous` again the app to return to. Only while ratelpaw or `previous`
 /// is in front: if the user has moved on to another app, the panel does
 /// not take the focus away, and `false` is returned.
 pub async fn reshow_after_failure(app: &AppHandle, previous: PreviousFocus) -> IpcResult<bool> {

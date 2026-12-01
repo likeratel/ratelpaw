@@ -23,6 +23,8 @@ import {
   moveSelection,
   type CompositionState,
 } from "../keys";
+import { EmptyState } from "../EmptyState";
+import { KeyHint } from "../KeyHint";
 import { ClipboardItems, ClipboardPreview } from "./ClipboardItems";
 import { clipboardKeyAction, clipboardKeyLabels } from "./clipboardKeys";
 import { isClipboardFresh, useClipboardList } from "./useClipboardList";
@@ -403,7 +405,11 @@ export function ClipboardView({
         : t("clipboard.noMatches");
 
   return (
-    <main className="panel" aria-label={t("clipboard.label")}>
+    <main
+      className="panel"
+      data-platform={platform}
+      aria-label={t("clipboard.label")}
+    >
       <div className="panel-search">
         <button
           type="button"
@@ -467,9 +473,13 @@ export function ClipboardView({
           })}
         </div>
       ) : items.length === 0 ? (
-        <div className="panel-message" role="status">
-          {emptyMessage}
-        </div>
+        list.answered === null ? (
+          <div className="panel-message" role="status">
+            {emptyMessage}
+          </div>
+        ) : (
+          <EmptyState role="status">{emptyMessage}</EmptyState>
+        )
       ) : (
         <div className="clipboard-body">
           <ClipboardItems
@@ -574,14 +584,24 @@ export function ClipboardView({
         ) : (
           <div className="clipboard-hints">
             <p className="panel-hints">
-              <kbd>↵</kbd>{" "}
-              {list.pasteAllowed
-                ? t("clipboard.hint.paste")
-                : t("clipboard.hint.copy")}{" "}
-              <kbd>{keys.copy}</kbd> {t("clipboard.hint.copy")}{" "}
-              <kbd>{keys.delete}</kbd> {t("clipboard.hint.delete")}{" "}
-              <kbd>{keys.clearAll}</kbd> {t("clipboard.hint.clear")}{" "}
-              <kbd>esc</kbd> {t("clipboard.hint.back")}
+              <KeyHint
+                keys={["↵"]}
+                label={
+                  list.pasteAllowed
+                    ? t("clipboard.hint.paste")
+                    : t("clipboard.hint.copy")
+                }
+              />{" "}
+              <KeyHint keys={[keys.copy]} label={t("clipboard.hint.copy")} />{" "}
+              <KeyHint
+                keys={[keys.delete]}
+                label={t("clipboard.hint.delete")}
+              />{" "}
+              <KeyHint
+                keys={[keys.clearAll]}
+                label={t("clipboard.hint.clear")}
+              />{" "}
+              <KeyHint keys={["esc"]} label={t("clipboard.hint.back")} />
             </p>
             {!list.pasteAllowed && (
               <p className="clipboard-permission">

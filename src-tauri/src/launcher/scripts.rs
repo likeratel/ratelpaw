@@ -242,7 +242,7 @@ impl Scripts {
         }
         let shared = Arc::clone(&self.shared);
         let spawned = std::thread::Builder::new()
-            .name("ratelrun-scripts".into())
+            .name("ratelpaw-scripts".into())
             .spawn(move || shared.drain());
         if let Err(error) = spawned {
             self.shared.scanning.store(false, Ordering::Release);
@@ -367,9 +367,9 @@ mod tests {
         let folder = folder_with(&[
             (
                 "greet.sh",
-                "#!/bin/sh\n# @ratelrun.title Say Hello\n# @ratelrun.keywords wave\n# @ratelrun.argument Name\n",
+                "#!/bin/sh\n# @ratelpaw.title Say Hello\n# @ratelpaw.keywords wave\n# @ratelpaw.argument Name\n",
             ),
-            ("backup.sh", "#!/bin/sh\n# @ratelrun.title Backup\n# @ratelrun.mode silent\n"),
+            ("backup.sh", "#!/bin/sh\n# @ratelpaw.title Backup\n# @ratelpaw.mode silent\n"),
         ]);
         let scripts = Scripts::new(PathBuf::from("/nonexistent"), folder.path().to_str());
         scripts.refresh();
@@ -395,7 +395,7 @@ mod tests {
 
     #[test]
     fn resolves_only_indexed_names() {
-        let folder = folder_with(&[("a.sh", "#!/bin/sh\n# @ratelrun.title A\n")]);
+        let folder = folder_with(&[("a.sh", "#!/bin/sh\n# @ratelpaw.title A\n")]);
         let scripts = Scripts::new(PathBuf::from("/nonexistent"), folder.path().to_str());
         scripts.refresh();
         let Some(Action::Script(call)) = scripts.resolve("a.sh") else {
@@ -410,8 +410,8 @@ mod tests {
 
     #[test]
     fn a_new_folder_replaces_the_old_scripts() {
-        let first = folder_with(&[("a.sh", "# @ratelrun.title Alpha\n")]);
-        let second = folder_with(&[("b.sh", "# @ratelrun.title Beta\n")]);
+        let first = folder_with(&[("a.sh", "# @ratelpaw.title Alpha\n")]);
+        let second = folder_with(&[("b.sh", "# @ratelpaw.title Beta\n")]);
         let scripts = Scripts::new(first.path().to_owned(), None);
         assert_eq!(scripts.folder(), first.path());
         scripts.refresh();
@@ -441,9 +441,9 @@ mod tests {
 
     #[test]
     fn refused_entries_are_reported_by_name() {
-        let folder = folder_with(&[("ok.sh", "# @ratelrun.title OK\n")]);
+        let folder = folder_with(&[("ok.sh", "# @ratelpaw.title OK\n")]);
         let shared = folder.path().join("shared.sh");
-        std::fs::write(&shared, "# @ratelrun.title Shared\n").unwrap();
+        std::fs::write(&shared, "# @ratelpaw.title Shared\n").unwrap();
         std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o722)).unwrap();
         let scripts = Scripts::new(folder.path().to_owned(), None);
         scripts.refresh();
@@ -461,7 +461,7 @@ mod tests {
         let scripts = Scripts::new(folder.path().to_owned(), None);
         // Pretend a scanner is mid-scan: the request is only counted.
         scripts.shared.scanning.store(true, Ordering::Release);
-        std::fs::write(folder.path().join("late.sh"), "# @ratelrun.title Late\n").unwrap();
+        std::fs::write(folder.path().join("late.sh"), "# @ratelpaw.title Late\n").unwrap();
         scripts.panel_opened();
         assert!(keys(&scripts, "late").is_empty());
         // The scanner finishes its round and sees the newer request.
@@ -472,13 +472,13 @@ mod tests {
 
     #[test]
     fn an_unchanged_folder_is_not_read_again() {
-        let folder = folder_with(&[("a.sh", "# @ratelrun.title Alpha\n")]);
+        let folder = folder_with(&[("a.sh", "# @ratelpaw.title Alpha\n")]);
         let scripts = Scripts::new(folder.path().to_owned(), None);
         scripts.refresh();
         let first = scripts.snapshot().1;
         scripts.refresh();
         assert!(Arc::ptr_eq(&first, &scripts.snapshot().1), "kept as it was");
-        std::fs::write(folder.path().join("a.sh"), "# @ratelrun.title Renamed\n").unwrap();
+        std::fs::write(folder.path().join("a.sh"), "# @ratelpaw.title Renamed\n").unwrap();
         scripts.refresh();
         assert_eq!(keys(&scripts, "renamed"), ["a.sh"]);
     }
@@ -489,7 +489,7 @@ mod tests {
         let scripts = Scripts::new(folder.path().to_owned(), None);
         scripts.refresh();
         assert!(keys(&scripts, "fresh").is_empty());
-        std::fs::write(folder.path().join("new.sh"), "# @ratelrun.title Fresh\n").unwrap();
+        std::fs::write(folder.path().join("new.sh"), "# @ratelpaw.title Fresh\n").unwrap();
         scripts.panel_opened();
         scripts.wait_for_scan();
         assert_eq!(keys(&scripts, "fresh"), ["new.sh"]);

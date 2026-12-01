@@ -1,19 +1,18 @@
 import type { MessageKey } from "./en";
 
 export const ko: Readonly<Record<MessageKey, string>> = {
-  "app.name": "ratelrun",
+  "app.name": "ratelpaw",
   "common.errorWithDetail": "{summary} {detail}",
 
-  "panel.label": "ratelrun",
+  "panel.label": "ratelpaw",
   "panel.search": "검색",
   "panel.placeholder": "앱, 파일, 명령 검색…",
   "panel.results": "결과",
-  "panel.empty": "결과 없음",
+  "panel.empty": "일치하는 항목이 없습니다. 더 짧게 입력해 보세요.",
   "panel.loading": "검색 중…",
   "panel.searchFailed": "검색하지 못했습니다.",
   "panel.runFailed": "“{title}” 실행에 실패했습니다.",
   "panel.hideFailed": "패널을 닫지 못했습니다.",
-  "panel.hint.select": "선택",
   "panel.hint.run": "실행",
   "panel.hint.close": "닫기",
   "panel.kind.command": "명령",
@@ -24,12 +23,23 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.revealFailed": "“{title}”의 위치를 보여 주지 못했습니다.",
   "panel.windowFailed": "창을 배치하지 못했습니다.",
   "panel.windowNeedsPermission":
-    "창을 옮기려면 시스템 설정 › 개인정보 보호 및 보안 › 손쉬운 사용에서 ratelrun을 허용하세요.",
+    "창을 옮기려면 시스템 설정 › 개인정보 보호 및 보안 › 손쉬운 사용에서 ratelpaw를 허용하세요.",
   "panel.windowMissed": "마지막 창 명령이 실행되지 않았습니다: {detail}",
   "panel.openAccessibility": "손쉬운 사용 설정 열기",
   "panel.permissionFailed": "손쉬운 사용 설정을 열지 못했습니다.",
   "panel.kind.script": "스크립트",
   "panel.kind.quicklink": "퀵링크",
+  "panel.kind.web": "웹",
+  "panel.section.web": "웹 검색",
+  "panel.section.app": "앱",
+  "panel.section.file": "파일",
+  "panel.section.command": "명령",
+  "panel.section.script": "스크립트",
+  "panel.section.quicklink": "퀵링크",
+  "panel.noLocal":
+    "이 컴퓨터에서 찾은 항목이 없습니다. 아래에서 웹을 검색해 보세요.",
+  "panel.hint.quickRun": "바로 실행",
+  "panel.hint.clipboard": "클립보드 기록",
   "panel.hint.argument": "인자 입력",
   "panel.hint.back": "뒤로",
   "panel.hint.copy": "복사",
@@ -85,12 +95,12 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "clipboard.confirmClearAction": "모두 삭제",
   "clipboard.cancel": "취소",
   "clipboard.copiedNeedsPermission":
-    "복사만 했고 붙여넣지는 못했습니다. {keys}로 직접 붙여넣으세요. ratelrun이 붙여넣게 하려면 개인정보 보호 및 보안 › 손쉬운 사용에서 허용하세요.",
+    "복사만 했고 붙여넣지는 못했습니다. {keys}로 직접 붙여넣으세요. ratelpaw가 붙여넣게 하려면 개인정보 보호 및 보안 › 손쉬운 사용에서 허용하세요.",
   "clipboard.copiedNoTarget":
     "복사만 했습니다. 붙여넣을 앱이 없었으니 {keys}로 직접 붙여넣으세요.",
   "clipboard.openAccessibility": "손쉬운 사용 설정 열기",
   "clipboard.pasteNeedsPermission":
-    "ratelrun에 손쉬운 사용 권한이 생길 때까지 ↵는 복사만 합니다.",
+    "ratelpaw에 손쉬운 사용 권한이 생길 때까지 ↵는 복사만 합니다.",
   "clipboard.permissionFailed": "손쉬운 사용 설정을 열지 못했습니다.",
   "clipboard.pasteFailed": "항목을 붙여넣지 못했습니다.",
   "clipboard.pasteMissed":
@@ -99,7 +109,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "clipboard.deleteFailed": "항목을 삭제하지 못했습니다.",
   "clipboard.clearFailed": "클립보드 기록을 지우지 못했습니다.",
 
-  "settings.title": "ratelrun 설정",
+  "settings.title": "ratelpaw 설정",
   "settings.loading": "설정을 불러오는 중…",
   "settings.loadFailed": "설정을 불러오지 못했습니다.",
   "settings.unreadable":
@@ -113,7 +123,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.shortcuts": "단축키",
   "settings.shortcutsHint":
     "어디서든 누르면 검색 패널이나 클립보드 기록을 열거나 앞에 있는 창을 배치합니다. 키 위치로 인식하므로 입력 언어와 관계없이 동작합니다.",
-  "settings.shortcut.togglePanel": "ratelrun 열기",
+  "settings.shortcut.togglePanel": "ratelpaw 열기",
   "settings.shortcut.disabled": "사용 안 함",
   "settings.shortcut.recording": "키를 누르세요…",
   "settings.shortcut.clear": "{name} 끄기",
@@ -121,15 +131,15 @@ export const ko: Readonly<Record<MessageKey, string>> = {
     "Command, Control 또는 Option/Alt를 함께 누르세요.",
   "settings.shortcut.unsupported": "이 키는 단축키로 쓸 수 없습니다.",
   "settings.shortcut.unavailable":
-    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelrun이 등록하지 못했습니다. 해결할 때까지 메뉴 막대 아이콘으로 ratelrun을 여세요.",
+    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 메뉴 막대 아이콘으로 ratelpaw를 여세요.",
   "settings.shortcut.spotlight":
-    "⌘Space는 Spotlight가 사용합니다. ratelrun에서 쓰려면 시스템 설정 › 키보드 › 키보드 단축키 › Spotlight에서 ‘Spotlight 검색 보기’를 끈 뒤 여기서 저장을 누르세요.",
+    "⌘Space는 Spotlight가 사용합니다. ratelpaw에서 쓰려면 시스템 설정 › 키보드 › 키보드 단축키 › Spotlight에서 ‘Spotlight 검색 보기’를 끈 뒤 여기서 저장을 누르세요.",
   "settings.shortcut.otherApp":
     "그 단축키를 쓰는 앱을 종료하거나 설정을 바꾼 뒤 여기서 저장을 누르세요. 다른 단축키를 녹화해도 됩니다.",
 
   "settings.shortcut.clipboardHistory": "클립보드 기록 열기",
   "settings.shortcut.unavailableClipboard":
-    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelrun이 등록하지 못했습니다. 해결할 때까지 검색 패널의 ‘클립보드 기록’ 명령으로 여세요.",
+    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 ‘클립보드 기록’ 명령으로 여세요.",
   "settings.shortcut.windowLeftHalf": "창: 왼쪽 절반",
   "settings.shortcut.windowRightHalf": "창: 오른쪽 절반",
   "settings.shortcut.windowTopHalf": "창: 위쪽 절반",
@@ -138,17 +148,17 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.shortcut.windowCenter": "창: 가운데로",
   "settings.shortcut.windowNextDisplay": "창: 다음 디스플레이",
   "settings.shortcut.unavailableWindow":
-    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelrun이 등록하지 못했습니다. 해결할 때까지 검색 패널의 창 명령을 사용하세요.",
+    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 창 명령을 사용하세요.",
   "settings.windowManagerRunning":
     "실행 중인 창 관리 앱: {app}. 창 단축키가 겹칠 수 있습니다.",
   "settings.clipboard": "클립보드 기록",
   "settings.clipboard.record": "클립보드 기록 저장",
   "settings.clipboard.hint":
-    "복사한 텍스트와 이미지는 이 컴퓨터의 ratelrun 데이터 폴더에 암호화하지 않고 {days}일 또는 최근 {items}개까지 보관합니다. 복사한 앱이 비공개로 표시한 항목과 제외 앱이 앞에 있을 때 복사한 내용은 저장하지 않습니다. 다만 브라우저 확장이나 명령줄 도구로 복사한 비밀번호 등은 저장될 수 있습니다. README의 한계를 참고하세요.",
+    "복사한 텍스트와 이미지는 이 컴퓨터의 ratelpaw 데이터 폴더에 암호화하지 않고 {days}일 또는 최근 {items}개까지 보관합니다. 복사한 앱이 비공개로 표시한 항목과 제외 앱이 앞에 있을 때 복사한 내용은 저장하지 않습니다. 다만 브라우저 확장이나 명령줄 도구로 복사한 비밀번호 등은 저장될 수 있습니다. README의 한계를 참고하세요.",
 
   "settings.scripts": "스크립트 명령",
   "settings.scripts.hint":
-    "이 폴더에서 맨 위 근처에 “# @ratelrun.title 내 스크립트” 같은 주석 줄이 있는 스크립트가 검색 패널에 나타납니다. macOS에서는 실행 권한(chmod +x)이 있어야 하고 다른 사용자가 수정할 수 없어야 합니다.",
+    "이 폴더에서 맨 위 근처에 “# @ratelpaw.title 내 스크립트” 같은 주석 줄이 있는 스크립트가 검색 패널에 나타납니다. macOS에서는 실행 권한(chmod +x)이 있어야 하고 다른 사용자가 수정할 수 없어야 합니다.",
   "settings.scripts.folder": "폴더",
   "settings.scripts.shared":
     "이 폴더는 다운로드 폴더, 동기화 폴더(iCloud Drive, Dropbox, OneDrive 등), 또는 다른 계정과 공유하는 폴더 안에 있습니다. 그곳에 들어온 파일이 명령이 될 수 있으니 나만 쓰는 폴더를 사용하세요.",
@@ -183,7 +193,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.quicklinks.problem.full": "퀵링크는 100개까지 만들 수 있습니다.",
 
   "settings.general": "일반",
-  "settings.launchAtLogin": "로그인할 때 ratelrun 열기",
+  "settings.launchAtLogin": "로그인할 때 ratelpaw 열기",
   "settings.sections": "섹션",
   "settings.invalid": "저장하기 전에 위에 표시된 항목을 고치세요.",
   "settings.pending":
@@ -247,11 +257,33 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.quicklinks.update": "퀵링크 수정",
   "settings.quicklinks.cancelEdit": "취소",
 
+  "settings.webSearch": "웹 검색",
+  "settings.webSearch.hint":
+    "검색 패널에 입력하면 결과 아래에 입력한 내용으로 웹을 검색하는 항목이 나옵니다. 기본 브라우저 항목이 먼저 나오고, 다른 브라우저 항목이 이어집니다. 입력하는 동안에는 아무것도 보내지 않으며, 항목을 실행해야 브라우저에서 검색이 열립니다.",
+  "settings.webSearch.engine": "검색 엔진",
+  "settings.webSearch.engine.google": "Google",
+  "settings.webSearch.engine.naver": "네이버",
+  "settings.webSearch.engine.duckDuckGo": "DuckDuckGo",
+  "settings.webSearch.engine.bing": "Bing",
+  "settings.webSearch.engine.custom": "직접 입력한 URL",
+  "settings.webSearch.engine.off": "끄기",
+  "settings.webSearch.customUrl": "검색 URL",
+  "settings.webSearch.problem.empty":
+    "입력한 내용이 들어갈 자리에 {query}를 넣은 검색 URL을 입력하세요.",
+  "settings.webSearch.problem.scheme":
+    "검색 URL은 http:// 또는 https://로 시작해야 합니다.",
+  "settings.webSearch.problem.query":
+    "입력한 내용이 들어갈 자리에 {query}를 넣으세요.",
+  "settings.webSearch.problem.length":
+    "검색 URL은 2048자까지 입력할 수 있습니다.",
+
   "settings.about": "정보",
   "settings.about.version": "버전 {version}",
   "settings.about.description":
-    "오프라인에서 동작하는 키보드 런처입니다. 퀵링크를 열 때만 네트워크를 사용합니다.",
+    "오프라인에서 동작하는 키보드 런처입니다. 퀵링크나 웹 검색 항목을 실행할 때만 네트워크를 사용합니다.",
   "settings.about.license": "MIT 라이선스",
   "settings.about.copyright":
-    "Copyright © 2026 likeratel and ratelrun contributors",
+    "Copyright © 2026 likeratel and ratelpaw contributors",
+  "settings.about.font":
+    "글꼴: Pretendard, © 2021 Kil Hyung-jin, SIL Open Font License 1.1",
 };

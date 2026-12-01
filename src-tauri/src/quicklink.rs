@@ -5,7 +5,7 @@
 //! (`file:`, `javascript:`, app schemes such as `x-apple…:` or `ms-…:`) are
 //! refused when the settings are validated, not merely when a link is
 //! opened: a custom scheme hands the text to whatever app registered it,
-//! which can start local actions, and nothing in ratelrun can tell a safe
+//! which can start local actions, and nothing in ratelpaw can tell a safe
 //! one from a dangerous one. Opening one of them is left for an explicit
 //! allowlist in a later version.
 //!
@@ -42,7 +42,7 @@ pub const MAX_KEYWORD_CHARS: usize = 32;
 pub const MAX_OPENED_URL_BYTES: usize = 16 * 1024;
 /// Stand in for the query when a template is checked: two different
 /// queries must lead to the same place.
-const SAMPLE_QUERIES: [&str; 2] = ["ratelrunsamplea", "ratelrunsampleb"];
+const SAMPLE_QUERIES: [&str; 2] = ["ratelpawsamplea", "ratelpawsampleb"];
 /// Queries the URL parser would resolve away as path segments.
 const DOT_SEGMENTS: [&str; 2] = [".", ".."];
 

@@ -190,13 +190,13 @@ const COMMAND_FLAG: u64 = 0x0010_0000;
 /// `kVK_ANSI_V`: the V key's position on an ANSI (QWERTY) keyboard.
 const V_KEY: u16 = 9;
 
-/// Whether ratelrun may send keystrokes to other apps (Accessibility).
+/// Whether ratelpaw may send keystrokes to other apps (Accessibility).
 /// Only checks; never prompts.
 pub fn paste_permitted() -> bool {
     crate::platform::accessibility_granted()
 }
 
-/// Asks for Accessibility at the user's request: macOS adds ratelrun to the
+/// Asks for Accessibility at the user's request: macOS adds ratelpaw to the
 /// list and shows its prompt, and the settings pane opens.
 pub fn request_paste_permission() -> io::Result<()> {
     crate::platform::request_accessibility()
@@ -243,7 +243,7 @@ mod tests {
         fn new(test: &str) -> Self {
             Self(MacClipboard {
                 name: Some(format!(
-                    "dev.harry.ratelrun.test.{test}.{}",
+                    "dev.harry.ratelpaw.test.{test}.{}",
                     std::process::id()
                 )),
             })
@@ -291,14 +291,14 @@ mod tests {
             board.0.pasteboard().clearContents();
         });
         assert_eq!(board.0.read().content, Captured::Empty);
-        // Only an app's own type: not empty, just nothing ratelrun records.
+        // Only an app's own type: not empty, just nothing ratelpaw records.
         // (Rich text alone is not such a case: AppKit offers it as text.)
         autoreleasepool(|_| {
             let pasteboard = board.0.pasteboard();
             pasteboard.clearContents();
             assert!(pasteboard.setData_forType(
                 Some(&NSData::with_bytes(b"opaque")),
-                &NSString::from_str("dev.harry.ratelrun.test-object")
+                &NSString::from_str("dev.harry.ratelpaw.test-object")
             ));
         });
         assert_eq!(board.0.read().content, Captured::Nothing);

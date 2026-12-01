@@ -4,12 +4,12 @@
 //!   followed only when its target lies inside the folder (possibly in a
 //!   subfolder); a link that leads out of the folder is not a script. The
 //!   folder is the one place the user has said to trust, and a link out of
-//!   it would let anything that can write there point ratelrun at any file.
+//!   it would let anything that can write there point ratelpaw at any file.
 //! - Unix (macOS): the folder, every folder between it and a link's target,
 //!   and the script itself must belong to the user (or root) and must not be
 //!   writable by the group or by others. Whoever can change a script, or
 //!   swap it in the folder, decides what runs as the user the next time
-//!   they press Enter; ratelrun refuses rather than run code that someone
+//!   they press Enter; ratelpaw refuses rather than run code that someone
 //!   else could have written. The script must be executable (`chmod +x`): it
 //!   is started directly, so the system reads its `#!` line.
 //! - Unix: every folder above the script folder, up to `/`, must belong to
@@ -299,7 +299,7 @@ mod tests {
 
     fn script(folder: &Path, name: &str, mode: u32) -> PathBuf {
         let path = folder.join(name);
-        fs::write(&path, "#!/bin/sh\n# @ratelrun.title T\n").unwrap();
+        fs::write(&path, "#!/bin/sh\n# @ratelpaw.title T\n").unwrap();
         chmod(&path, mode);
         path
     }

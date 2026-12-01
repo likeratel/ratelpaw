@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { isMac, pressPhysical, snapshot } from "./helpers";
 
-const FIELD_LABEL = "Open ratelrun";
+const FIELD_LABEL = "Open ratelpaw";
 /** The panel shortcut's field (the first; clipboard history's follows). */
 const FIELD = "input[data-accelerator] >> nth=0";
 
@@ -11,7 +11,7 @@ async function openSettings(
 ): Promise<void> {
   await page.goto(`/?view=settings${query}`);
   await expect(
-    page.getByRole("heading", { name: "ratelrun Settings" }),
+    page.getByRole("heading", { name: "ratelpaw settings" }),
   ).toBeVisible();
 }
 
@@ -34,7 +34,7 @@ test("records a shortcut and saves the settings", async ({ page }) => {
   await page.keyboard.press("Alt+Shift+KeyK");
   await expect(field).toHaveAttribute("data-accelerator", "Alt+Shift+K");
 
-  await page.getByLabel("Open ratelrun at login").check();
+  await page.getByLabel("Open ratelpaw at login").check();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
@@ -130,7 +130,7 @@ test("explains a clipboard shortcut that could not be registered", async ({
   await openSettings(page, "&fake-unavailable=clipboardHistory");
   const notice = page.locator("#clipboard-history-problem");
   await expect(notice).toContainText("isn't working");
-  await expect(notice).toContainText("“Clipboard History” command");
+  await expect(notice).toContainText("“Clipboard history” command");
   await expect(page.locator("#toggle-panel-problem")).toHaveCount(0);
   await expect(
     page.getByLabel("Open clipboard history", { exact: true }),
@@ -158,14 +158,14 @@ test("a pause from the panel survives saving other unsaved edits", async ({
   page,
 }) => {
   await openSettings(page);
-  await page.getByLabel("Open ratelrun at login").check();
+  await page.getByLabel("Open ratelpaw at login").check();
   await expect(page.getByLabel("Record clipboard history")).toBeChecked();
   await page.evaluate(() =>
-    window.__ratelrunFake?.setRecordingFromPanel(false),
+    window.__ratelpawFake?.setRecordingFromPanel(false),
   );
   // The untouched checkbox follows the pause; the edit stays.
   await expect(page.getByLabel("Record clipboard history")).not.toBeChecked();
-  await expect(page.getByLabel("Open ratelrun at login")).toBeChecked();
+  await expect(page.getByLabel("Open ratelpaw at login")).toBeChecked();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
   const saved = (await snapshot(page)).settings;

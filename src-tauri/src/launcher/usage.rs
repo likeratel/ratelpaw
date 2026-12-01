@@ -119,6 +119,11 @@ impl Usage {
             .map_or(0, |entry| boost(entry, now))
     }
 
+    /// When `id` was last run (Unix seconds), if ever.
+    pub fn last_used(&self, id: &str) -> Option<u64> {
+        lock(&self.entries).get(id).map(|entry| entry.last_used)
+    }
+
     #[cfg(test)]
     pub fn get(&self, id: &str) -> Option<UsageEntry> {
         lock(&self.entries).get(id).copied()

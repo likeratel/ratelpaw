@@ -81,7 +81,7 @@ fn nfc(text: &str) -> String {
     text.trim().nfc().collect()
 }
 
-fn describe(bundle: &Path) -> Option<AppEntry> {
+pub(crate) fn describe(bundle: &Path) -> Option<AppEntry> {
     let file_name = bundle.file_name()?.to_str()?;
     let stem = nfc(strip_bundle_extension(file_name));
     let title = display_name(bundle)

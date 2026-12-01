@@ -1,14 +1,14 @@
-# ratelrun
+# ratelpaw
 
 English · [한국어](README.ko.md)
 
 CI: pending. The repository has a `verify.yml` workflow for macOS and Windows, but it has not run yet (nothing has been published), so there is no build badge.
 
-<img src="src-tauri/icons/128x128@2x.png" alt="ratelrun icon (placeholder): a yellow magnifying glass on a dark square" width="120" />
+<img src="src-tauri/icons/128x128@2x.png" alt="ratelpaw icon: a honey-coloured paw stamp on a dark rounded square" width="120" />
 
 > **Made with AI.** I wrote the requirements and decide what goes in. Everything else, meaning all of the code, the tests and this documentation, was written by AI in sessions with [Claude Code](https://claude.com/claude-code).
 
-ratelrun is a keyboard launcher for macOS. Press one shortcut, type a few letters, and open an app, a file, a script of your own or a web search; it also keeps a clipboard history and moves windows to halves of the screen. Search understands Korean: initial consonants (`ㅋㄹ`), syllables still being typed, and text typed with the wrong keyboard layout (`ㅊㅗㄱㅐㅡㄷ` for chrome). It lives in the menu bar (system tray on Windows), needs no account, and uses the network only when you open a quicklink. Built with Tauri 2, React, TypeScript, and Rust.
+ratelpaw is a keyboard launcher for macOS. Press one shortcut, type a few letters, and open an app, a file, a script of your own or a web search; it also keeps a clipboard history and moves windows to halves of the screen. Search understands Korean: initial consonants (`ㅋㄹ`), syllables still being typed, and text typed with the wrong keyboard layout (`ㅊㅗㄱㅐㅡㄷ` for chrome). It lives in the menu bar (system tray on Windows), needs no account, and uses the network only when you open a quicklink or a web search item. Built with Tauri 2, React, TypeScript, and Rust.
 
 > **Verification status.** Checked by unit tests (Rust and TypeScript), browser tests of the UI against an in-memory stand-in for the core, and a local macOS debug build of the app. The real shortcuts, pasting, window moves and the settings window have **not yet been tried by hand** in the app: that review is pending. Windows has never been built or run; the Windows code is only type-checked on a Mac. See [Limits](#limits).
 
@@ -29,27 +29,29 @@ ratelrun is a keyboard launcher for macOS. Press one shortcut, type a few letter
 
 _Draft: the author will revise this section._
 
-Two things. First, the launchers I tried did not get along with Korean input: a shortcut pressed while the Korean input source was on did nothing or typed a letter, and searching meant switching to English first. ratelrun reads shortcuts by physical key and matches Korean the way it is typed, so the input source does not matter. Second, I wanted something local, free and light: no account, no subscription, no cloud, nothing sent anywhere, and a small native app rather than a large one.
+Two things. First, the launchers I tried did not get along with Korean input: a shortcut pressed while the Korean input source was on did nothing or typed a letter, and searching meant switching to English first. ratelpaw reads shortcuts by physical key and matches Korean the way it is typed, so the input source does not matter. Second, I wanted something local, free and light: no account, no subscription, no cloud, nothing sent anywhere, and a small native app rather than a large one.
 
 ## Install
 
-**No release has been published yet.** For now ratelrun has to be built from source (macOS 12 or later; see [Development](#development) for the tools):
+**No release has been published yet.** For now ratelpaw has to be built from source (macOS 12 or later; see [Development](#development) for the tools):
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm tauri build --bundles app
 ```
 
-The app is written to `src-tauri/target/release/bundle/macos/ratelrun.app`. Move it to `/Applications` and open it. A local build is not signed with a Developer ID or notarized. Keep only that one copy: a second copy (including the one left in `target/`) shows up in Spotlight and in ratelrun's own app search.
+The app is written to `src-tauri/target/release/bundle/macos/ratelpaw.app`. Move it to `/Applications` and open it. A local build is not signed with a Developer ID or notarized. Keep only that one copy: a second copy (including the one left in `target/`) shows up in Spotlight and in ratelpaw's own app search.
+
+The app was renamed from ratelrun before its first release. Nothing from a provisional ratelrun build is carried over: its clipboard history, settings, usage data and scripts (with `@ratelrun.` headers) stay in the old folder, which you can delete: `~/Library/Application Support/dev.harry.ratelrun` (Windows: `%APPDATA%\dev.harry.ratelrun`).
 
 ## Quick start
 
-1. Open ratelrun. An icon appears in the menu bar; there is no Dock icon.
-2. The panel's shortcut is **⌘Space**, which macOS gives to Spotlight. While Spotlight holds it, ratelrun cannot register it and opens the settings window at launch, explaining how to turn Spotlight's shortcut off (System Settings › Keyboard › Keyboard Shortcuts › Spotlight). Do that and press **Save**, or record a different shortcut. Until then, open the panel from the menu bar icon.
+1. Open ratelpaw. An icon appears in the menu bar; there is no Dock icon.
+2. The panel's shortcut is **⌘Space**, which macOS gives to Spotlight. While Spotlight holds it, ratelpaw cannot register it and opens the settings window at launch, explaining how to turn Spotlight's shortcut off (System Settings › Keyboard › Keyboard Shortcuts › Spotlight). Do that and press **Save**, or record a different shortcut. Until then, open the panel from the menu bar icon.
 3. Type to search, move with **↑ ↓**, press **↩** to open. **Esc** or clicking elsewhere hides the panel.
 4. Press **⌘⌃V** for clipboard history, and **⌃⌥←/→** to put the front window on a half of the screen. Opening clipboard history needs no permission; pasting an item into the previous app and moving windows need Accessibility ([Permissions](#permissions-macos)).
 
-The menu bar icon offers _Open ratelrun_, _Settings…_ and _Quit ratelrun_ (in Korean when the system language is Korean).
+The menu bar icon offers _Open ratelpaw_, _Settings…_ and _Quit ratelpaw_ (in Korean when the system language is Korean).
 
 ## Features
 
@@ -76,12 +78,12 @@ Put a script with a header comment in the script folder and it becomes a command
 
 ```sh
 #!/bin/sh
-# @ratelrun.title Say Hello
-# @ratelrun.argument Name
+# @ratelpaw.title Say Hello
+# @ratelpaw.argument Name
 echo "Hello, ${1:-world}!"
 ```
 
-Other fields: `@ratelrun.description`, `@ratelrun.mode` (`output`, the default, shows what it printed; `silent` just runs), `@ratelrun.keywords` and `@ratelrun.timeout` (seconds, 1–300, default 30). Scripts run directly, never through a shell command line, with the argument as one argument. The default folder is `~/Library/Application Support/dev.harry.ratelrun/scripts`.
+Other fields: `@ratelpaw.description`, `@ratelpaw.mode` (`output`, the default, shows what it printed; `silent` just runs), `@ratelpaw.keywords` and `@ratelpaw.timeout` (seconds, 1–300, default 30). Scripts run directly, never through a shell command line, with the argument as one argument. The default folder is `~/Library/Application Support/dev.harry.ratelpaw/scripts`.
 
 Safety rules, checked again right before every run:
 
@@ -95,15 +97,24 @@ Safety rules, checked again right before every run:
 
 A name, an `http`, `https` or `mailto` URL with `{query}` where your text goes, and an optional keyword: `g rust` opens `https://www.google.com/search?q=rust`. There are none by default.
 
+### Web search
+
+Whatever you type, the last rows of the panel offer to search the web for it: first `Search “rust” · Safari` in your default browser, then one row for each other installed browser (the ones you last searched with first). If nothing else matches, these are the only rows and **↩** searches in the default browser; otherwise the top result stays selected. **↑ ↓** and **⌘1–9** reach them like any row.
+
+- The engine is Google by default; Naver, DuckDuckGo, Bing, a custom URL with `{query}` (`http` or `https`, the quicklink rules) or Off can be chosen in Settings.
+- Nothing is sent while you type. The URL is opened only when you run an item you can see: **↩** on a highlighted item searches at once (a held-down key runs it only once), but an **↩** pressed before the rows for what you typed appear never searches the web (it selects the default browser's item instead, so the next **↩** does).
+- Browsers are found when the app list is refreshed. macOS: apps Launch Services offers for `https` links whose `Info.plist` claims `http`, `https` and HTML documents (iTerm2, ratelpaw itself, browsers hidden in caches such as test tools' Chrome builds, and copies outside an Applications folder, for example on a mounted disk image or in Downloads, are left out; the default browser is always listed). Windows: browsers registered under `StartMenuInternet`, with the default read from the `https` user choice. If the default browser cannot be determined, the first row searches with the system's default browser.
+
 ### Settings
 
 Open **Settings…** from the menu bar icon, or with the `settings` (or `설정`) command.
 
 - **General**: open at login.
 - **Shortcuts**: all nine global shortcuts. Click a field and press the keys; ✕ turns a shortcut off, the arrow puts back the default. A shortcut another app holds is marked with what to do.
-- **Clipboard history**: recording, how long and how many items to keep, the excluded apps (type a bundle ID, or _Choose App…_ to pick one in a file dialog), and _Clear Clipboard History…_.
+- **Clipboard history**: recording, how long and how many items to keep, the excluded apps (type a bundle ID, or _Choose app…_ to pick one in a file dialog), and _Clear clipboard history…_.
 - **Script commands**: choose the folder in a folder dialog, show it in Finder, or go back to the default.
 - **Quicklinks**: add, edit, remove and reorder.
+- **Web search**: the engine (Google, Naver, DuckDuckGo, Bing, a custom URL, or Off).
 - **About**: version and license.
 
 The interface is in English or Korean, following the system language.
@@ -153,22 +164,22 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`.
 
 | Permission | Used for | Without it |
 | --- | --- | --- |
-| Accessibility | Pasting a clipboard item into the previous app (ratelrun presses ⌘V for you), and moving and resizing other apps' windows | `↩` in clipboard history only copies, and window commands fail with a message; everything else works |
+| Accessibility | Pasting a clipboard item into the previous app (ratelpaw presses ⌘V for you), and moving and resizing other apps' windows | `↩` in clipboard history only copies, and window commands fail with a message; everything else works |
 
-- ratelrun never asks on its own. Clipboard history and a failed window command offer an **Open Accessibility Settings** button; turn ratelrun on under System Settings › Privacy & Security › Accessibility.
-- The permission is used only for those two things. ratelrun does not read keystrokes.
+- ratelpaw never asks on its own. Clipboard history and a failed window command offer an **Open Accessibility settings** button; turn ratelpaw on under System Settings › Privacy & Security › Accessibility.
+- The permission is used only for those two things. ratelpaw does not read keystrokes.
 - macOS ties the permission to the app's code signature, so a rebuilt local app may need it granted again.
 
 ## Privacy
 
-- **No network.** ratelrun sends nothing anywhere. The one exception is opening a quicklink, which hands the URL (with what you typed) to your browser or mail app; there is no quicklink by default.
-- **Clipboard history is stored unencrypted** in a local SQLite database: `~/Library/Application Support/dev.harry.ratelrun/clipboard.sqlite3` (Windows `%APPDATA%\dev.harry.ratelrun\clipboard.sqlite3`). On macOS the file is readable by your account only, but anyone or anything that can read your files can read your history. Deleting uses SQLite's secure delete and clearing compacts the file; copies the system keeps elsewhere (backups, freed disk blocks) are out of ratelrun's reach.
+- **No network.** ratelpaw sends nothing anywhere, and nothing while you type. The exceptions are running a quicklink or a web search item, which hands the URL (with what you typed) to your browser or mail app; there is no quicklink by default, and web search items can be turned off.
+- **Clipboard history is stored unencrypted** in a local SQLite database: `~/Library/Application Support/dev.harry.ratelpaw/clipboard.sqlite3` (Windows `%APPDATA%\dev.harry.ratelpaw\clipboard.sqlite3`). On macOS the file is readable by your account only, but anyone or anything that can read your files can read your history. Deleting uses SQLite's secure delete and clearing compacts the file; copies the system keeps elsewhere (backups, freed disk blocks) are out of ratelpaw's reach.
 - **What is not recorded:** copies marked concealed or transient by the app that made them (macOS) or excluded from clipboard history (Windows), and copies made while an app in your exclusion list is in front. **Limits of these rules:**
-  - Passwords copied from a password manager's **browser extension or command-line tool** are recorded, because the app in front is the browser or terminal and such copies usually carry no marker. ratelrun deletes an item again if the clipboard is emptied within 120 seconds, which catches tools that clear the clipboard; a tool that restores the previous content instead is not caught. Pause recording before copying secrets this way, or delete the item afterwards.
+  - Passwords copied from a password manager's **browser extension or command-line tool** are recorded, because the app in front is the browser or terminal and such copies usually carry no marker. ratelpaw deletes an item again if the clipboard is emptied within 120 seconds, which catches tools that clear the clipboard; a tool that restores the previous content instead is not caught. Pause recording before copying secrets this way, or delete the item afterwards.
   - The app in front is checked every 500 ms, not followed continuously. A copy in an excluded app followed by switching through two other apps within half a second is attributed to the last of them.
   - Windows: Store (UWP) apps all appear as `ApplicationFrameHost.exe`, so they cannot be excluded by name.
 - Clipboard contents, script output and arguments are never written to the log.
-- Settings are in `settings.json` in the same folder; launch counts used for ranking in `usage.json` (result ids and counts, no queries).
+- Settings are in `settings.json` in the same folder; launch counts used for ranking in `usage.json` (result ids and counts, no queries), together with when each browser was last used for a web search (`web:browser/<id>`, no queries).
 
 ## Limits
 
@@ -179,15 +190,16 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`.
 
 **Known behaviour**
 
-- macOS cannot tell ratelrun when another app such as Rectangle, Moom or Loop uses the same window shortcut; both may respond. Settings names the known window managers that are running.
+- macOS cannot tell ratelpaw when another app such as Rectangle, Moom or Loop uses the same window shortcut; both may respond. Settings names the known window managers that are running.
 - macOS file search matches the literal text only: initial consonants and wrong-layout readings find apps and commands but no files.
 - Google Chrome has no Korean name in its bundle, so `크롬` does not find it (`chrome` and `ㅊㅗㄱㅐㅡㄷ` do).
 - Pasting sends the ⌘V of the US layout's V key; with Dvorak and similar layouts the key pressed is not ⌘V, so paste yourself.
-- Scripts started while ratelrun was opened from Finder or the Dock get the system's short `PATH`, so `#!/usr/bin/env node` may not find a `node` installed elsewhere (Homebrew, nvm). Use the full path in the `#!` line.
+- Scripts started while ratelpaw was opened from Finder or the Dock get the system's short `PATH`, so `#!/usr/bin/env node` may not find a `node` installed elsewhere (Homebrew, nvm). Use the full path in the `#!` line.
 - Script folder rules: on macOS a folder whose owners or permissions don't meet the safety rules above is refused, which can include folders on some external disks; on Windows only folders inside your user folder are allowed. Windows access lists (DACL/ACL) are not checked.
-- Images are decoded inside the app; a decoder bug that panics on a crafted image would quit ratelrun (the release build aborts on a panic).
-- Scripts keep running if ratelrun quits while they run.
+- Images are decoded inside the app; a decoder bug that panics on a crafted image would quit ratelpaw (the release build aborts on a panic).
+- Scripts keep running if ratelpaw quits while they run.
 - The icon is a placeholder; ratel artwork comes later.
+- Browser detection is a heuristic: on macOS an app that claims web links and HTML documents without being a browser may be listed, and a browser that does not claim them is not. On Windows it has never been run, and browsers have no icons there yet.
 - Linux is not supported.
 
 ## Development
@@ -221,3 +233,5 @@ The UI and the Rust core talk only through the commands and events in [CONTRACT.
 ## License
 
 [MIT](LICENSE)
+
+The bundled [Pretendard](https://github.com/orioncactus/pretendard) font is © Kil Hyung-jin and licensed under the SIL Open Font License 1.1 ([licenses/Pretendard-OFL.txt](licenses/Pretendard-OFL.txt), also shipped inside the app). The symbol and its palette are described in [docs/brand.md](docs/brand.md).

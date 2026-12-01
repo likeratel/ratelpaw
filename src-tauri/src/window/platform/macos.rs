@@ -28,7 +28,7 @@ type AXError = i32;
 const AX_SUCCESS: AXError = 0;
 /// `kAXErrorCannotComplete`: the app did not answer (busy or hung).
 const AX_ERROR_CANNOT_COMPLETE: AXError = -25204;
-/// `kAXErrorAPIDisabled`: ratelrun lacks the Accessibility permission.
+/// `kAXErrorAPIDisabled`: ratelpaw lacks the Accessibility permission.
 const AX_ERROR_API_DISABLED: AXError = -25211;
 /// `kAXValueCGPointType` and `kAXValueCGSizeType`.
 const AX_VALUE_CG_POINT: u32 = 1;
@@ -112,7 +112,7 @@ pub fn target_of(previous: PreviousFocus) -> Target {
     Target { previous }
 }
 
-/// The frontmost app, unless it is ratelrun.
+/// The frontmost app, unless it is ratelpaw.
 pub fn frontmost_target() -> Option<Target> {
     system::capture_focus().map(target_of)
 }

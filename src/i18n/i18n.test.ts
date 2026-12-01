@@ -23,8 +23,8 @@ describe("i18n", () => {
 
   it("fills placeholders and leaves unknown ones visible", () => {
     expect(
-      translate("en", "settings.shortcut.clear", { name: "Open ratelrun" }),
-    ).toBe("Disable Open ratelrun");
+      translate("en", "settings.shortcut.clear", { name: "Open ratelpaw" }),
+    ).toBe("Disable Open ratelpaw");
     expect(translate("ko", "settings.shortcut.clear")).toBe("{name} 끄기");
   });
 

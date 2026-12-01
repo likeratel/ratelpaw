@@ -41,6 +41,13 @@ pub fn open_url(_url: &str) -> io::Result<()> {
     ))
 }
 
+pub fn open_url_in(_url: &str, _browser: &crate::browsers::Browser) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "opening links is not supported on this platform",
+    ))
+}
+
 pub fn show_folder(_path: &Path) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,

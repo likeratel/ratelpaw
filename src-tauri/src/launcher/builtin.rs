@@ -1,4 +1,4 @@
-//! ratelrun's own commands (settings, quit, restart, clipboard history) as
+//! ratelpaw's own commands (settings, quit, restart, clipboard history) as
 //! a provider.
 
 use super::{action::Action, matcher, Candidate, Locale, Provider, Query, ResultKind};
@@ -10,6 +10,9 @@ struct BuiltinCommand {
     action: Action,
     title_en: &'static str,
     title_ko: &'static str,
+    /// What the command does, under its title.
+    subtitle_en: &'static str,
+    subtitle_ko: &'static str,
     /// Extra words that find the command in either language.
     keywords: &'static [&'static str],
 }
@@ -18,8 +21,10 @@ const COMMANDS: &[BuiltinCommand] = &[
     BuiltinCommand {
         key: "open-settings",
         action: Action::OpenSettings,
-        title_en: "Open ratelrun Settings",
-        title_ko: "ratelrun 설정 열기",
+        title_en: "Open ratelpaw settings",
+        title_ko: "ratelpaw 설정 열기",
+        subtitle_en: "Change shortcuts, clipboard, scripts and more",
+        subtitle_ko: "단축키, 클립보드, 스크립트 등 설정 바꾸기",
         keywords: &[
             "settings",
             "preferences",
@@ -32,22 +37,28 @@ const COMMANDS: &[BuiltinCommand] = &[
     BuiltinCommand {
         key: "restart",
         action: Action::Restart,
-        title_en: "Restart ratelrun",
-        title_ko: "ratelrun 다시 시작",
+        title_en: "Restart ratelpaw",
+        title_ko: "ratelpaw 다시 시작",
+        subtitle_en: "Quit and start again",
+        subtitle_ko: "종료한 뒤 다시 실행",
         keywords: &["restart", "reload", "재시작", "다시 시작"],
     },
     BuiltinCommand {
         key: "quit",
         action: Action::Quit,
-        title_en: "Quit ratelrun",
-        title_ko: "ratelrun 종료",
+        title_en: "Quit ratelpaw",
+        title_ko: "ratelpaw 종료",
+        subtitle_en: "Stop ratelpaw until you open it again",
+        subtitle_ko: "다시 열 때까지 ratelpaw 끄기",
         keywords: &["quit", "exit", "종료", "끝내기"],
     },
     BuiltinCommand {
         key: "clipboard-history",
         action: Action::ShowClipboardHistory,
-        title_en: "Clipboard History",
+        title_en: "Clipboard history",
         title_ko: "클립보드 기록",
+        subtitle_en: "Search what you copied",
+        subtitle_ko: "복사한 내용 검색",
         keywords: &[
             "clipboard",
             "paste",
@@ -61,8 +72,6 @@ const COMMANDS: &[BuiltinCommand] = &[
     },
 ];
 
-const SUBTITLE_EN: &str = "ratelrun command";
-const SUBTITLE_KO: &str = "ratelrun 명령";
 /// Built-in commands are suggestions, not the main thing people look for, so
 /// an empty query lists them with the lowest score.
 const SUGGESTION_SCORE: matcher::Score = 0;
@@ -77,6 +86,13 @@ impl BuiltinCommand {
         }
     }
 
+    fn subtitle(&self, locale: Locale) -> &'static str {
+        match locale {
+            Locale::En => self.subtitle_en,
+            Locale::Ko => self.subtitle_ko,
+        }
+    }
+
     fn score(&self, query: &Query) -> Option<matcher::Score> {
         if query.text.is_empty() {
             return Some(SUGGESTION_SCORE);
@@ -85,13 +101,6 @@ impl BuiltinCommand {
         query
             .pattern
             .best_score(names.into_iter().chain(self.keywords.iter().copied()))
-    }
-}
-
-fn subtitle(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => SUBTITLE_EN,
-        Locale::Ko => SUBTITLE_KO,
     }
 }
 
@@ -107,7 +116,7 @@ impl Provider for BuiltinCommands {
                 command.score(query).map(|score| Candidate {
                     key: command.key.into(),
                     title: command.title(query.locale).into(),
-                    subtitle: Some(subtitle(query.locale).into()),
+                    subtitle: Some(command.subtitle(query.locale).into()),
                     kind: ResultKind::Command,
                     icon: None,
                     revealable: false,
@@ -161,10 +170,17 @@ mod tests {
     #[test]
     fn titles_follow_the_locale() {
         let found = BuiltinCommands.search(&Query::new("quit", Locale::Ko));
-        assert_eq!(found[0].title, "ratelrun 종료");
-        assert_eq!(found[0].subtitle.as_deref(), Some(SUBTITLE_KO));
+        assert_eq!(found[0].title, "ratelpaw 종료");
+        assert_eq!(
+            found[0].subtitle.as_deref(),
+            Some("다시 열 때까지 ratelpaw 끄기")
+        );
         let found = BuiltinCommands.search(&Query::new("quit", Locale::En));
-        assert_eq!(found[0].title, "Quit ratelrun");
+        assert_eq!(found[0].title, "Quit ratelpaw");
+        assert_eq!(
+            found[0].subtitle.as_deref(),
+            Some("Stop ratelpaw until you open it again")
+        );
     }
 
     #[test]

@@ -166,6 +166,16 @@ export function isEarlyOutputEnter(
   return outputShownAt !== null && now - outputShownAt < OUTPUT_ENTER_GUARD_MS;
 }
 
+/** Actions that run a result; a held-down key repeating them is ignored. */
+export function isRunAction(action: PanelKeyAction): boolean {
+  return (
+    action.type === "run" ||
+    action.type === "runAfterComposition" ||
+    action.type === "runIndex" ||
+    action.type === "reveal"
+  );
+}
+
 /** Moves the selection by `delta`, wrapping around the ends. */
 export function moveSelection(
   current: number,
@@ -184,6 +194,12 @@ export function quickRunLabel(
   if (index < 0 || index >= QUICK_RUN_COUNT) return null;
   const digit = String(index + 1);
   return platform === "macos" ? `⌘${digit}` : `Ctrl+${digit}`;
+}
+
+/** The quick-run keys as one footer label: ⌘1–9 on macOS, Ctrl+1–9 elsewhere. */
+export function quickRunRangeLabel(platform: Platform): string {
+  const range = `1–${QUICK_RUN_COUNT}`;
+  return platform === "macos" ? `⌘${range}` : `Ctrl+${range}`;
 }
 
 /** Label of the reveal key: ⌘↵ on macOS, Ctrl+↵ elsewhere. */

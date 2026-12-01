@@ -12,8 +12,8 @@ use crate::{
     panel, settings_window, task,
 };
 
-pub const TRAY_ID: &str = "ratelrun-tray";
-const TOOLTIP: &str = "ratelrun";
+pub const TRAY_ID: &str = "ratelpaw-tray";
+const TOOLTIP: &str = "ratelpaw";
 const MENU_OPEN: &str = "open-panel";
 const MENU_SETTINGS: &str = "open-settings";
 const MENU_QUIT: &str = "quit";

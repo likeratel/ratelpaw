@@ -1,11 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openPanel, snapshot } from "./helpers";
+import { found, openPanel, snapshot } from "./helpers";
 
 const INPUT = "input[role=combobox]";
 
 async function search(page: Page, query: string): Promise<void> {
   await page.locator(INPUT).fill(query);
-  await expect(page.getByRole("option").first()).toBeVisible();
+  await expect(found(page).first()).toBeVisible();
 }
 
 test.describe("in the panel", () => {
@@ -52,7 +52,7 @@ test.describe("in the panel", () => {
 
   test("a keyword and a query open the link directly", async ({ page }) => {
     await search(page, "g Rust Lang");
-    const first = page.getByRole("option").first();
+    const first = found(page).first();
     await expect(first).toContainText("Google Search");
     await expect(first).toContainText("Rust Lang");
     await page.keyboard.press("Enter");
@@ -99,7 +99,7 @@ test.describe("in the settings", () => {
 
   test("shows the script folder", async ({ page }) => {
     await expect(page.getByLabel("Folder")).toContainText(
-      "dev.harry.ratelrun/scripts",
+      "dev.harry.ratelpaw/scripts",
     );
   });
 

@@ -37,7 +37,7 @@ pub struct Bootstrap {
     /// the user saves.
     settings_unreadable: bool,
     /// Known window management apps running now, whose shortcuts may
-    /// overlap ratelrun's window shortcuts.
+    /// overlap ratelpaw's window shortcuts.
     window_managers: Vec<&'static str>,
     /// The script folder in use (the settings' or the default).
     script_folder: String,
@@ -206,8 +206,9 @@ pub async fn run_result(
     let focus = action.focus_after();
     // On failure the panel stays open so the UI can show the error.
     let output = action::execute(&app, &action).await?;
-    registry.record_use(&id);
-    save_usage(registry.usage());
+    if registry.record_use(&id) {
+        save_usage(registry.usage());
+    }
     if action.keeps_panel_open() || action.hides_panel_itself() {
         return Ok(output);
     }

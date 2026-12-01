@@ -1,4 +1,3 @@
-import { Search } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -22,7 +21,6 @@ import {
   type Listener,
   type PanelMode,
   type PanelModePayload,
-  type Platform,
   type ScriptOutput,
   type SearchResult,
 } from "../bridge";
@@ -33,9 +31,11 @@ import {
   isDuplicateEnter,
   isHangul,
   isEarlyOutputEnter,
+  isRunAction,
   moveSelection,
   panelHandlesTab,
   panelKeyAction,
+  quickRunRangeLabel,
   revealKeyLabel,
   targetIndex,
   type CompositionState,
@@ -49,20 +49,32 @@ import {
   type IncomingNotice,
   type Notice,
 } from "./clipboard/ClipboardView";
+import { KeyHint } from "./KeyHint";
 import { ResultList } from "./ResultList";
 import { ScriptOutputView } from "./ScriptOutputView";
 import {
   decideQueuedRun,
-  mustQueue,
+  pressedRun,
+  queuedSelectedIndex,
+  resolveQueuedRun,
+  runsAtOnce,
   QUEUED_RUN_MAX_CHECKS,
   QUEUED_RUN_MAX_WAIT_MS,
   QUEUED_RUN_RETRY_MS,
   retainedSelection,
   type PendingRequest,
+  type PressedScreen,
 } from "./searchState";
 import { isFresh, useSearch } from "./useSearch";
+import { usePanelEnvironment } from "./usePanelEnvironment";
 
 const LISTBOX_ID = "panel-results";
+
+/**
+ * What was on screen when a composing Enter was pressed: the run happens
+ * only after the IME commits, and must be judged by the rows the user saw.
+ */
+type ComposingPress = PressedScreen;
 
 /** A run request and the query whose rows it is meant for. */
 interface QueuedRun extends PendingRequest {
@@ -114,27 +126,8 @@ const onWindowCommandFailed = (listener: Listener<IpcError>) =>
 const onPanelModeRequested = (listener: Listener<PanelModePayload>) =>
   bridge.onPanelModeRequested(listener);
 
-function usePlatform(): Platform {
-  const [platform, setPlatform] = useState<Platform>("macos");
-  useEffect(() => {
-    let disposed = false;
-    bridge
-      .getBootstrap()
-      .then((bootstrap) => {
-        if (!disposed) setPlatform(bootstrap.platform);
-      })
-      .catch((error: unknown) => {
-        console.error("Loading the platform failed", error);
-      });
-    return () => {
-      disposed = true;
-    };
-  }, []);
-  return platform;
-}
-
 export function PanelApp() {
-  const platform = usePlatform();
+  const { platform, clipboardShortcut } = usePanelEnvironment();
   const [mode, setMode] = useState<PanelMode>("launcher");
   const modeRef = useRef<PanelMode>("launcher");
   /** Remounts clipboard history, so every entry starts fresh. */
@@ -164,6 +157,8 @@ export function PanelApp() {
   /** When that Enter came, to drop WebView2's duplicate plain Enter. */
   const compositionRunAt = useRef<number | null>(null);
   const compositionTimer = useRef<number | null>(null);
+  /** The screen at that Enter (see `ComposingPress`). */
+  const composingPress = useRef<ComposingPress | null>(null);
   /** A run asked for while the rows on screen belong to an older query. */
   const queuedRun = useRef<QueuedRun | null>(null);
   /** Settles a queued run whose answer stays incomplete. */
@@ -210,6 +205,10 @@ export function PanelApp() {
   // row the user has selected, wherever it moved. Runs before paint, so the
   // highlight never jumps to another row.
   const selectedId = useRef<string | null>(null);
+  /** The user moved the selection (keys or pointer) since the query changed. */
+  const selectionChosen = useRef(false);
+  /** The id of the row the user chose, while `selectionChosen`. */
+  const chosenId = useRef<string | null>(null);
   const shownAnswer = useRef(search.answered);
   useLayoutEffect(() => {
     const previous = shownAnswer.current;
@@ -219,9 +218,21 @@ export function PanelApp() {
       search.answered !== null &&
       previous.query === search.answered.query &&
       previous.generation === search.answered.generation;
-    if (!sameQuery) return;
+    if (!sameQuery) {
+      // The first rows of a query: a move made on the older rows chose
+      // nothing among these, so the best match is selected.
+      if (search.answered !== null && !selectionChosen.current) {
+        setSelected(0);
+      }
+      return;
+    }
     // The selected row may have been pushed out: then the first is selected.
-    setSelected(retainedSelection(selectedId.current, results));
+    const retained = retainedSelection(
+      selectedId.current,
+      results,
+      selectionChosen.current,
+    );
+    setSelected(retained);
   }, [search.answered, results]);
   useEffect(() => {
     selectedId.current = results[current]?.id ?? null;
@@ -241,6 +252,7 @@ export function PanelApp() {
   const clearPendingRuns = useCallback(() => {
     runPending.current = false;
     compositionRunAt.current = null;
+    composingPress.current = null;
     queuedRun.current = null;
     if (queuedRunTimer.current !== null) {
       window.clearTimeout(queuedRunTimer.current);
@@ -256,6 +268,8 @@ export function PanelApp() {
   const resetLauncher = () => {
     setQuery("");
     setSelected(0);
+    selectionChosen.current = false;
+    chosenId.current = null;
     setNotice(null);
     setGeneration((value) => value + 1);
     setArgumentFor(null);
@@ -317,7 +331,7 @@ export function PanelApp() {
   });
 
   // The panel is in front and the clipboard shortcut (or the launcher's
-  // "Clipboard History" command) asks for a mode: switch to it, or close
+  // "Clipboard history" command) asks for a mode: switch to it, or close
   // the panel if it already shows it.
   useBridgeEvent<PanelModePayload>(onPanelModeRequested, ({ mode: wanted }) => {
     if (modeRef.current === wanted) {
@@ -593,11 +607,31 @@ export function PanelApp() {
   };
 
   /**
-   * Runs now if the rows on screen answer the current query, else once the
-   * answer is complete (see `decideQueuedRun`).
+   * Runs the row the key aimed at now if the rows on screen answer the
+   * current query (see `runsAtOnce`), else once the answer is complete (see
+   * `decideQueuedRun` and `resolveQueuedRun`).
    */
-  const requestRun = (target: RunTarget, mode: RunMode = "run") => {
-    if (mustQueue(search, query, generation)) {
+  const requestRun = (
+    target: RunTarget,
+    mode: RunMode = "run",
+    pressed: ComposingPress | null = null,
+  ) => {
+    // The row is taken now: rows arriving later never change what runs.
+    const row = results[targetIndex(target, current)];
+    // A composing Enter is judged by the screen at the key press: if the
+    // rows then were not this query's, or the query or opening changed
+    // since, the user has not seen these rows, and the request is queued
+    // (it never runs a web search item; see `resolveQueuedRun`). If only
+    // late rows of the same query arrived, the row aimed at runs.
+    const judged =
+      pressed === null ? null : pressedRun(pressed, search, query, generation);
+    if (judged?.kind === "seenRow") {
+      queuedRun.current = null;
+      void run(results[judged.index], mode);
+      return;
+    }
+    const unseen = judged?.kind === "unseen";
+    if (unseen || !runsAtOnce(search, query, generation, row)) {
       queuedRun.current = {
         target,
         mode,
@@ -612,10 +646,12 @@ export function PanelApp() {
         () => latestCheckQueued.current(),
         QUEUED_RUN_MAX_WAIT_MS,
       );
+      // The answer may already be complete: settle at once.
+      if (unseen) settleQueued();
       return;
     }
     queuedRun.current = null;
-    void run(results[targetIndex(target, current)], mode);
+    void run(row, mode);
   };
   const latestRequestRun = useRef(requestRun);
   useEffect(() => {
@@ -641,11 +677,33 @@ export function PanelApp() {
       window.clearTimeout(queuedRunTimer.current);
       queuedRunTimer.current = null;
     }
-    if (decision === "run")
-      void run(results[targetIndex(queued.target, current)], queued.mode);
+    if (decision !== "run") return;
+    // The user has not seen these rows: "selected" is the best match, the
+    // first row, unless they chose a row since typing; then it is that row
+    // on the settled rows, never an index into the rows before (late rows
+    // may have moved it), and nothing if it is gone.
+    const selectedIndex = queuedSelectedIndex(
+      results,
+      selectionChosen.current ? chosenId.current : null,
+    );
+    const outcome =
+      queued.target.kind === "selected" && selectedIndex === null
+        ? ({ kind: "none" } as const)
+        : resolveQueuedRun(
+            results,
+            targetIndex(queued.target, selectedIndex ?? 0),
+            selectionChosen.current && queued.target.kind === "selected",
+          );
+    if (outcome.kind === "run") {
+      void run(results[outcome.index], queued.mode);
+    } else if (outcome.kind === "offerWeb") {
+      setSelected(outcome.index);
+    }
   };
   const latestSettleQueued = useRef(settleQueued);
-  useEffect(() => {
+  // Layout effects, so the settle below sees this commit's rows before the
+  // passive effects overwrite `selectedId`.
+  useLayoutEffect(() => {
     latestSettleQueued.current = settleQueued;
   });
 
@@ -674,7 +732,7 @@ export function PanelApp() {
   useEffect(() => {
     latestCheckQueued.current = checkQueued;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestSettleQueued.current();
   }, [search, query, generation]);
 
@@ -694,6 +752,34 @@ export function PanelApp() {
     }
   }, []);
 
+  /**
+   * The user moves the selection (keys or pointer). On this query's rows
+   * that is a choice: late rows keep it, and a queued run is dropped (they
+   * will press again on what they chose). On older rows it only moves the
+   * highlight: a queued run still aims at the best match of the new rows.
+   */
+  const chooseSelection = (index: number) => {
+    if (fresh) {
+      selectionChosen.current = true;
+      chosenId.current = results[index]?.id ?? null;
+      queuedRun.current = null;
+      if (queuedRunTimer.current !== null) {
+        window.clearTimeout(queuedRunTimer.current);
+        queuedRunTimer.current = null;
+      }
+    }
+    setSelected(index);
+  };
+
+  /** The screen now, for a composing Enter (see `ComposingPress`). */
+  const pressedScreen = (): ComposingPress => ({
+    fresh,
+    query,
+    generation,
+    answered: search.answered,
+    rowId: results[current]?.id ?? null,
+  });
+
   const onChange = (event: ChangeEvent<HTMLInputElement>) => {
     const value = event.target.value;
     if (argumentFor !== null) {
@@ -712,6 +798,8 @@ export function PanelApp() {
     if (value !== query) queuedRun.current = null;
     setQuery(value);
     setSelected(0);
+    selectionChosen.current = false;
+    chosenId.current = null;
     setNotice(null);
   };
 
@@ -730,6 +818,7 @@ export function PanelApp() {
       case "runAfterComposition":
         runPending.current = true;
         compositionRunAt.current = performance.now();
+        composingPress.current = pressedScreen();
         return;
       case "hide":
       case "leaveArgument":
@@ -810,6 +899,8 @@ export function PanelApp() {
     // Otherwise Tab moves the focus, as on any page.
     if (!panelHandlesTab(action, tabContext)) return;
     event.preventDefault();
+    // A held-down Enter or quick-run key runs once, from its first press.
+    if (event.repeat && isRunAction(action)) return;
     if (argumentFor !== null) {
       onArgumentKey(action);
       return;
@@ -820,7 +911,7 @@ export function PanelApp() {
     }
     switch (action.type) {
       case "move":
-        setSelected(moveSelection(current, action.delta, results.length));
+        chooseSelection(moveSelection(current, action.delta, results.length));
         return;
       case "run":
         // A run is already scheduled for this Enter (WebView2 sends it twice).
@@ -836,6 +927,7 @@ export function PanelApp() {
       case "runAfterComposition":
         runPending.current = true;
         compositionRunAt.current = performance.now();
+        composingPress.current = pressedScreen();
         return;
       case "runIndex":
         clearPendingRuns();
@@ -864,6 +956,7 @@ export function PanelApp() {
   const forgetCompositionRun = () => {
     runPending.current = false;
     compositionRunAt.current = null;
+    composingPress.current = null;
   };
 
   const onCompositionStart = () => {
@@ -890,10 +983,12 @@ export function PanelApp() {
     // Let the committed text reach the query first; if its rows are not in
     // yet, the request waits for them.
     const inArgument = argumentFor !== null;
+    const pressed = composingPress.current;
+    composingPress.current = null;
     compositionTimer.current = window.setTimeout(() => {
       compositionTimer.current = null;
       if (inArgument) latestSubmitArgument.current();
-      else latestRequestRun.current({ kind: "selected" });
+      else latestRequestRun.current({ kind: "selected" }, "run", pressed);
     }, 0);
   };
 
@@ -937,9 +1032,13 @@ export function PanelApp() {
   const runningTitle = runningScripts[runningScripts.length - 1]?.title;
 
   return (
-    <main className="panel" aria-label={t("panel.label")}>
+    <main
+      className="panel"
+      data-platform={platform}
+      aria-label={t("panel.label")}
+    >
       <div className="panel-search">
-        <Search size={20} aria-hidden className="panel-search-icon" />
+        <span className="paw-glyph panel-search-glyph" aria-hidden />
         {argumentFor !== null && (
           <span className="panel-argument-chip">{argumentFor.title}</span>
         )}
@@ -986,8 +1085,10 @@ export function PanelApp() {
           platform={platform}
           pending={!inArgument && (!fresh || !search.complete)}
           searchError={inArgument ? null : search.error}
+          opening={generation}
           onHover={(index) => {
-            if (!inArgument) setSelected(index);
+            if (inArgument) return;
+            chooseSelection(index);
           }}
           onRun={(index) => {
             if (inArgument) submitArgument();
@@ -1022,32 +1123,54 @@ export function PanelApp() {
           </p>
         ) : inArgument ? (
           <p className="panel-hints">
-            <kbd>↵</kbd> {t("panel.hint.run")} <kbd>esc</kbd>{" "}
-            {t("panel.hint.back")}
+            <KeyHint keys={["↵"]} label={t("panel.hint.run")} />{" "}
+            <KeyHint keys={["esc"]} label={t("panel.hint.back")} />
           </p>
         ) : showingOutput ? (
           <p className="panel-hints">
-            <kbd>{revealKeyLabel(platform)}</kbd> {t("panel.hint.copy")}{" "}
-            <kbd>↵</kbd> <kbd>esc</kbd> {t("panel.hint.back")}
+            <KeyHint
+              keys={[revealKeyLabel(platform)]}
+              label={t("panel.hint.copy")}
+            />{" "}
+            <KeyHint keys={["↵", "esc"]} label={t("panel.hint.back")} />
           </p>
         ) : (
           <p className="panel-hints">
-            <kbd>↑↓</kbd> {t("panel.hint.select")} <kbd>↵</kbd>{" "}
-            {t("panel.hint.run")}{" "}
+            {listed.length > 0 && (
+              <>
+                <KeyHint keys={["↵"]} label={t("panel.hint.run")} />{" "}
+                <KeyHint
+                  keys={[quickRunRangeLabel(platform)]}
+                  label={t("panel.hint.quickRun")}
+                />{" "}
+              </>
+            )}
             {canArgument && (
               <>
-                <kbd>⇥</kbd> {t("panel.hint.argument")}{" "}
+                <KeyHint keys={["⇥"]} label={t("panel.hint.argument")} />{" "}
               </>
             )}
             {canReveal && (
               <>
-                <kbd>{revealKeyLabel(platform)}</kbd>{" "}
-                {platform === "macos"
-                  ? t("panel.hint.revealFinder")
-                  : t("panel.hint.revealExplorer")}{" "}
+                <KeyHint
+                  keys={[revealKeyLabel(platform)]}
+                  label={
+                    platform === "macos"
+                      ? t("panel.hint.revealFinder")
+                      : t("panel.hint.revealExplorer")
+                  }
+                />{" "}
               </>
             )}
-            <kbd>esc</kbd> {t("panel.hint.close")}
+            {clipboardShortcut !== null && (
+              <>
+                <KeyHint
+                  keys={[clipboardShortcut]}
+                  label={t("panel.hint.clipboard")}
+                />{" "}
+              </>
+            )}
+            <KeyHint keys={["esc"]} label={t("panel.hint.close")} />
           </p>
         )}
       </footer>

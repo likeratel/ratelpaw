@@ -5,7 +5,7 @@
 //! - macOS: Accessibility (`AXPosition`) coordinates, in points. AppKit's
 //!   screen frames have their origin at the bottom-left of the primary
 //!   display and y growing upwards; `from_cocoa` converts them first.
-//! - Windows: virtual-screen coordinates in physical pixels (ratelrun is
+//! - Windows: virtual-screen coordinates in physical pixels (ratelpaw is
 //!   per-monitor DPI aware, so other apps' windows and the monitors' work
 //!   areas are reported unscaled).
 //!

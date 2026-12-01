@@ -87,7 +87,7 @@ fn script_folder_setting(folder: PathBuf) -> IpcResult<String> {
     let unusable = || {
         IpcError::new(
             INVALID_ARGUMENT,
-            "That folder can't be used: its path is too long or holds characters ratelrun doesn't accept.",
+            "That folder can't be used: its path is too long or holds characters ratelpaw doesn't accept.",
         )
     };
     let folder = folder

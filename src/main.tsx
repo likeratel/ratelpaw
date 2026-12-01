@@ -4,6 +4,7 @@ import { locale } from "./i18n";
 import { PanelApp } from "./panel/PanelApp";
 import { SettingsApp } from "./settings/SettingsApp";
 import { viewFromSearch } from "./view";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles/base.css";
 import "./styles/panel.css";
 import "./styles/settings.css";

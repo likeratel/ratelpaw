@@ -1,4 +1,4 @@
-//! Script commands: files with an `@ratelrun.*` header in the script folder.
+//! Script commands: files with an `@ratelpaw.*` header in the script folder.
 //!
 //! - `header` reads a script's header (a pure function).
 //! - `access` decides which files may run (links, ownership, permissions).
@@ -521,24 +521,24 @@ pub fn refusal_message(error: &RunError, title: &str) -> String {
             format!("“{title}” is no longer in the script folder.")
         }
         RunError::Refused(Refusal::NotAFile) => {
-            format!("“{title}” is not a file ratelrun can run.")
+            format!("“{title}” is not a file ratelpaw can run.")
         }
         RunError::Refused(Refusal::OutsideFolder) => format!(
-            "“{title}” links to a file outside the script folder, so ratelrun won't run it."
+            "“{title}” links to a file outside the script folder, so ratelpaw won't run it."
         ),
-        RunError::Refused(Refusal::UnsafeFolder) if cfg!(windows) => "ratelrun runs scripts only from a folder inside your user folder. Choose a script folder there.".into(),
-        RunError::Refused(Refusal::UnsafeFolder) => "The script folder, or a folder above it, can be changed by other users (or belongs to someone else), so ratelrun won't run scripts from it. Remove write access for group and others (chmod go-w).".into(),
+        RunError::Refused(Refusal::UnsafeFolder) if cfg!(windows) => "ratelpaw runs scripts only from a folder inside your user folder. Choose a script folder there.".into(),
+        RunError::Refused(Refusal::UnsafeFolder) => "The script folder, or a folder above it, can be changed by other users (or belongs to someone else), so ratelpaw won't run scripts from it. Remove write access for group and others (chmod go-w).".into(),
         RunError::Refused(Refusal::UnsafeFile) => format!(
-            "“{title}” can be changed by other users (or belongs to someone else), so ratelrun won't run it. Remove write access for group and others (chmod go-w)."
+            "“{title}” can be changed by other users (or belongs to someone else), so ratelpaw won't run it. Remove write access for group and others (chmod go-w)."
         ),
         RunError::Refused(Refusal::NotExecutable) => {
             format!("“{title}” isn't executable. Make it executable with chmod +x.")
         }
         RunError::Launch(LaunchError::Unsupported) => {
-            format!("ratelrun can't run “{title}”: there is no program for this kind of file.")
+            format!("ratelpaw can't run “{title}”: there is no program for this kind of file.")
         }
         RunError::Launch(LaunchError::PathRefused) => format!(
-            "ratelrun won't run “{title}”: batch files can't run safely from a path with %. Rename the folder or the file."
+            "ratelpaw won't run “{title}”: batch files can't run safely from a path with %. Rename the folder or the file."
         ),
         RunError::Launch(LaunchError::ArgumentRefused) => {
             "Batch files can't receive \" % ! ^ & | < > ( ) safely; remove them from the argument."
@@ -699,25 +699,25 @@ mod tests {
     fn scans_the_top_level_for_scripts_with_a_header() {
         let folder = private_folder();
         let path = folder.path();
-        write(path, "b.sh", "#!/bin/sh\n# @ratelrun.title Beta\n", 0o700);
+        write(path, "b.sh", "#!/bin/sh\n# @ratelpaw.title Beta\n", 0o700);
         write(
             path,
             "a.py",
-            "#!/usr/bin/env python3\n# @ratelrun.title alpha\n",
+            "#!/usr/bin/env python3\n# @ratelpaw.title alpha\n",
             0o600,
         );
         write(path, "plain.sh", "#!/bin/sh\necho no header\n", 0o700);
-        write(path, ".hidden.sh", "# @ratelrun.title Hidden\n", 0o700);
-        write(path, "shared.sh", "# @ratelrun.title Shared\n", 0o766);
+        write(path, ".hidden.sh", "# @ratelpaw.title Hidden\n", 0o700);
+        write(path, "shared.sh", "# @ratelpaw.title Shared\n", 0o766);
         std::fs::create_dir(path.join("sub")).unwrap();
         write(
             &path.join("sub"),
             "deep.sh",
-            "# @ratelrun.title Deep\n",
+            "# @ratelpaw.title Deep\n",
             0o700,
         );
         let outside = tempfile::tempdir().unwrap();
-        write(outside.path(), "x.sh", "# @ratelrun.title Outside\n", 0o700);
+        write(outside.path(), "x.sh", "# @ratelpaw.title Outside\n", 0o700);
         std::os::unix::fs::symlink(outside.path().join("x.sh"), path.join("out.sh")).unwrap();
         std::os::unix::fs::symlink("b.sh", path.join("again.sh")).unwrap();
         let scanned = scan(path);
@@ -773,11 +773,11 @@ mod tests {
             write(
                 path,
                 &format!("open{number:03}.sh"),
-                "# @ratelrun.title Open\n",
+                "# @ratelpaw.title Open\n",
                 0o766,
             );
         }
-        write(path, "fine.sh", "# @ratelrun.title Fine\n", 0o700);
+        write(path, "fine.sh", "# @ratelpaw.title Fine\n", 0o700);
         let scanned = scan(path);
         assert_eq!(scanned.left_out.len(), MAX_LEFT_OUT);
         assert_eq!(scanned.left_out_total, refused);
@@ -790,7 +790,7 @@ mod tests {
         let folder = private_folder();
         let path = folder.path();
         let name = "a\nScript b.sh exited with 0.\u{202e}hs.txt";
-        write(path, name, "# @ratelrun.title Bad\n", 0o766);
+        write(path, name, "# @ratelpaw.title Bad\n", 0o766);
         let scanned = scan(path);
         assert_eq!(
             scanned.left_out[0].file_name, name,
@@ -851,7 +851,7 @@ mod tests {
             write(
                 folder.path(),
                 &format!("{:03}.sh", MAX_SCRIPTS - index),
-                &format!("# @ratelrun.title T{index:03}\n"),
+                &format!("# @ratelpaw.title T{index:03}\n"),
                 0o700,
             );
         }
@@ -870,10 +870,10 @@ mod tests {
     fn the_fingerprint_moves_with_new_files_edits_and_chmod() {
         let folder = private_folder();
         let path = folder.path();
-        write(path, "a.sh", "# @ratelrun.title A\n", 0o700);
+        write(path, "a.sh", "# @ratelpaw.title A\n", 0o700);
         let first = fingerprint(path).unwrap();
         assert_eq!(fingerprint(path), Some(first.clone()));
-        write(path, "a.sh", "# @ratelrun.title Changed\n", 0o700);
+        write(path, "a.sh", "# @ratelpaw.title Changed\n", 0o700);
         let edited = fingerprint(path).unwrap();
         assert_ne!(edited, first);
         use std::os::unix::fs::PermissionsExt;
@@ -881,7 +881,7 @@ mod tests {
             .unwrap();
         let chmodded = fingerprint(path).unwrap();
         assert_ne!(chmodded, edited);
-        write(path, "b.sh", "# @ratelrun.title B\n", 0o700);
+        write(path, "b.sh", "# @ratelpaw.title B\n", 0o700);
         assert_ne!(fingerprint(path).unwrap(), chmodded);
         assert_eq!(fingerprint(&path.join("missing")), None);
     }
@@ -898,7 +898,7 @@ mod tests {
         for folder in [path.join("lib"), lib.clone()] {
             std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700)).unwrap();
         }
-        write(&lib, "real.sh", "# @ratelrun.title Real\n", 0o700);
+        write(&lib, "real.sh", "# @ratelpaw.title Real\n", 0o700);
         std::os::unix::fs::symlink("lib/deep/real.sh", path.join("alias.sh")).unwrap();
         let before = fingerprint(path).unwrap();
         // Opening `deep` to others makes the link unsafe: the scan must run.
@@ -936,11 +936,11 @@ mod tests {
         write(
             path,
             "greet.sh",
-            "#!/bin/sh\n# @ratelrun.title Greet\necho \"Hello, $1\"\n",
+            "#!/bin/sh\n# @ratelpaw.title Greet\necho \"Hello, $1\"\n",
             0o700,
         );
-        write(path, "noexec.sh", "#!/bin/sh\n# @ratelrun.title N\n", 0o600);
-        write(path, "shared.sh", "#!/bin/sh\n# @ratelrun.title S\n", 0o722);
+        write(path, "noexec.sh", "#!/bin/sh\n# @ratelpaw.title N\n", 0o600);
+        write(path, "shared.sh", "#!/bin/sh\n# @ratelpaw.title S\n", 0o722);
         let mut greet = call(
             path,
             "greet.sh",

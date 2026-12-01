@@ -5,7 +5,7 @@
 //! pressed, or the one that was in front before the panel opened. Frames are
 //! the visible frame DWM draws (`DWMWA_EXTENDED_FRAME_BOUNDS`); the
 //! invisible resize borders around it are added back when setting the
-//! window rectangle. ratelrun is per-monitor DPI aware (Tauri sets it), so
+//! window rectangle. ratelpaw is per-monitor DPI aware (Tauri sets it), so
 //! all of these and the monitors' work areas are physical pixels.
 
 use std::ffi::c_void;
@@ -79,7 +79,7 @@ pub fn target_of(previous: PreviousFocus) -> Target {
     }
 }
 
-/// The foreground window, unless it is one of ratelrun's.
+/// The foreground window, unless it is one of ratelpaw's.
 pub fn frontmost_target() -> Option<Target> {
     system::capture_focus().map(target_of)
 }

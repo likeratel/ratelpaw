@@ -6,9 +6,14 @@ import {
 } from "./fakeBridge";
 import { fakeMatches } from "./fakeData";
 import type { Bridge } from "./bridge";
-import type { Locale, SearchResponse } from "./types";
+import type { Locale, SearchResponse, SearchResult } from "./types";
 
 let sequence = 0;
+
+/** The rows other than the web search items, which follow every query. */
+function found(results: readonly SearchResult[]): SearchResult[] {
+  return results.filter((result) => result.kind !== "web");
+}
 
 /** A search as the panel sends it, with the next sequence. */
 function find(
@@ -42,16 +47,40 @@ describe("fake bridge", () => {
   it("finds commands in either language and titles them in the UI's", async () => {
     const bridge = createFakeBridge();
     const { results } = await find(bridge, "설정", "en");
-    expect(results.map((result) => result.title)).toEqual([
-      "Open ratelrun Settings",
+    expect(found(results).map((result) => result.title)).toEqual([
+      "Open ratelpaw settings",
     ]);
     const korean = await find(bridge, "quit", "ko");
-    expect(korean.results[0].title).toBe("ratelrun 종료");
+    expect(korean.results[0].title).toBe("ratelpaw 종료");
+  });
+
+  it("says what each built-in command does, in the UI's language", async () => {
+    const bridge = createFakeBridge();
+    const subtitles = async (locale: Locale) =>
+      (await find(bridge, "", locale)).results.map((result) => [
+        result.id,
+        result.subtitle,
+      ]);
+    expect(await subtitles("en")).toEqual([
+      [
+        "builtin:open-settings",
+        "Change shortcuts, clipboard, scripts and more",
+      ],
+      ["builtin:restart", "Quit and start again"],
+      ["builtin:quit", "Stop ratelpaw until you open it again"],
+      ["builtin:clipboard-history", "Search what you copied"],
+    ]);
+    expect(await subtitles("ko")).toEqual([
+      ["builtin:open-settings", "단축키, 클립보드, 스크립트 등 설정 바꾸기"],
+      ["builtin:restart", "종료한 뒤 다시 실행"],
+      ["builtin:quit", "다시 열 때까지 ratelpaw 끄기"],
+      ["builtin:clipboard-history", "복사한 내용 검색"],
+    ]);
   });
 
   it("finds apps with icons and files with their folders", async () => {
     const bridge = createFakeBridge();
-    const { results } = await find(bridge, "safari", "en");
+    const results = found((await find(bridge, "safari", "en")).results);
     expect(results.map((result) => [result.kind, result.title])).toEqual([
       ["app", "Safari"],
       ["file", "safari-bookmarks.html"],
@@ -60,7 +89,9 @@ describe("fake bridge", () => {
     expect(results[1].subtitle).toBe("~/Desktop");
     expect(results.every((result) => result.revealable)).toBe(true);
     const initials = await find(bridge, "ㄱㅅㄱ", "ko");
-    expect(initials.results.map((result) => result.title)).toEqual(["계산기"]);
+    expect(found(initials.results).map((result) => result.title)).toEqual([
+      "계산기",
+    ]);
   });
 
   it("looks for files only from two characters on", async () => {
@@ -80,7 +111,7 @@ describe("fake bridge", () => {
       await bridge.onSearchUpdated(({ query }) => updates.push(query));
       const first = await find(bridge, "report", "en");
       expect(first.complete).toBe(false);
-      expect(first.results).toEqual([]);
+      expect(found(first.results)).toEqual([]);
       await vi.advanceTimersByTimeAsync(100);
       expect(updates).toEqual(["report"]);
       const second = await find(bridge, "report", "en");
@@ -88,6 +119,9 @@ describe("fake bridge", () => {
       expect(second.results.map((result) => result.kind)).toEqual([
         "file",
         "file",
+        "web",
+        "web",
+        "web",
       ]);
     } finally {
       vi.useRealTimers();
@@ -276,12 +310,14 @@ describe("fake window commands", () => {
     const empty = await find(bridge, "", "en");
     expect(empty.results.some((r) => r.id.startsWith("window:"))).toBe(false);
     const english = await find(bridge, "left half", "ko");
-    expect(english.results.map((r) => [r.id, r.title, r.subtitle])).toEqual([
-      ["window:left-half", "왼쪽 절반", "창 관리"],
-    ]);
+    expect(
+      found(english.results).map((r) => [r.id, r.title, r.subtitle]),
+    ).toEqual([["window:left-half", "왼쪽 절반", "창 관리"]]);
     const korean = await find(bridge, "최대화", "en");
-    expect(korean.results.map((r) => r.title)).toEqual(["Maximize Window"]);
-    expect((await find(bridge, "window", "en")).results).toHaveLength(7);
+    expect(found(korean.results).map((r) => r.title)).toEqual([
+      "Maximize Window",
+    ]);
+    expect(found((await find(bridge, "window", "en")).results)).toHaveLength(7);
   });
 
   it("arranges, or fails the way the core does", async () => {
@@ -560,5 +596,115 @@ describe("fake settings window commands", () => {
     });
     await bridge.clearClipboard();
     expect(bridge.controls.snapshot().clipboardCleared).toBe(1);
+  });
+});
+
+describe("fake web search", () => {
+  it("follows every other row, default browser first", async () => {
+    const bridge = createFakeBridge();
+    const { results } = await find(bridge, "safari", "en");
+    expect(
+      results.slice(-3).map((result) => [result.kind, result.title]),
+    ).toEqual([
+      ["web", "Search “safari” · Safari"],
+      ["web", "Search “safari” · Firefox"],
+      ["web", "Search “safari” · Google Chrome"],
+    ]);
+    expect(results[results.length - 1].subtitle).toBe("Google");
+    const korean = await find(bridge, " 라텔 ", "ko");
+    expect(korean.results.map((result) => result.title)).toEqual([
+      "“라텔” 검색 · Safari",
+      "“라텔” 검색 · Firefox",
+      "“라텔” 검색 · Google Chrome",
+    ]);
+    expect(
+      (await find(bridge, "", "en")).results.some((r) => r.kind === "web"),
+    ).toBe(false);
+    expect(
+      (await find(bridge, "   ", "en")).results.some((r) => r.kind === "web"),
+    ).toBe(false);
+  });
+
+  it("opens the URL bound when it was shown and orders browsers by use", async () => {
+    const bridge = createFakeBridge();
+    const shown = (await find(bridge, "a & b/#", "en")).results;
+    const chrome = shown.find((r) => r.title.endsWith("Google Chrome"));
+    expect(chrome).toBeDefined();
+    await bridge.saveSettings({
+      ...defaultSettings("macos"),
+      webSearch: { engine: "naver", customUrl: "" },
+    });
+    await bridge.runResult(chrome?.id ?? "");
+    expect(bridge.controls.snapshot().webSearches).toEqual([
+      {
+        browser: "com.google.Chrome",
+        url: "https://www.google.com/search?q=a%20%26%20b%2F%23",
+      },
+    ]);
+    await expect(bridge.runResult(chrome?.id ?? "", "x")).rejects.toMatchObject(
+      {
+        code: "invalid_argument",
+      },
+    );
+    const again = (await find(bridge, "zzqx", "en")).results;
+    expect(again.map((r) => r.title)).toEqual([
+      "Search “zzqx” · Safari",
+      "Search “zzqx” · Google Chrome",
+      "Search “zzqx” · Firefox",
+    ]);
+    expect(again[0].subtitle).toBe("Naver");
+  });
+
+  it("offers a generic default when the default browser is unknown", async () => {
+    const bridge = createFakeBridge();
+    bridge.controls.setDefaultBrowser(null);
+    const { results } = await find(bridge, "rust", "en");
+    expect(results[0]).toMatchObject({
+      title: "Search “rust” · Default browser",
+      icon: null,
+    });
+    await bridge.runResult(results[0].id);
+    expect(bridge.controls.snapshot().webSearches).toEqual([
+      { browser: null, url: "https://www.google.com/search?q=rust" },
+    ]);
+  });
+
+  it("shows nothing with web search off", async () => {
+    const bridge = createFakeBridge();
+    await bridge.saveSettings({
+      ...defaultSettings("macos"),
+      webSearch: { engine: "off", customUrl: "" },
+    });
+    const { results } = await find(bridge, "zzz", "en");
+    expect(results).toEqual([]);
+  });
+
+  it("refuses an invalid custom engine on save", async () => {
+    const bridge = createFakeBridge();
+    for (const customUrl of [
+      "",
+      "https://example.com/search",
+      "mailto:{query}",
+      "https://{query}.example.com/",
+    ])
+      await expect(
+        bridge.saveSettings({
+          ...defaultSettings("macos"),
+          webSearch: { engine: "custom", customUrl },
+        }),
+      ).rejects.toMatchObject({ code: "invalid_settings" });
+    await bridge.saveSettings({
+      ...defaultSettings("macos"),
+      webSearch: {
+        engine: "custom",
+        customUrl: "https://example.com/?q={query}",
+      },
+    });
+    const { results } = await find(bridge, "a b", "en");
+    expect(results[0].subtitle).toBe("example.com");
+    await bridge.runResult(results[0].id);
+    expect(bridge.controls.snapshot().webSearches[0].url).toBe(
+      "https://example.com/?q=a%20b",
+    );
   });
 });

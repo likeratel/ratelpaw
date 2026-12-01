@@ -5,7 +5,7 @@
 //! changeCount` on macOS, `GetClipboardSequenceNumber` on Windows) every
 //! `POLL_INTERVAL` on its own thread and only reads the clipboard when it
 //! changed. Reading and writing the clipboard both hold `watch`, so the
-//! watcher never sees ratelrun's own write half done, and a write is
+//! watcher never sees ratelpaw's own write half done, and a write is
 //! recognized by the change count it produced: it only moves the existing
 //! item to the top and is never recorded again.
 //!
@@ -117,7 +117,7 @@ struct Watch {
     /// check, which only notes it (what was copied before launch is not
     /// recorded).
     last_seen: Option<i64>,
-    /// The change count of ratelrun's latest write.
+    /// The change count of ratelpaw's latest write.
     own_change: Option<i64>,
     /// The app in front at the previous check.
     previous_front: Option<SourceApp>,
@@ -259,7 +259,7 @@ impl ClipboardHistory {
     pub fn watch(self: &Arc<Self>) {
         let history = Arc::clone(self);
         let spawned = std::thread::Builder::new()
-            .name("ratelrun-clipboard".into())
+            .name("ratelpaw-clipboard".into())
             .spawn(move || loop {
                 history.tick(now_ms());
                 std::thread::sleep(POLL_INTERVAL);
@@ -331,7 +331,7 @@ impl ClipboardHistory {
     }
 
     /// The part of a check that reads the clipboard, under the watch lock
-    /// (so it never sees ratelrun's own write half done). Converting and
+    /// (so it never sees ratelpaw's own write half done). Converting and
     /// storing happen after the lock is released.
     fn check(&self, now: i64) -> Option<Change> {
         let mut watch = lock(&self.watch);
@@ -353,7 +353,7 @@ impl ClipboardHistory {
         }
         watch.last_seen = Some(count);
         let settings = self.settings();
-        // Paused, or ratelrun's own write: the change is noted above, so it
+        // Paused, or ratelpaw's own write: the change is noted above, so it
         // is never recorded later.
         if watch.own_change == Some(count) || !settings.enabled || self.store.is_none() {
             watch.recent = None;

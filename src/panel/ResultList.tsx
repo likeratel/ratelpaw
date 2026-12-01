@@ -2,14 +2,17 @@ import {
   AppWindow,
   FileCode,
   FileText,
+  Globe,
   Link,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { Platform, ResultKind, SearchResult } from "../bridge";
 import { t, type MessageKey } from "../i18n";
+import { EmptyState } from "./EmptyState";
 import { quickRunLabel } from "./keys";
+import { pointerMoved, type PointerPosition } from "./pointer";
 
 const KIND_ICONS: Readonly<Record<ResultKind, LucideIcon>> = {
   command: SquareTerminal,
@@ -17,6 +20,7 @@ const KIND_ICONS: Readonly<Record<ResultKind, LucideIcon>> = {
   file: FileText,
   script: FileCode,
   quicklink: Link,
+  web: Globe,
 };
 
 const KIND_LABELS: Readonly<Record<ResultKind, MessageKey>> = {
@@ -25,9 +29,21 @@ const KIND_LABELS: Readonly<Record<ResultKind, MessageKey>> = {
   file: "panel.kind.file",
   script: "panel.kind.script",
   quicklink: "panel.kind.quicklink",
+  web: "panel.kind.web",
 };
 
-const ICON_SIZE = 22;
+const KIND_SECTIONS: Readonly<Record<ResultKind, MessageKey>> = {
+  command: "panel.section.command",
+  app: "panel.section.app",
+  file: "panel.section.file",
+  script: "panel.section.script",
+  quicklink: "panel.section.quicklink",
+  web: "panel.section.web",
+};
+
+const ICON_SIZE = 28;
+/** The kind's line icon sits inside the 28 px slot. */
+const KIND_ICON_SIZE = 18;
 
 /** The result's own icon, or its kind's while that loads or if it fails. */
 function ResultIcon({ result }: { readonly result: SearchResult }) {
@@ -48,7 +64,7 @@ function ResultIcon({ result }: { readonly result: SearchResult }) {
     );
   const Icon = KIND_ICONS[result.kind];
   return (
-    <Icon size={ICON_SIZE - 4} aria-hidden className="panel-result-icon" />
+    <Icon size={KIND_ICON_SIZE} aria-hidden className="panel-result-icon" />
   );
 }
 
@@ -61,6 +77,8 @@ interface ResultListProps {
   readonly searchError: string | null;
   readonly onHover: (index: number) => void;
   readonly onRun: (index: number) => void;
+  /** Changes when the panel opens: where the pointer was is forgotten. */
+  readonly opening: number;
 }
 
 export function ResultList({
@@ -72,11 +90,20 @@ export function ResultList({
   searchError,
   onHover,
   onRun,
+  opening,
 }: ResultListProps) {
   const selectedRef = useRef<HTMLLIElement>(null);
-
+  /** Where the pointer was last seen over the list (screen coordinates). */
+  const pointer = useRef<PointerPosition | null>(null);
   useEffect(() => {
-    selectedRef.current?.scrollIntoView({ block: "nearest" });
+    pointer.current = null;
+  }, [opening]);
+
+  const listRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    // The first row's section heading sits above it: show that too.
+    if (selected === 0 && listRef.current) listRef.current.scrollTop = 0;
+    else selectedRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected, results]);
 
   if (searchError)
@@ -89,68 +116,112 @@ export function ResultList({
       </div>
     );
   if (results.length === 0)
-    return (
+    return pending ? (
       <div className="panel-message" role="status">
-        {pending ? t("panel.loading") : t("panel.empty")}
+        {t("panel.loading")}
       </div>
+    ) : (
+      <EmptyState role="status">{t("panel.empty")}</EmptyState>
     );
 
+  const onlyWeb = !pending && results.every((result) => result.kind === "web");
+
   return (
-    <ul
-      id={id}
-      className="panel-results"
-      role="listbox"
-      aria-label={t("panel.results")}
-      aria-busy={pending}
-    >
-      {results.map((result, index) => {
-        const isSelected = index === selected;
-        const quickRun = quickRunLabel(index, platform);
-        return (
-          <li
-            key={result.id}
-            id={`${id}-${index}`}
-            ref={isSelected ? selectedRef : undefined}
-            role="option"
-            aria-selected={isSelected}
-            className={isSelected ? "panel-result is-selected" : "panel-result"}
-            // Mouse movement, not entering, so a list scrolling under a
-            // resting pointer does not steal the keyboard selection.
-            onMouseMove={() => {
-              if (!isSelected) onHover(index);
-            }}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => onRun(index)}
-          >
-            <span className="panel-result-visual" aria-hidden>
-              <ResultIcon result={result} />
-            </span>
-            <span className="panel-result-text">
-              <span className="panel-result-title">
-                {result.title}
-                {result.argument?.value != null && (
-                  <span className="panel-result-argument">
-                    {result.argument.value}
-                  </span>
-                )}
-              </span>
-              {result.subtitle && (
-                <span className="panel-result-subtitle" title={result.subtitle}>
-                  {result.subtitle}
-                </span>
+    <>
+      {onlyWeb && <EmptyState compact>{t("panel.noLocal")}</EmptyState>}
+      <ul
+        ref={listRef}
+        id={id}
+        className="panel-results"
+        role="listbox"
+        aria-label={t("panel.results")}
+        aria-busy={pending}
+        // Where the pointer came in (or rests when the list appears under it)
+        // is not a move.
+        onMouseEnter={(event) => {
+          pointer.current = { x: event.screenX, y: event.screenY };
+        }}
+        onMouseLeave={() => {
+          pointer.current = null;
+        }}
+      >
+        {results.map((result, index) => {
+          const isSelected = index === selected;
+          // The selected row shows the key that runs it.
+          const keyLabel = isSelected ? "↵" : quickRunLabel(index, platform);
+          // A quiet heading wherever the kind changes; the web search items
+          // follow every other row, so they always get one.
+          const startsSection = results[index - 1]?.kind !== result.kind;
+          // Keyed by the row, so rows move (not remount) when late ones arrive.
+          return (
+            <Fragment key={result.id}>
+              {startsSection && (
+                <li
+                  className="panel-section"
+                  role="presentation"
+                  aria-hidden
+                  data-kind={result.kind}
+                >
+                  {t(KIND_SECTIONS[result.kind])}
+                </li>
               )}
-            </span>
-            <span className="panel-result-kind">
-              {t(KIND_LABELS[result.kind])}
-            </span>
-            {quickRun && (
-              <kbd className="panel-result-key" aria-hidden>
-                {quickRun}
-              </kbd>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+              <li
+                id={`${id}-${index}`}
+                ref={isSelected ? selectedRef : undefined}
+                role="option"
+                aria-selected={isSelected}
+                data-kind={result.kind}
+                className={
+                  isSelected ? "panel-result is-selected" : "panel-result"
+                }
+                // Mouse movement, not entering, so a list scrolling under a
+                // resting pointer does not steal the keyboard selection; the
+                // mousemove browsers send after such a scroll is at the same
+                // place and is ignored too.
+                onMouseMove={(event) => {
+                  const position = { x: event.screenX, y: event.screenY };
+                  const moved = pointerMoved(pointer.current, position);
+                  pointer.current = position;
+                  if (moved && !isSelected) onHover(index);
+                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => onRun(index)}
+              >
+                <span className="panel-result-visual" aria-hidden>
+                  <ResultIcon result={result} />
+                </span>
+                <span className="panel-result-text">
+                  <span className="panel-result-title">
+                    {result.title}
+                    {result.argument?.value != null && (
+                      <span className="panel-result-argument">
+                        {result.argument.value}
+                      </span>
+                    )}
+                  </span>
+                  {result.subtitle && (
+                    <span
+                      className="panel-result-subtitle"
+                      title={result.subtitle}
+                    >
+                      {result.subtitle}
+                    </span>
+                  )}
+                </span>
+                {/* The headings are hidden from assistive technology. */}
+                <span className="visually-hidden">
+                  {t(KIND_LABELS[result.kind])}
+                </span>
+                {keyLabel && (
+                  <kbd className="panel-result-key" aria-hidden>
+                    {keyLabel}
+                  </kbd>
+                )}
+              </li>
+            </Fragment>
+          );
+        })}
+      </ul>
+    </>
   );
 }

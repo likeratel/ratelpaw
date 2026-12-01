@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openPanel, snapshot } from "./helpers";
+import { found, openPanel, snapshot } from "./helpers";
 
 const INPUT = "input[role=combobox]";
 
@@ -9,31 +9,31 @@ test.beforeEach(async ({ page }) => {
 
 async function search(page: Page, query: string): Promise<void> {
   await page.locator(INPUT).fill(query);
-  await expect(page.getByRole("option").first()).toBeVisible();
+  await expect(found(page).first()).toBeVisible();
 }
 
 test("window commands are found by typing, not listed empty", async ({
   page,
 }) => {
-  await expect(page.getByRole("option")).toHaveCount(4);
-  await expect(page.getByRole("option")).not.toContainText([/Left Half/]);
+  await expect(found(page)).toHaveCount(4);
+  await expect(found(page)).not.toContainText([/Left Half/]);
 
   await search(page, "left half");
-  await expect(page.getByRole("option")).toHaveText([/Left Half/]);
-  await expect(page.getByRole("option")).toContainText("Window management");
+  await expect(found(page)).toHaveText([/Left Half/]);
+  await expect(found(page)).toContainText("Window management");
 
   await search(page, "window");
-  await expect(page.getByRole("option")).toHaveCount(7);
+  await expect(found(page)).toHaveCount(7);
 });
 
 test("window commands are found by their Korean names", async ({ page }) => {
   await search(page, "왼쪽 절반");
-  await expect(page.getByRole("option")).toHaveText([/Left Half/]);
+  await expect(found(page)).toHaveText([/Left Half/]);
   await search(page, "최대화");
-  await expect(page.getByRole("option")).toHaveText([/Maximize Window/]);
+  await expect(found(page)).toHaveText([/Maximize Window/]);
   // Initial consonants: ㅁㄴㅌ → 모니터.
   await search(page, "ㅁㄴㅌ");
-  await expect(page.getByRole("option")).toHaveText([/Move to Next Display/]);
+  await expect(found(page)).toHaveText([/Move to Next Display/]);
 });
 
 test("running a window command arranges it and closes the panel", async ({
@@ -54,7 +54,7 @@ test("a window that can't be arranged keeps the panel open with why", async ({
   page,
 }) => {
   await page.evaluate(() =>
-    window.__ratelrunFake?.failNextWindowCommand("beforeHide"),
+    window.__ratelpawFake?.failNextWindowCommand("beforeHide"),
   );
   await search(page, "left half");
   await page.keyboard.press("Enter");
@@ -70,7 +70,7 @@ test("a failure after the panel closed shows in the panel that came back", async
   page,
 }) => {
   await page.evaluate(() =>
-    window.__ratelrunFake?.failNextWindowCommand("afterHide"),
+    window.__ratelpawFake?.failNextWindowCommand("afterHide"),
   );
   await search(page, "center");
   await page.keyboard.press("Enter");
@@ -86,31 +86,31 @@ test("a failure after the user moved on is told at the next opening", async ({
   page,
 }) => {
   await page.evaluate(() =>
-    window.__ratelrunFake?.failNextWindowCommand("focusLost"),
+    window.__ratelpawFake?.failNextWindowCommand("focusLost"),
   );
   await search(page, "right half");
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await snapshot(page)).hidden).toBe(1);
   await expect(page.getByRole("alert")).toHaveCount(0);
 
-  await page.evaluate(() => window.__ratelrunFake?.emitPanelShown());
+  await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
   await expect(page.getByRole("alert")).toContainText(
     "The last window command didn't work: The window couldn't be moved.",
   );
   // Told once.
-  await page.evaluate(() => window.__ratelrunFake?.emitPanelShown());
+  await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("without Accessibility it says so and offers the settings", async ({
   page,
 }) => {
-  await page.evaluate(() => window.__ratelrunFake?.setPasteAllowed(false));
+  await page.evaluate(() => window.__ratelpawFake?.setPasteAllowed(false));
   await search(page, "top half");
   await page.keyboard.press("Enter");
   const alert = page.getByRole("alert");
   await expect(alert).toContainText(
-    "To move windows, allow ratelrun under System Settings › Privacy & Security › Accessibility.",
+    "To move windows, allow ratelpaw under System Settings › Privacy & Security › Accessibility.",
   );
   let after = await snapshot(page);
   expect(after.hidden).toBe(0);
@@ -118,7 +118,7 @@ test("without Accessibility it says so and offers the settings", async ({
   expect(after.permissionRequests).toBe(0);
 
   await alert
-    .getByRole("button", { name: "Open Accessibility Settings" })
+    .getByRole("button", { name: "Open Accessibility settings" })
     .click();
   await expect
     .poll(async () => (await snapshot(page)).permissionRequests)
@@ -132,7 +132,7 @@ test("a window shortcut that failed opens the panel with the reason", async ({
 }) => {
   await page.locator(INPUT).fill("quit");
   await page.evaluate(() =>
-    window.__ratelrunFake?.failWindowShortcut(
+    window.__ratelpawFake?.failWindowShortcut(
       "window_command_failed",
       "There is no window to arrange.",
     ),
@@ -144,15 +144,15 @@ test("a window shortcut that failed opens the panel with the reason", async ({
   );
 
   await page.evaluate(() =>
-    window.__ratelrunFake?.failWindowShortcut(
+    window.__ratelpawFake?.failWindowShortcut(
       "accessibility_required",
-      "ratelrun needs the Accessibility permission to move windows.",
+      "ratelpaw needs the Accessibility permission to move windows.",
     ),
   );
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("To move windows, allow ratelrun");
+  await expect(alert).toContainText("To move windows, allow ratelpaw");
   await alert
-    .getByRole("button", { name: "Open Accessibility Settings" })
+    .getByRole("button", { name: "Open Accessibility settings" })
     .click();
   await expect
     .poll(async () => (await snapshot(page)).permissionRequests)
@@ -160,7 +160,7 @@ test("a window shortcut that failed opens the panel with the reason", async ({
 });
 
 test("typing clears a window failure", async ({ page }) => {
-  await page.evaluate(() => window.__ratelrunFake?.setPasteAllowed(false));
+  await page.evaluate(() => window.__ratelpawFake?.setPasteAllowed(false));
   await search(page, "maximize");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toBeVisible();
@@ -171,18 +171,18 @@ test("typing clears a window failure", async ({ page }) => {
 test("in clipboard history a window shortcut without Accessibility offers the settings", async ({
   page,
 }) => {
-  await page.evaluate(() => window.__ratelrunFake?.emitPanelShown("clipboard"));
-  await expect(page.getByRole("option").first()).toBeVisible();
+  await page.evaluate(() => window.__ratelpawFake?.emitPanelShown("clipboard"));
+  await expect(found(page).first()).toBeVisible();
   await page.evaluate(() =>
-    window.__ratelrunFake?.emitWindowCommandFailed(
+    window.__ratelpawFake?.emitWindowCommandFailed(
       "accessibility_required",
-      "ratelrun needs the Accessibility permission to move windows.",
+      "ratelpaw needs the Accessibility permission to move windows.",
     ),
   );
   const alert = page.getByRole("alert");
-  await expect(alert).toContainText("To move windows, allow ratelrun");
+  await expect(alert).toContainText("To move windows, allow ratelpaw");
   await alert
-    .getByRole("button", { name: "Open Accessibility Settings" })
+    .getByRole("button", { name: "Open Accessibility settings" })
     .click();
   await expect
     .poll(async () => (await snapshot(page)).permissionRequests)

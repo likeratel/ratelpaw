@@ -110,6 +110,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_from_before_web_search_loads_with_google() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = settings_path(directory.path());
+        // What the first release wrote.
+        let old = serde_json::json!({
+            "version": 1,
+            "shortcuts": crate::settings::Shortcuts::default(),
+            "launchAtLogin": true,
+            "clipboard": crate::settings::ClipboardSettings::default(),
+            "scripts": { "folder": null },
+            "quicklinks": []
+        });
+        fs::write(&path, serde_json::to_string_pretty(&old).unwrap()).unwrap();
+        let (settings, outcome) = load(&path);
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert!(settings.launch_at_login, "the user's own settings are kept");
+        assert_eq!(
+            settings.web_search,
+            crate::web_search::WebSearchSettings::default()
+        );
+        save(&path, &settings).unwrap();
+        let (again, outcome) = load(&path);
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(again, settings);
+    }
+
+    #[test]
     fn missing_file_yields_defaults() {
         let directory = tempfile::tempdir().unwrap();
         let (settings, outcome) = load(&settings_path(directory.path()));

@@ -146,7 +146,7 @@ describe("bridge schemas", () => {
   it("validates search results", () => {
     const result = {
       id: "builtin:quit",
-      title: "Quit ratelrun",
+      title: "Quit ratelpaw",
       subtitle: null,
       kind: "command",
       icon: null,
@@ -182,14 +182,14 @@ describe("bridge schemas", () => {
       argument: null,
     };
     for (const icon of [
-      "ratelrun-icon://localhost/0123456789abcdef",
-      "http://ratelrun-icon.localhost/0123456789abcdef",
+      "ratelpaw-icon://localhost/0123456789abcdef",
+      "http://ratelpaw-icon.localhost/0123456789abcdef",
       "data:image/svg+xml,%3Csvg%3E",
     ])
       expect(searchResultSchema.safeParse({ ...app, icon }).success).toBe(true);
     for (const icon of [
       "https://example.com/icon.png",
-      "http://ratelrun-icon.localhost.evil.com/x",
+      "http://ratelpaw-icon.localhost.evil.com/x",
       "file:///Applications/Safari.app",
       "javascript:alert(1)",
     ])
@@ -201,7 +201,7 @@ describe("bridge schemas", () => {
   it("validates search responses and updates", () => {
     const row = {
       id: "builtin:quit",
-      title: "Quit ratelrun",
+      title: "Quit ratelpaw",
       subtitle: null,
       kind: "command",
       icon: null,
@@ -294,14 +294,14 @@ describe("tauri bridge helpers", () => {
       kind: "image",
       text: null,
       textLength: null,
-      image: { url: "ratelrun-clip://localhost/42", width: 10, height: 5 },
+      image: { url: "ratelpaw-clip://localhost/42", width: 10, height: 5 },
       sourceApp: "Preview",
       copiedAt: 1_700_000_000_000,
     };
     expect(clipboardItemSchema.safeParse(item).success).toBe(true);
     const windows = {
       ...item,
-      image: { ...item.image, url: "http://ratelrun-clip.localhost/42" },
+      image: { ...item.image, url: "http://ratelpaw-clip.localhost/42" },
     };
     expect(clipboardItemSchema.safeParse(windows).success).toBe(true);
     for (const id of ["0", "01", "-1", "a", "../42", ""])
@@ -311,7 +311,7 @@ describe("tauri bridge helpers", () => {
     for (const url of [
       "https://example.com/x.png",
       "file:///etc/passwd",
-      "ratelrun-icon://localhost/0123456789abcdef",
+      "ratelpaw-icon://localhost/0123456789abcdef",
     ])
       expect(
         clipboardItemSchema.safeParse({
@@ -474,5 +474,49 @@ describe("settings window choices", () => {
       expect(excludedAppChoiceSchema.parse(name)).toBe(name);
     for (const bad of ["com.example/app", "com.example app", "Vault (1).cmd"])
       expect(excludedAppChoiceSchema.safeParse(bad).success, bad).toBe(false);
+  });
+});
+
+describe("web search settings", () => {
+  const macDefaults = defaultSettings("macos");
+
+  it("default to Google and refuse unknown engines or fields", () => {
+    expect(macDefaults.webSearch).toEqual({ engine: "google", customUrl: "" });
+    expect(
+      settingsSchema.safeParse({
+        ...macDefaults,
+        webSearch: { engine: "yahoo", customUrl: "" },
+      }).success,
+    ).toBe(false);
+    const { webSearch: _omitted, ...withoutWeb } = macDefaults;
+    expect(settingsSchema.safeParse(withoutWeb).success).toBe(false);
+  });
+
+  it("check the custom URL only while the custom engine is chosen", () => {
+    const parse = (engine: string, customUrl: string) =>
+      settingsSchema.safeParse({
+        ...macDefaults,
+        webSearch: { engine, customUrl },
+      }).success;
+    expect(parse("custom", "https://example.com/?q={query}")).toBe(true);
+    expect(parse("custom", "https://example.com/")).toBe(false);
+    expect(parse("custom", "")).toBe(false);
+    expect(parse("bing", "half-typed")).toBe(true);
+    expect(parse("bing", "a\nb")).toBe(false);
+    expect(parse("off", "")).toBe(true);
+  });
+
+  it("accept web search results", () => {
+    expect(
+      searchResultSchema.safeParse({
+        id: "web:0123456789abcdef",
+        title: "Search “rust” · Safari",
+        subtitle: "Google",
+        kind: "web",
+        icon: "ratelpaw-icon://localhost/0123456789abcdef",
+        revealable: false,
+        argument: null,
+      }).success,
+    ).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-//! Image thumbnails, served to the panel through the `ratelrun-clip` URI
+//! Image thumbnails, served to the panel through the `ratelpaw-clip` URI
 //! scheme. The URL holds a clipboard id only; the handler looks it up in
 //! the history (it must be an id a recent list returned), so it never reads
 //! a path. Responses are not cached: a deleted item's image must not stay
@@ -8,7 +8,7 @@ use tauri::http::{header, Response, StatusCode};
 
 use super::ClipboardHistory;
 
-pub const SCHEME: &str = "ratelrun-clip";
+pub const SCHEME: &str = "ratelpaw-clip";
 const PNG_TYPE: &str = "image/png";
 const NO_STORE: &str = "no-store";
 
@@ -58,9 +58,9 @@ mod tests {
     #[test]
     fn urls_use_the_platform_form() {
         if cfg!(windows) {
-            assert_eq!(url("12"), "http://ratelrun-clip.localhost/12");
+            assert_eq!(url("12"), "http://ratelpaw-clip.localhost/12");
         } else {
-            assert_eq!(url("12"), "ratelrun-clip://localhost/12");
+            assert_eq!(url("12"), "ratelpaw-clip://localhost/12");
         }
     }
 

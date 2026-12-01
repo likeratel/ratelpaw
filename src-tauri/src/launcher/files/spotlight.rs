@@ -384,15 +384,15 @@ mod tests {
     #[ignore = "queries this Mac's Spotlight index"]
     fn spotlight_matches_decomposed_korean_names() {
         let directory = tempfile::Builder::new()
-            .prefix("ratelrun-spotlight-")
+            .prefix("ratelpaw-spotlight-")
             .tempdir_in(home().join("Documents"))
             .unwrap();
         let decomposed: String =
-            unicode_normalization::UnicodeNormalization::nfd("ratelrun계산서테스트.txt").collect();
+            unicode_normalization::UnicodeNormalization::nfd("ratelpaw계산서테스트.txt").collect();
         fs::write(directory.path().join(&decomposed), b"test").unwrap();
         // Give Spotlight a moment to index the new file.
         let source = Spotlight::new(home());
-        let query = Query::new("ratelrun계산서", Locale::Ko);
+        let query = Query::new("ratelpaw계산서", Locale::Ko);
         let mut found = Vec::new();
         // Spotlight can take ten seconds or more to index a new file.
         for _ in 0..160 {

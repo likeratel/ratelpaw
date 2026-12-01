@@ -60,7 +60,7 @@ pub struct ClipboardPage {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum NotPasted {
-    /// macOS: ratelrun may not send keystrokes (Accessibility).
+    /// macOS: ratelpaw may not send keystrokes (Accessibility).
     Accessibility,
     /// No app was in front before the panel opened.
     NoTarget,

@@ -13,7 +13,7 @@
 //!     library runs as `cmd.exe /e:ON /v:OFF /d /c "<script>" <argument>`
 //!     with its own escaping for `cmd` (added for CVE-2024-24576). `cmd`
 //!     parses its command line differently from every other program, so on
-//!     top of that ratelrun refuses an argument holding any character `cmd`
+//!     top of that ratelpaw refuses an argument holding any character `cmd`
 //!     gives a meaning (`" % ! ^ & | < > ( )`) rather than trust escaping
 //!     alone (`batch_argument_allowed`).
 //!     A batch file whose path holds `%` is refused too: `cmd` expands
@@ -30,7 +30,7 @@
 //!     it is there, and from `PATH` only otherwise.
 //!   - `.js`, `.mjs`, `.cjs`: `node <script> [argument]`.
 //!   - Anything else (`.sh`, `.exe`, …) is not a script command on Windows:
-//!     there is no interpreter ratelrun could pick reliably.
+//!     there is no interpreter ratelpaw could pick reliably.
 
 use std::{
     ffi::OsString,
