@@ -11,6 +11,8 @@ mod macos;
 pub mod start_menu;
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+pub(crate) use windows::read_string as read_registry_string;
 
 use std::path::PathBuf;
 

@@ -58,6 +58,12 @@ export const FAKE_COMMANDS: readonly FakeBuiltinCommand[] = [
     subtitles: { en: "Search what you copied", ko: "복사한 내용 검색" },
     keywords: ["clipboard", "paste", "history", "클립보드", "붙여넣기"],
   },
+  {
+    key: "screen-saver",
+    titles: { en: "Start screen saver", ko: "화면 보호기 시작" },
+    subtitles: { en: "Show the screen saver now", ko: "지금 화면 보호기 켜기" },
+    keywords: ["screen saver", "screensaver", "화면 보호기", "화면보호기"],
+  },
 ];
 
 /** The window management commands (provider `window`), as in the core. */

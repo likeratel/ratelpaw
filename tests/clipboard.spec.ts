@@ -135,7 +135,7 @@ test("Escape and Backspace on an empty input return to the launcher", async ({
   await openClipboard(page);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
-  await expect(found(page)).toHaveCount(4);
+  await expect(found(page)).toHaveCount(5);
   expect((await snapshot(page)).hidden).toBe(0);
 
   await page.evaluate(() => window.__ratelpawFake?.emitPanelShown("clipboard"));

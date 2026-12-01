@@ -27,6 +27,7 @@ test("lists the built-in commands and filters as you type", async ({
     /Restart ratelpaw/,
     /Quit ratelpaw/,
     /Clipboard history/,
+    /Start screen saver/,
   ]);
   await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
 
@@ -46,7 +47,8 @@ test("moves with the arrow keys and runs with Enter", async ({ page }) => {
   await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
-  await expect(options.nth(3)).toHaveAttribute("aria-selected", "true");
+  await expect(options.nth(4)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
 
@@ -107,7 +109,7 @@ test("starts fresh each time the panel opens", async ({ page }) => {
   await expect(found(page)).toHaveCount(1);
   await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
   await expect(page.getByRole("combobox")).toHaveValue("");
-  await expect(found(page)).toHaveCount(4);
+  await expect(found(page)).toHaveCount(5);
 });
 
 test("updates results while Hangul is still being composed", async ({
@@ -189,7 +191,7 @@ test("reopening clears the previous rows before the new ones arrive", async ({
   await expect(found(page)).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveText("Searching…");
   await page.keyboard.press("Enter");
-  await expect(found(page)).toHaveCount(4);
+  await expect(found(page)).toHaveCount(5);
   await expect
     .poll(async () => (await snapshot(page)).ran)
     .toEqual(["builtin:open-settings"]);

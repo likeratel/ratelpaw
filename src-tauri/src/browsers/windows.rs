@@ -118,7 +118,7 @@ fn subkeys(root: HKEY, path: &str) -> Vec<String> {
 
 /// A string value (`REG_SZ`, or `REG_EXPAND_SZ` expanded) of `root\path`;
 /// `value` None reads the key's default value.
-fn read_string(root: HKEY, path: &str, value: Option<&str>) -> Option<String> {
+pub(crate) fn read_string(root: HKEY, path: &str, value: Option<&str>) -> Option<String> {
     let path = wide(path);
     let value = value.map(wide);
     let value_ptr = value

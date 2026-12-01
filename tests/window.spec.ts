@@ -15,7 +15,7 @@ async function search(page: Page, query: string): Promise<void> {
 test("window commands are found by typing, not listed empty", async ({
   page,
 }) => {
-  await expect(found(page)).toHaveCount(4);
+  await expect(found(page)).toHaveCount(5);
   await expect(found(page)).not.toContainText([/Left Half/]);
 
   await search(page, "left half");

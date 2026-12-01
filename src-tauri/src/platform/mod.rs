@@ -5,7 +5,7 @@
 //! `PreviousFocus` handle, `open_path` / `reveal_path` for results that
 //! point at an app or a file, `open_url` for quicklinks and web searches
 //! with the default browser, `open_url_in` for a web search in a chosen
-//! browser, and `accessibility_granted` (the macOS
+//! browser, `start_screen_saver`, and `accessibility_granted` (the macOS
 //! Accessibility permission that pasting and window management need; always
 //! true on Windows). macOS also has `request_accessibility`.
 

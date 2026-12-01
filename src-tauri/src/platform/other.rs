@@ -61,3 +61,14 @@ pub fn reveal_path(_path: &Path) -> io::Result<()> {
         "revealing items is not supported on this platform",
     ))
 }
+
+pub fn screen_saver_available() -> io::Result<()> {
+    start_screen_saver()
+}
+
+pub fn start_screen_saver() -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "starting the screen saver is not supported on this platform",
+    ))
+}

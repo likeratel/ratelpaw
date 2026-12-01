@@ -1,5 +1,5 @@
-//! ratelpaw's own commands (settings, quit, restart, clipboard history) as
-//! a provider.
+//! ratelpaw's own commands (settings, quit, restart, clipboard history) and
+//! system commands (screen saver) as a provider.
 
 use super::{action::Action, matcher, Candidate, Locale, Provider, Query, ResultKind};
 
@@ -69,6 +69,15 @@ const COMMANDS: &[BuiltinCommand] = &[
             "복사",
             "기록",
         ],
+    },
+    BuiltinCommand {
+        key: "screen-saver",
+        action: Action::StartScreenSaver,
+        title_en: "Start screen saver",
+        title_ko: "화면 보호기 시작",
+        subtitle_en: "Show the screen saver now",
+        subtitle_ko: "지금 화면 보호기 켜기",
+        keywords: &["screen saver", "screensaver", "화면 보호기", "화면보호기"],
     },
 ];
 
@@ -151,7 +160,13 @@ mod tests {
     fn an_empty_query_lists_every_command() {
         assert_eq!(
             keys("", Locale::En),
-            ["open-settings", "restart", "quit", "clipboard-history"]
+            [
+                "open-settings",
+                "restart",
+                "quit",
+                "clipboard-history",
+                "screen-saver"
+            ]
         );
     }
 
@@ -165,6 +180,22 @@ mod tests {
         assert_eq!(keys("클립보드", Locale::En), ["clipboard-history"]);
         assert_eq!(keys("ㅋㄹㅂㄷ", Locale::Ko), ["clipboard-history"]);
         assert!(keys("zzz", Locale::En).is_empty());
+    }
+
+    #[test]
+    fn finds_the_screen_saver_by_its_keywords() {
+        for query in ["sc", "screen", "screensaver", "saver"] {
+            assert!(
+                keys(query, Locale::En).contains(&"screen-saver".to_owned()),
+                "{query}"
+            );
+        }
+        for query in ["화면", "화면 보호기", "화면보호기", "보호기", "ㅎㅁ"] {
+            assert!(
+                keys(query, Locale::Ko).contains(&"screen-saver".to_owned()),
+                "{query}"
+            );
+        }
     }
 
     #[test]
@@ -194,6 +225,10 @@ mod tests {
         assert_eq!(
             BuiltinCommands.resolve("clipboard-history"),
             Some(Action::ShowClipboardHistory)
+        );
+        assert_eq!(
+            BuiltinCommands.resolve("screen-saver"),
+            Some(Action::StartScreenSaver)
         );
         assert_eq!(BuiltinCommands.resolve("rm -rf"), None);
     }

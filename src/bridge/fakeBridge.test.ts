@@ -41,6 +41,7 @@ describe("fake bridge", () => {
       "builtin:restart",
       "builtin:quit",
       "builtin:clipboard-history",
+      "builtin:screen-saver",
     ]);
   });
 
@@ -69,12 +70,14 @@ describe("fake bridge", () => {
       ["builtin:restart", "Quit and start again"],
       ["builtin:quit", "Stop ratelpaw until you open it again"],
       ["builtin:clipboard-history", "Search what you copied"],
+      ["builtin:screen-saver", "Show the screen saver now"],
     ]);
     expect(await subtitles("ko")).toEqual([
       ["builtin:open-settings", "단축키, 클립보드, 스크립트 등 설정 바꾸기"],
       ["builtin:restart", "종료한 뒤 다시 실행"],
       ["builtin:quit", "다시 열 때까지 ratelpaw 끄기"],
       ["builtin:clipboard-history", "복사한 내용 검색"],
+      ["builtin:screen-saver", "지금 화면 보호기 켜기"],
     ]);
   });
 

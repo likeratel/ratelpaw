@@ -12,14 +12,17 @@ use std::{
 use tauri::{AppHandle, WebviewWindow};
 use windows_sys::Win32::{
     Foundation::HWND,
+    Graphics::Gdi::SC_SCREENSAVE,
     Storage::FileSystem::GetDriveTypeW,
     System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
     },
+    System::Registry::HKEY_CURRENT_USER,
     UI::{
         Shell::ShellExecuteW,
         WindowsAndMessaging::{
-            GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow, SW_SHOWNORMAL,
+            GetDesktopWindow, GetForegroundWindow, GetWindowThreadProcessId, SendMessageW,
+            SetForegroundWindow, SW_SHOWNORMAL, WM_SYSCOMMAND,
         },
     },
 };
@@ -112,6 +115,43 @@ fn wide(text: &OsStr) -> Vec<u16> {
 pub fn open_path(path: &Path) -> io::Result<()> {
     let path = super::existing_absolute(path)?;
     shell_open(path.as_os_str())
+}
+
+/// Where Windows keeps the screen saver chosen in Settings, and where a
+/// policy can set one instead.
+const SCREEN_SAVER_KEYS: [&str; 2] = [
+    r"Control Panel\Desktop",
+    r"Software\Policies\Microsoft\Windows\Control Panel\Desktop",
+];
+
+/// Whether a screen saver is set (`SCRNSAVE.EXE` for the user, or by
+/// policy). Windows' default is none, and starting none does nothing.
+pub fn screen_saver_available() -> io::Result<()> {
+    let set = SCREEN_SAVER_KEYS.iter().any(|path| {
+        crate::browsers::read_registry_string(HKEY_CURRENT_USER, path, Some("SCRNSAVE.EXE"))
+            .is_some()
+    });
+    if set {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "no screen saver is set in Windows' settings",
+        ))
+    }
+}
+
+/// Starts the screen saver set in Windows' settings now, as its timeout
+/// would: `WM_SYSCOMMAND` / `SC_SCREENSAVE` to the desktop window. Windows
+/// does not say whether one started; `screen_saver_available` checks first
+/// that one is set.
+pub fn start_screen_saver() -> io::Result<()> {
+    // SAFETY: the desktop window always exists; the message carries no
+    // pointers.
+    unsafe {
+        SendMessageW(GetDesktopWindow(), WM_SYSCOMMAND, SC_SCREENSAVE as usize, 0);
+    }
+    Ok(())
 }
 
 /// Opens a checked `http`, `https` or `mailto` URL in its default app.

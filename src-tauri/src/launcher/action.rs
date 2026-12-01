@@ -3,7 +3,7 @@
 //! place. Variants must use OS APIs or argument lists, never a shell command
 //! string.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use tauri::AppHandle;
 
@@ -48,6 +48,9 @@ pub enum Action {
         url: String,
         browser: Option<Browser>,
     },
+    /// Starts the screen saver shortly after the panel hides (see
+    /// `SCREEN_SAVER_DELAY`).
+    StartScreenSaver,
 }
 
 impl Action {
@@ -63,7 +66,10 @@ impl Action {
             | Self::Quicklink { .. }
             | Self::OpenUrl(_)
             | Self::WebSearch { .. } => FocusReturn::Keep,
-            Self::Restart
+            // The screen saver is not a window to type into: the previous
+            // app gets the keys back, under the screen saver and after it.
+            Self::StartScreenSaver
+            | Self::Restart
             | Self::Quit
             | Self::ShowClipboardHistory
             | Self::Window(_)
@@ -159,12 +165,41 @@ pub async fn execute(app: &AppHandle, action: &Action) -> IpcResult<Option<Scrip
         }
         Action::OpenUrl(url) => open_url(url).await,
         Action::WebSearch { url, browser } => open_web_search(url, browser.as_ref()).await,
+        Action::StartScreenSaver => {
+            // Checked while the panel can still say what is missing.
+            run_blocking(
+                "No screen saver is available",
+                platform::screen_saver_available,
+            )
+            .await?;
+            start_screen_saver_later();
+            Ok(())
+        }
         Action::Quicklink { name, .. } => {
             log::error!("Quicklink {name} was run without being bound to its query.");
             Err(IpcError::new(OPEN_FAILED, "The link could not be opened."))
         }
     };
     done.map(|()| None)
+}
+
+/// How long the screen saver waits to start. The panel hides as soon as
+/// `execute` returns; the wait lets the Enter key that ran the command come
+/// back up first, so releasing it does not end the screen saver at once.
+const SCREEN_SAVER_DELAY: Duration = Duration::from_millis(500);
+
+/// Starts the screen saver in the background after `SCREEN_SAVER_DELAY`.
+/// By then the panel is gone, so a failure can only be logged.
+fn start_screen_saver_later() {
+    tauri::async_runtime::spawn(async {
+        tokio::time::sleep(SCREEN_SAVER_DELAY).await;
+        // `run_blocking` logs the failure; there is no panel left to show it.
+        let _ = run_blocking(
+            "The screen saver could not be started",
+            platform::start_screen_saver,
+        )
+        .await;
+    });
 }
 
 /// Checked when it was built; checked again right before the OS gets it,
@@ -333,6 +368,17 @@ mod tests {
         assert_eq!(search.clone().bind(None), Ok(search.clone()));
         // The query was bound when the item was shown; nothing replaces it.
         assert!(search.bind(Some("other".into())).is_err());
+    }
+
+    #[test]
+    fn the_screen_saver_gives_the_focus_back_and_closes_the_panel() {
+        let action = Action::StartScreenSaver;
+        assert_eq!(action.focus_after(), FocusReturn::Restore);
+        assert!(!action.keeps_panel_open());
+        assert!(!action.hides_panel_itself());
+        assert_eq!(action.reveal(), None);
+        assert_eq!(action.clone().bind(None), Ok(action.clone()));
+        assert!(action.bind(Some("x".into())).is_err());
     }
 
     #[test]

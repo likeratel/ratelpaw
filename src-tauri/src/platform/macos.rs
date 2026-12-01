@@ -227,6 +227,37 @@ fn open_in_app_arguments<'a>(url: &'a str, app: &'a Path) -> io::Result<[&'a OsS
     }
     Ok([OsStr::new("-a"), app.as_os_str(), OsStr::new(url)])
 }
+/// The app that runs the screen saver chosen in System Settings.
+const SCREEN_SAVER_ENGINE: &str = "/System/Library/CoreServices/ScreenSaverEngine.app";
+
+/// Starts the screen saver chosen in System Settings now:
+/// `open -a ScreenSaverEngine.app` with an argument list.
+pub fn start_screen_saver() -> io::Result<()> {
+    run_open(
+        Command::new(OPEN_COMMAND)
+            .args(screen_saver_arguments())
+            .current_dir("/"),
+    )
+}
+
+/// Whether the screen saver app is there, checked before the panel hides so
+/// a missing one can be reported.
+pub fn screen_saver_available() -> io::Result<()> {
+    if Path::new(SCREEN_SAVER_ENGINE).is_dir() {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{SCREEN_SAVER_ENGINE} is missing"),
+        ))
+    }
+}
+
+/// The arguments of `open` for `start_screen_saver`.
+fn screen_saver_arguments() -> [&'static OsStr; 2] {
+    [OsStr::new("-a"), OsStr::new(SCREEN_SAVER_ENGINE)]
+}
+
 /// Runs `open` with an argument list (no shell) and waits for its verdict.
 fn run_open(command: &mut Command) -> io::Result<()> {
     let child = command
@@ -359,6 +390,18 @@ mod tests {
         ] {
             assert!(open_in_app_arguments(url, refused).is_err(), "{refused:?}");
         }
+    }
+
+    #[test]
+    fn the_screen_saver_opens_the_system_engine_by_path() {
+        let [option, app] = screen_saver_arguments();
+        assert_eq!(option, OsStr::new("-a"));
+        let app = Path::new(app);
+        assert!(app.is_absolute());
+        assert_eq!(
+            app,
+            Path::new("/System/Library/CoreServices/ScreenSaverEngine.app")
+        );
     }
 
     #[test]

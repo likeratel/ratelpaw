@@ -112,6 +112,10 @@ Whatever you type, the last rows of the panel offer to search the web for it: fi
 - Nothing is sent while you type. The URL is opened only when you run an item you can see: **↩** on a highlighted item searches at once (a held-down key runs it only once), but an **↩** pressed before the rows for what you typed appear never searches the web (it selects the default browser's item instead, so the next **↩** does).
 - Browsers are found when the app list is refreshed. macOS: apps Launch Services offers for `https` links whose `Info.plist` claims `http`, `https` and HTML documents (iTerm2, ratelpaw itself, browsers hidden in caches such as test tools' Chrome builds, and copies outside an Applications folder, for example on a mounted disk image or in Downloads, are left out; the default browser is always listed). Windows: browsers registered under `StartMenuInternet`, with the default read from the `https` user choice. If the default browser cannot be determined, the first row searches with the system's default browser.
 
+### System
+
+- **Start screen saver** (type `sc`, `screen saver` or `화면 보호기`): the panel closes, the app you were using comes back to the front, and the screen saver starts half a second later, so releasing **↩** does not end it. macOS: the screen saver chosen in System Settings. Windows: the one set in Windows' screen saver settings; if none is set, the panel stays open and says so.
+
 ### Settings
 
 Open **Settings…** from the menu bar icon, or with the `settings` (or `설정`) command.

@@ -441,9 +441,10 @@ complete, is ignored.
 | `builtin:restart` | Restart ratelpaw / ratelpaw 다시 시작 | restarts the app |
 | `builtin:quit` | Quit ratelpaw / ratelpaw 종료 | quits the app |
 | `builtin:clipboard-history` | Clipboard history / 클립보드 기록 | switches the panel to clipboard history (the panel stays open) |
+| `builtin:screen-saver` | Start screen saver / 화면 보호기 시작 | first checks that a screen saver exists (macOS: `ScreenSaverEngine.app`; Windows: `SCRNSAVE.EXE` under `HKCU\Control Panel\Desktop` or its policy key) and otherwise fails with `open_failed` while the panel stays open; then hides the panel giving the previous app the focus back, and starts the screen saver after 500 ms, so releasing Enter does not end it (macOS: `/usr/bin/open -a /System/Library/CoreServices/ScreenSaverEngine.app`; Windows: `WM_SYSCOMMAND` / `SC_SCREENSAVE` to the desktop window). A failure by then is only logged |
 
 Each one is found by its title in either language and by a few keywords (`settings`, `설정`, `quit`,
-`종료`, …). An empty query lists all of them.
+`종료`, `screen saver`, `화면 보호기`, …). An empty query lists all of them.
 
 ## Window commands (provider `window`)
 
