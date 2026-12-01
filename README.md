@@ -37,7 +37,7 @@ macOS 12 or later, Apple Silicon or Intel.
 
 1. Download the latest `ratelpaw_<version>_universal.dmg` from the [Releases page](https://github.com/likeratel/ratelpaw/releases/latest). Each release lists the file's SHA-256; check it with `shasum -a 256 <file>.dmg`.
 2. Open the DMG and drag **ratelpaw** to **Applications**.
-3. Open it from Applications. The app is signed with a Developer ID but **not yet notarized**, so macOS blocks it the first time: choose **Done**, then open System Settings › Privacy & Security, find the message about ratelpaw near the bottom and choose **Open Anyway**. It runs in the menu bar only, with no Dock icon.
+3. Open it from Applications. The app is Developer ID signed and notarized, so macOS opens it without a security override. It runs in the menu bar only, with no Dock icon.
 4. Continue with [Quick start](#quick-start).
 
 No Windows installer is published yet. The Intel half of the universal build has not been run on an Intel Mac; see [Limits](#limits).

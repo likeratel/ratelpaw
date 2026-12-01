@@ -37,7 +37,7 @@ macOS 12 이상, Apple Silicon과 Intel 모두 지원합니다.
 
 1. [Releases 페이지](https://github.com/likeratel/ratelpaw/releases/latest)에서 최신 `ratelpaw_<version>_universal.dmg`를 내려받습니다. 릴리스마다 파일의 SHA-256을 적어 두었으니 `shasum -a 256 <file>.dmg`로 확인하세요.
 2. DMG를 열고 **ratelpaw**를 **Applications**로 끌어다 놓습니다.
-3. Applications에서 엽니다. 앱은 Developer ID로 서명했지만 **아직 공증하지 않아서** 처음 열 때 macOS가 막습니다. **완료**를 누른 뒤 시스템 설정 › 개인정보 보호 및 보안 아래쪽의 ratelpaw 안내에서 **그래도 열기**를 고르세요. 메뉴 막대에만 상주하며 Dock 아이콘은 없습니다.
+3. Applications에서 엽니다. 앱은 Developer ID로 서명하고 공증했으므로 보안 예외 없이 바로 열립니다. 메뉴 막대에만 상주하며 Dock 아이콘은 없습니다.
 4. 이어서 [빠른 시작](#빠른-시작)을 따라 하세요.
 
 Windows 설치 파일은 아직 없습니다. 유니버설 빌드의 Intel 부분은 Intel Mac에서 실행해 보지 않았습니다([한계](#한계) 참고).
