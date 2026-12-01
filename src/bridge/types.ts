@@ -455,9 +455,9 @@ export function defaultTogglePanel(platform: Platform): string {
   return platform === "macos" ? "CmdOrCtrl+Space" : "Alt+Space";
 }
 
-/** Default clipboard history shortcut: ⌘⌃V on macOS, Alt+Shift+V elsewhere. */
+/** Default clipboard history shortcut: ⌘⇧C on macOS, Alt+Shift+V elsewhere. */
 export function defaultClipboardHistory(platform: Platform): string {
-  return platform === "macos" ? "CmdOrCtrl+Ctrl+V" : "Alt+Shift+V";
+  return platform === "macos" ? "CmdOrCtrl+Shift+C" : "Alt+Shift+V";
 }
 
 export type WindowShortcutAction = (typeof WINDOW_SHORTCUT_ACTIONS)[number];

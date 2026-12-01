@@ -64,7 +64,7 @@ interface Settings {                  // persisted as settings.json in the app c
   version: 1;
   shortcuts: {                        // Tauri accelerator strings; "" disables the shortcut
     togglePanel: string;              // default "CmdOrCtrl+Space" on macOS, "Alt+Space" elsewhere
-    // Default "CmdOrCtrl+Ctrl+V" (⌘⌃V) on macOS, "Alt+Shift+V" elsewhere. Added in unit 3.
+    // Default "CmdOrCtrl+Shift+C" (⌘⇧C) on macOS, "Alt+Shift+V" elsewhere. Added in unit 3.
     clipboardHistory: string;
     // Window management, added in unit 4. Defaults (macOS / elsewhere), see _Window management_:
     windowLeftHalf: string;           // "Ctrl+Alt+Left"  / "Ctrl+Alt+Shift+Left"
@@ -771,9 +771,10 @@ rules (a) to (c) after `search`).
 
 ## Clipboard history
 
-The default `clipboardHistory` shortcut is ⌘⌃V on macOS (⌘⇧V is "Paste and Match Style" in many
-apps and ⌥⌘V is Finder's "Move Item Here") and Alt+Shift+V on Windows (Win+V is the system's own
-history, Ctrl+Shift+V pastes plain text in browsers, Ctrl+Alt is AltGr on many layouts). A shortcut
+The default `clipboardHistory` shortcut is ⌘⇧C on macOS (a few apps bind it, such as Chrome
+DevTools' element picker; the global shortcut takes it while ratelpaw runs, and it can be changed in
+settings) and Alt+Shift+V on Windows (Win+V is the system's own history, Ctrl+Shift+V pastes plain
+text in browsers, Ctrl+Shift+C opens browser DevTools, Ctrl+Alt is AltGr on many layouts). A shortcut
 that cannot be registered is handled like `togglePanel`: listed in `unavailableShortcuts`, explained
 in the settings window, which also opens at launch. A second launch still shows the panel while only the
 clipboard shortcut is unavailable; the `builtin:clipboard-history` command still works.

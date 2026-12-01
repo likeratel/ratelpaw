@@ -24,13 +24,14 @@ const PRIMARY_MODIFIERS: Modifiers = Modifiers::SUPER
     .union(Modifiers::CONTROL)
     .union(Modifiers::ALT);
 
-/// Opens clipboard history. Both are free of system and common app
-/// shortcuts: ⌃⌘V on macOS (⌘⇧V is "Paste and Match Style" in many apps,
-/// ⌥⌘V is Finder's "Move Item Here"), Alt+Shift+V on Windows (Win+V is the
-/// system's own history, Ctrl+Shift+V pastes plain text in browsers, and
-/// Ctrl+Alt is AltGr on many keyboard layouts).
+/// Opens clipboard history. ⌘⇧C on macOS ("C" for clipboard; a few apps use
+/// it, such as Chrome DevTools' element picker, and the global shortcut wins
+/// there; users can change it in settings). Alt+Shift+V on Windows (Win+V is
+/// the system's own history, Ctrl+Shift+V pastes plain text in browsers,
+/// Ctrl+Shift+C opens browser DevTools, and Ctrl+Alt is AltGr on many
+/// keyboard layouts).
 #[cfg(target_os = "macos")]
-pub const DEFAULT_CLIPBOARD_HISTORY: &str = "CmdOrCtrl+Ctrl+V";
+pub const DEFAULT_CLIPBOARD_HISTORY: &str = "CmdOrCtrl+Shift+C";
 #[cfg(not(target_os = "macos"))]
 pub const DEFAULT_CLIPBOARD_HISTORY: &str = "Alt+Shift+V";
 
@@ -897,7 +898,7 @@ mod tests {
     fn the_default_shortcut_is_platform_specific() {
         if cfg!(target_os = "macos") {
             assert_eq!(DEFAULT_TOGGLE_PANEL, "CmdOrCtrl+Space");
-            assert_eq!(DEFAULT_CLIPBOARD_HISTORY, "CmdOrCtrl+Ctrl+V");
+            assert_eq!(DEFAULT_CLIPBOARD_HISTORY, "CmdOrCtrl+Shift+C");
         } else {
             assert_eq!(DEFAULT_TOGGLE_PANEL, "Alt+Space");
             assert_eq!(DEFAULT_CLIPBOARD_HISTORY, "Alt+Shift+V");

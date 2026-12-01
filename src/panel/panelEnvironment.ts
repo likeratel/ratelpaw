@@ -5,7 +5,7 @@ import { formatAccelerator } from "../settings/accelerator";
 export interface PanelEnvironment {
   readonly platform: Platform;
   /**
-   * The clipboard history shortcut as keycap text (⌘⌃V), or null when it is
+   * The clipboard history shortcut as keycap text (⌘⇧C), or null when it is
    * disabled or the system refused to register it: the footer only lists
    * keys that work.
    */

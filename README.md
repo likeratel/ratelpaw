@@ -49,7 +49,7 @@ The app was renamed from ratelrun before its first release. Nothing from a provi
 1. Open ratelpaw. An icon appears in the menu bar; there is no Dock icon.
 2. The panel's shortcut is **⌘Space**, which macOS gives to Spotlight. While Spotlight holds it, ratelpaw cannot register it and opens the settings window at launch, explaining how to turn Spotlight's shortcut off (System Settings › Keyboard › Keyboard Shortcuts › Spotlight). Do that and press **Save**, or record a different shortcut. Until then, open the panel from the menu bar icon.
 3. Type to search, move with **↑ ↓**, press **↩** to open. **Esc** or clicking elsewhere hides the panel.
-4. Press **⌘⌃V** for clipboard history, and **⌃⌥←/→** to put the front window on a half of the screen. Opening clipboard history needs no permission; pasting an item into the previous app and moving windows need Accessibility ([Permissions](#permissions-macos)).
+4. Press **⌘⇧C** for clipboard history, and **⌃⌥←/→** to put the front window on a half of the screen. Opening clipboard history needs no permission; pasting an item into the previous app and moving windows need Accessibility ([Permissions](#permissions-macos)).
 
 The menu bar icon offers _Open ratelpaw_, _Settings…_ and _Quit ratelpaw_ (in Korean when the system language is Korean).
 
@@ -128,7 +128,7 @@ These can be changed or turned off in Settings.
 | Action | macOS | Windows |
 | --- | --- | --- |
 | Open or hide the search panel | `⌘Space` | `Alt+Space` |
-| Clipboard history | `⌘⌃V` | `Alt+Shift+V` |
+| Clipboard history | `⌘⇧C` | `Alt+Shift+V` |
 | Window: left / right half | `⌃⌥←` / `⌃⌥→` | `Ctrl+Alt+Shift+←` / `→` |
 | Window: top / bottom half | `⌃⌥↑` / `⌃⌥↓` | `Ctrl+Alt+Shift+↑` / `↓` |
 | Window: maximize | `⌃⌥↩` | `Ctrl+Alt+Shift+Enter` |

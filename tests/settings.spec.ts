@@ -46,7 +46,7 @@ test("records a shortcut and saves the settings", async ({ page }) => {
     clipboard: { enabled: true, maxItems: 500, maxDays: 30 },
   });
   expect(saved.shortcuts.clipboardHistory).toBe(
-    (await isMac(page)) ? "CmdOrCtrl+Ctrl+V" : "Alt+Shift+V",
+    (await isMac(page)) ? "CmdOrCtrl+Shift+C" : "Alt+Shift+V",
   );
 });
 

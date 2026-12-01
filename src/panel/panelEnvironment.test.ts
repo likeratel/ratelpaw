@@ -6,7 +6,7 @@ describe("panel environment", () => {
   it("shows the clipboard shortcut as keycaps for the platform", async () => {
     const mac = await createFakeBridge("macos").getBootstrap();
     const windows = await createFakeBridge("windows").getBootstrap();
-    expect(panelEnvironment(mac).clipboardShortcut).toBe("⌘⌃V");
+    expect(panelEnvironment(mac).clipboardShortcut).toBe("⌘⇧C");
     expect(panelEnvironment(windows)).toEqual({
       platform: "windows",
       clipboardShortcut: "Alt+Shift+V",

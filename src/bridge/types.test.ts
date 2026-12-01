@@ -251,7 +251,7 @@ describe("tauri bridge helpers", () => {
   });
 
   it("defaults the clipboard settings like the core", () => {
-    expect(macDefaults.shortcuts.clipboardHistory).toBe("CmdOrCtrl+Ctrl+V");
+    expect(macDefaults.shortcuts.clipboardHistory).toBe("CmdOrCtrl+Shift+C");
     expect(defaultSettings("windows").shortcuts.clipboardHistory).toBe(
       "Alt+Shift+V",
     );
