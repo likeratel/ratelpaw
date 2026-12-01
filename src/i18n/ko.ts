@@ -6,7 +6,11 @@ export const ko: Readonly<Record<MessageKey, string>> = {
 
   "panel.label": "ratelpaw",
   "panel.search": "검색",
-  "panel.placeholder": "앱, 파일, 명령 검색…",
+  "panel.placeholder": "앱, 명령 검색…",
+  "panel.filesMode": "파일",
+  "panel.filesSearch": "파일 검색",
+  "panel.filesPlaceholder": "파일 이름으로 검색…",
+  "panel.filesHint": "파일 이름을 입력하세요.",
   "panel.results": "결과",
   "panel.empty": "일치하는 항목이 없습니다. 더 짧게 입력해 보세요.",
   "panel.loading": "검색 중…",
@@ -22,20 +26,21 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.hint.revealExplorer": "탐색기에서 보기",
   "panel.revealFailed": "“{title}”의 위치를 보여 주지 못했습니다.",
   "panel.windowFailed": "창을 배치하지 못했습니다.",
-  "panel.windowNeedsPermission":
-    "창을 옮기려면 시스템 설정 › 개인정보 보호 및 보안 › 손쉬운 사용에서 ratelpaw를 허용하세요.",
   "panel.windowMissed": "마지막 창 명령이 실행되지 않았습니다: {detail}",
-  "panel.openAccessibility": "손쉬운 사용 설정 열기",
-  "panel.permissionFailed": "손쉬운 사용 설정을 열지 못했습니다.",
   "panel.kind.script": "스크립트",
   "panel.kind.quicklink": "퀵링크",
   "panel.kind.web": "웹",
+  "panel.kind.setting": "설정",
+  "panel.kind.translate": "번역",
   "panel.section.web": "웹 검색",
   "panel.section.app": "앱",
   "panel.section.file": "파일",
   "panel.section.command": "명령",
   "panel.section.script": "스크립트",
   "panel.section.quicklink": "퀵링크",
+  "panel.section.setting": "설정",
+  "panel.section.settingMac": "시스템 설정",
+  "panel.section.translate": "번역",
   "panel.noLocal":
     "이 컴퓨터에서 찾은 항목이 없습니다. 아래에서 웹을 검색해 보세요.",
   "panel.hint.quickRun": "바로 실행",
@@ -48,6 +53,17 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.scriptRunning": "“{title}” 실행 중…",
   "panel.scriptMissed": "마지막 스크립트가 성공하지 못했습니다: {detail}",
   "output.label": "{title} 출력",
+
+  "permission.title": "ratelpaw가 창을 옮기도록 허용해 주세요",
+  "permission.why":
+    "창 단축키와 창 명령은 다른 앱의 창을 옮깁니다. macOS는 개인정보 보호 및 보안 › 손쉬운 사용에서 켠 앱에만 이를 허용합니다.",
+  "permission.note":
+    "ratelpaw가 이미 목록에 있는데도 안 되면 −로 지운 뒤 +로 ratelpaw 앱을 다시 추가하세요(새 빌드를 설치한 뒤에 필요합니다).",
+  "permission.open": "시스템 설정 열기",
+  "permission.close": "닫기",
+  "permission.granted": "허용되었습니다. 이제 창을 옮길 수 있습니다.",
+  "permission.openFailed": "시스템 설정을 열지 못했습니다.",
+  "permission.closeFailed": "이 창을 닫지 못했습니다.",
   "output.exitCode": "종료 코드 {code}",
   "output.timedOut": "{seconds}초가 지나 중지됨",
   "output.signal": "시그널로 종료됨",
@@ -60,7 +76,6 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "clipboard.label": "클립보드 기록",
   "clipboard.search": "클립보드 기록 검색",
   "clipboard.placeholder": "클립보드 기록 검색…",
-  "clipboard.back": "검색으로 돌아가기",
   "clipboard.items": "클립보드 항목",
   "clipboard.preview": "미리보기",
   "clipboard.actions": "항목 동작",
@@ -85,27 +100,19 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "clipboard.hint.copy": "복사",
   "clipboard.hint.delete": "삭제",
   "clipboard.hint.clear": "모두 지우기",
-  "clipboard.hint.back": "뒤로",
+  "clipboard.hint.close": "닫기",
   "clipboard.action.paste": "붙여넣기",
-  "clipboard.action.copy": "복사",
   "clipboard.action.delete": "삭제",
   "clipboard.action.clearAll": "모두 지우기…",
   "clipboard.confirmClear":
     "클립보드 기록의 모든 항목을 삭제할까요? 되돌릴 수 없습니다.",
   "clipboard.confirmClearAction": "모두 삭제",
   "clipboard.cancel": "취소",
-  "clipboard.copiedNeedsPermission":
-    "복사만 했고 붙여넣지는 못했습니다. {keys}로 직접 붙여넣으세요. ratelpaw가 붙여넣게 하려면 개인정보 보호 및 보안 › 손쉬운 사용에서 허용하세요.",
-  "clipboard.copiedNoTarget":
-    "복사만 했습니다. 붙여넣을 앱이 없었으니 {keys}로 직접 붙여넣으세요.",
   "clipboard.openAccessibility": "손쉬운 사용 설정 열기",
   "clipboard.pasteNeedsPermission":
     "ratelpaw에 손쉬운 사용 권한이 생길 때까지 ↵는 복사만 합니다.",
   "clipboard.permissionFailed": "손쉬운 사용 설정을 열지 못했습니다.",
-  "clipboard.pasteFailed": "항목을 붙여넣지 못했습니다.",
-  "clipboard.pasteMissed":
-    "다른 앱이 앞으로 와서 마지막 클립보드 항목은 복사만 하고 붙여넣지 못했습니다. {keys}로 직접 붙여넣으세요.",
-  "clipboard.copyFailed": "항목을 복사하지 못했습니다.",
+  "clipboard.copyFailed": "항목을 클립보드에 넣지 못했습니다.",
   "clipboard.deleteFailed": "항목을 삭제하지 못했습니다.",
   "clipboard.clearFailed": "클립보드 기록을 지우지 못했습니다.",
 
@@ -122,7 +129,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
 
   "settings.shortcuts": "단축키",
   "settings.shortcutsHint":
-    "어디서든 누르면 검색 패널이나 클립보드 기록을 열거나 앞에 있는 창을 배치합니다. 키 위치로 인식하므로 입력 언어와 관계없이 동작합니다.",
+    "어디서든 누르면 검색 패널, 파일 검색, 클립보드 기록을 열거나 앞에 있는 창을 배치합니다. 키 위치로 인식하므로 입력 언어와 관계없이 동작합니다.",
   "settings.shortcut.togglePanel": "ratelpaw 열기",
   "settings.shortcut.disabled": "사용 안 함",
   "settings.shortcut.recording": "키를 누르세요…",
@@ -134,12 +141,17 @@ export const ko: Readonly<Record<MessageKey, string>> = {
     "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 메뉴 막대 아이콘으로 ratelpaw를 여세요.",
   "settings.shortcut.spotlight":
     "⌘Space는 Spotlight가 사용합니다. ratelpaw에서 쓰려면 시스템 설정 › 키보드 › 키보드 단축키 › Spotlight에서 ‘Spotlight 검색 보기’를 끈 뒤 여기서 저장을 누르세요.",
+  "settings.shortcut.finderSearch":
+    "Finder 검색 윈도우 단축키이거나 다른 앱이 사용 중일 수 있습니다. Finder 단축키라면 시스템 설정 › 키보드 › 키보드 단축키 › Spotlight에서 ‘Finder 검색 윈도우 보기’를 끈 뒤 여기서 저장을 누르세요. 그렇지 않다면 그 단축키를 쓰는 앱을 종료하거나 설정을 바꾸세요. 다른 단축키를 녹화해도 됩니다.",
   "settings.shortcut.otherApp":
     "그 단축키를 쓰는 앱을 종료하거나 설정을 바꾼 뒤 여기서 저장을 누르세요. 다른 단축키를 녹화해도 됩니다.",
 
   "settings.shortcut.clipboardHistory": "클립보드 기록 열기",
   "settings.shortcut.unavailableClipboard":
     "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 ‘클립보드 기록’ 명령으로 여세요.",
+  "settings.shortcut.fileSearch": "파일 검색",
+  "settings.shortcut.unavailableFileSearch":
+    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 ‘파일 검색’ 명령으로 파일을 찾으세요.",
   "settings.shortcut.windowLeftHalf": "창: 왼쪽 절반",
   "settings.shortcut.windowRightHalf": "창: 오른쪽 절반",
   "settings.shortcut.windowTopHalf": "창: 위쪽 절반",
@@ -147,6 +159,15 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.shortcut.windowMaximize": "창: 최대화",
   "settings.shortcut.windowCenter": "창: 가운데로",
   "settings.shortcut.windowNextDisplay": "창: 다음 디스플레이",
+  "settings.shortcut.windowTopLeftQuarter": "창: 왼쪽 위 1/4",
+  "settings.shortcut.windowTopRightQuarter": "창: 오른쪽 위 1/4",
+  "settings.shortcut.windowBottomLeftQuarter": "창: 왼쪽 아래 1/4",
+  "settings.shortcut.windowBottomRightQuarter": "창: 오른쪽 아래 1/4",
+  "settings.shortcut.windowFirstThird": "창: 첫 1/3",
+  "settings.shortcut.windowCenterThird": "창: 가운데 1/3",
+  "settings.shortcut.windowLastThird": "창: 마지막 1/3",
+  "settings.shortcut.windowFirstTwoThirds": "창: 첫 2/3",
+  "settings.shortcut.windowLastTwoThirds": "창: 마지막 2/3",
   "settings.shortcut.unavailableWindow":
     "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 창 명령을 사용하세요.",
   "settings.windowManagerRunning":
@@ -194,6 +215,18 @@ export const ko: Readonly<Record<MessageKey, string>> = {
 
   "settings.general": "일반",
   "settings.launchAtLogin": "로그인할 때 ratelpaw 열기",
+  "settings.language": "언어",
+  "settings.language.system": "시스템 언어",
+  "settings.inputSource": "패널을 열 때 입력 소스",
+  "settings.inputSource.hint":
+    "패널이 열려 있는 동안 이 입력 소스로 바꾸고, 패널이 닫히면 전에 쓰던 입력 소스로 되돌립니다.",
+  "settings.inputSource.none": "바꾸지 않음",
+  "settings.inputSource.goneOption": "{id} (사용할 수 없음)",
+  "settings.inputSource.gone":
+    "선택한 입력 소스를 이 컴퓨터에서 더 이상 쓸 수 없어서 입력 소스를 바꾸지 않습니다. 다른 입력 소스나 ‘바꾸지 않음’을 고르세요.",
+  "settings.inputSource.loadFailed": "입력 소스 목록을 불러오지 못했습니다.",
+  "settings.inputSource.empty":
+    "이 컴퓨터에는 고를 수 있는 입력 소스가 없습니다.",
   "settings.sections": "섹션",
   "settings.invalid": "저장하기 전에 위에 표시된 항목을 고치세요.",
   "settings.pending":
@@ -261,6 +294,12 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.webSearch.hint":
     "검색 패널에 입력하면 결과 아래에 입력한 내용으로 웹을 검색하는 항목이 나옵니다. 기본 브라우저 항목이 먼저 나오고, 다른 브라우저 항목이 이어집니다. 입력하는 동안에는 아무것도 보내지 않으며, 항목을 실행해야 브라우저에서 검색이 열립니다.",
   "settings.webSearch.engine": "검색 엔진",
+  "settings.translator": "번역 사이트",
+  "settings.translator.hint":
+    "tr이나 번역, 공백, 문장을 입력하면 이 사이트에서 번역합니다. 한국어는 영어로, 그 밖의 언어는 한국어로 옮깁니다. 행을 실행하기 전에는 아무것도 보내지 않습니다.",
+  "settings.translator.google": "Google 번역",
+  "settings.translator.papago": "파파고",
+  "settings.translator.deepl": "DeepL",
   "settings.webSearch.engine.google": "Google",
   "settings.webSearch.engine.naver": "네이버",
   "settings.webSearch.engine.duckDuckGo": "DuckDuckGo",

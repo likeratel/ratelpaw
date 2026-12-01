@@ -3,8 +3,9 @@
 //! Locking rules:
 //! - The `std` mutexes guard plain data and are held only for a copy or an
 //!   assignment, never across a window, tray or shortcut call.
-//! - `saving` and `panel` are async mutexes that serialize multi-step changes
-//!   (shortcut re-registration, showing or hiding the panel). They are only
+//! - `saving`, `panel` and `permission_notice` are async mutexes that
+//!   serialize multi-step changes (shortcut re-registration, showing or
+//!   hiding the panel, creating the Accessibility notice). They are only
 //!   taken from async tasks, never on the main thread, because those steps
 //!   wait for the main thread.
 
@@ -14,11 +15,17 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         Mutex, MutexGuard,
     },
+    time::Instant,
 };
 
 use tauri::async_runtime::Mutex as AsyncMutex;
 
-use crate::{platform::PreviousFocus, settings::Settings};
+use crate::{
+    launcher::Locale,
+    panel::{PanelMode, ShownMode},
+    platform::PreviousFocus,
+    settings::Settings,
+};
 
 pub struct AppState {
     pub settings_path: PathBuf,
@@ -34,8 +41,12 @@ pub struct AppState {
     /// Stored quicklinks left out at launch because they could not be
     /// used; zero once the user saves settings.
     dropped_quicklinks: AtomicUsize,
+    /// The mode the panel shows (or showed last), so a mode's shortcut can
+    /// tell a switch from a second press.
+    panel_mode: Mutex<ShownMode>,
     pub saving: AsyncMutex<()>,
     pub panel: AsyncMutex<()>,
+    pub permission_notice: AsyncMutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -54,9 +65,26 @@ impl AppState {
             settings_trusted: AtomicBool::new(settings_trusted),
             panel_openings: AtomicU64::new(0),
             dropped_quicklinks: AtomicUsize::new(0),
+            panel_mode: Mutex::new(ShownMode {
+                mode: PanelMode::Launcher,
+                since: Instant::now(),
+            }),
             saving: AsyncMutex::new(()),
             panel: AsyncMutex::new(()),
+            permission_notice: AsyncMutex::new(()),
         }
+    }
+
+    pub fn shown_mode(&self) -> ShownMode {
+        *lock(&self.panel_mode)
+    }
+
+    /// The panel enters `mode` now (it opened in it, or switched to it).
+    pub fn enter_panel_mode(&self, mode: PanelMode) {
+        *lock(&self.panel_mode) = ShownMode {
+            mode,
+            since: Instant::now(),
+        };
     }
 
     pub fn settings(&self) -> Settings {
@@ -65,6 +93,13 @@ impl AppState {
 
     pub fn set_settings(&self, settings: Settings) {
         *lock(&self.settings) = settings;
+    }
+
+    /// The language of the core's own text (the tray menu, the settings
+    /// window's title, dialogs), from `Settings.language`.
+    pub fn locale(&self) -> Locale {
+        let language = lock(&self.settings).language;
+        language.locale()
     }
 
     /// Whether the settings came from the user (loaded, first run, or

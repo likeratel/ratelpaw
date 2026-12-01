@@ -137,6 +137,71 @@ test("explains a clipboard shortcut that could not be registered", async ({
   ).toHaveAttribute("aria-invalid", "true");
 });
 
+test("the file search shortcut is listed, recorded, disabled and reset", async ({
+  page,
+}) => {
+  await openSettings(page);
+  const label = "Search files";
+  const field = page.getByLabel(label, { exact: true });
+  await expect(field).toHaveAttribute(
+    "data-accelerator",
+    (await isMac(page)) ? "CmdOrCtrl+Alt+Space" : "Alt+Shift+Space",
+  );
+  await field.click();
+  await page.keyboard.press("Alt+Shift+KeyF");
+  await expect(field).toHaveAttribute("data-accelerator", "Alt+Shift+F");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  expect((await snapshot(page)).settings.shortcuts.fileSearch).toBe(
+    "Alt+Shift+F",
+  );
+
+  await page
+    .getByRole("button", { name: `Disable ${label}`, exact: true })
+    .click();
+  await expect(field).toHaveAttribute("data-accelerator", "");
+  await page
+    .getByRole("button", { name: new RegExp(`^Reset ${label} to `) })
+    .click();
+  await expect(field).toHaveAttribute(
+    "data-accelerator",
+    (await isMac(page)) ? "CmdOrCtrl+Alt+Space" : "Alt+Shift+Space",
+  );
+});
+
+test("the file search shortcut may not repeat another one", async ({
+  page,
+}) => {
+  await openSettings(page);
+  const field = page.getByLabel("Search files", { exact: true });
+  await field.click();
+  await page.keyboard.press("Alt+Shift+KeyK");
+  const panel = page.getByLabel(FIELD_LABEL, { exact: true });
+  await panel.click();
+  await page.keyboard.press("Alt+Shift+KeyK");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "assigned to more than one action",
+  );
+  await expect(page.getByText("Settings saved.")).toHaveCount(0);
+});
+
+test("explains a file search shortcut that could not be registered", async ({
+  page,
+}) => {
+  await openSettings(page, "&fake-unavailable=fileSearch");
+  const notice = page.locator("#file-search-problem");
+  await expect(notice).toContainText("isn't working");
+  await expect(notice).toContainText("the “Search files” command");
+  if (await isMac(page))
+    await expect(notice).toContainText(
+      "Possibly Finder's search window shortcut",
+    );
+  await expect(
+    page.getByLabel("Search files", { exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
+});
+
 test("records the clipboard shortcut and pauses recording", async ({
   page,
 }) => {
@@ -193,8 +258,11 @@ test("shows the window shortcuts with the platform's defaults", async ({
   const left = page.getByLabel("Window: left half", { exact: true });
   const next = page.getByLabel("Window: next display", { exact: true });
   if (mac) {
-    await expect(left).toHaveAttribute("data-accelerator", "Ctrl+Alt+Left");
-    await expect(left).toHaveValue("⌃⌥Left");
+    await expect(left).toHaveAttribute(
+      "data-accelerator",
+      "CmdOrCtrl+Alt+Left",
+    );
+    await expect(left).toHaveValue("⌘⌥Left");
     await expect(next).toHaveAttribute(
       "data-accelerator",
       "CmdOrCtrl+Ctrl+Alt+Right",
@@ -209,6 +277,58 @@ test("shows the window shortcuts with the platform's defaults", async ({
       "Ctrl+Alt+Shift+PageDown",
     );
   }
+});
+
+test("shows the quarter and third shortcuts with their letters", async ({
+  page,
+}) => {
+  await openSettings(page);
+  const mac = await isMac(page);
+  const expected: readonly (readonly [string, string, string])[] = [
+    ["Window: top left quarter", "CmdOrCtrl+Alt+U", "Ctrl+Alt+Shift+F1"],
+    ["Window: top right quarter", "CmdOrCtrl+Alt+I", "Ctrl+Alt+Shift+F2"],
+    ["Window: bottom left quarter", "CmdOrCtrl+Alt+J", "Ctrl+Alt+Shift+F3"],
+    ["Window: bottom right quarter", "CmdOrCtrl+Alt+K", "Ctrl+Alt+Shift+F4"],
+    ["Window: first third", "CmdOrCtrl+Alt+D", "Ctrl+Alt+Shift+F5"],
+    ["Window: center third", "CmdOrCtrl+Alt+F", "Ctrl+Alt+Shift+F6"],
+    ["Window: last third", "CmdOrCtrl+Alt+G", "Ctrl+Alt+Shift+F7"],
+    ["Window: first two thirds", "CmdOrCtrl+Alt+E", "Ctrl+Alt+Shift+F8"],
+    ["Window: last two thirds", "CmdOrCtrl+Alt+T", "Ctrl+Alt+Shift+F9"],
+  ];
+  for (const [label, onMac, elsewhere] of expected) {
+    await expect(page.getByLabel(label, { exact: true })).toHaveAttribute(
+      "data-accelerator",
+      mac ? onMac : elsewhere,
+    );
+  }
+  if (mac)
+    await expect(
+      page.getByLabel("Window: top left quarter", { exact: true }),
+    ).toHaveValue("⌘⌥U");
+
+  // Turned off and saved, like any other shortcut.
+  await page
+    .getByRole("button", { name: "Disable Window: center third", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  const saved = (await snapshot(page)).settings.shortcuts;
+  expect(saved.windowCenterThird).toBe("");
+  expect(saved.windowFirstThird).toBe(
+    mac ? "CmdOrCtrl+Alt+D" : "Ctrl+Alt+Shift+F5",
+  );
+});
+
+test("explains a quarter or third shortcut that could not be registered", async ({
+  page,
+}) => {
+  await openSettings(page, "&fake-unavailable=windowFirstThird");
+  const notice = page.locator("#window-first-third-problem");
+  await expect(notice).toContainText("isn't working");
+  await expect(notice).toContainText("window commands in the search panel");
+  await expect(
+    page.getByLabel("Window: first third", { exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
 });
 
 test("explains a window shortcut that could not be registered", async ({

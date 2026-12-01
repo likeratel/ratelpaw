@@ -10,11 +10,13 @@ import {
   type Unlisten,
 } from "./bridge";
 import {
+  accessibilityStatusSchema,
   argumentSchema,
   bootstrapSchema,
   clipboardPageSchema,
   clipboardQuerySchema,
   clipIdSchema,
+  inputSourceListSchema,
   panelModePayloadSchema,
   pasteOutcomeSchema,
   ipcErrorSchema,
@@ -121,8 +123,6 @@ export function createTauriBridge(): Bridge {
       call("clipboard_paste", pasteOutcomeSchema, {
         id: clipIdSchema.parse(id),
       }),
-    copyClip: (id) =>
-      call("clipboard_copy", nothing, { id: clipIdSchema.parse(id) }),
     deleteClip: (id) =>
       call("clipboard_delete", nothing, { id: clipIdSchema.parse(id) }),
     clearClipboard: () => call("clipboard_clear", nothing),
@@ -136,6 +136,12 @@ export function createTauriBridge(): Bridge {
     chooseExcludedApp: () =>
       call("choose_excluded_app", excludedAppChoiceSchema),
     openScriptFolder: () => call("open_script_folder", nothing),
+    listInputSources: () => call("list_input_sources", inputSourceListSchema),
+    accessibilityStatus: () =>
+      call("accessibility_status", accessibilityStatusSchema),
+    openAccessibilitySettings: () =>
+      call("open_accessibility_settings", nothing),
+    closePermissionWindow: () => call("close_permission_window", nothing),
     onSettingsChanged: (listener) =>
       subscribe("settings-changed", settingsSchema, listener),
     onPanelShown: (listener) =>

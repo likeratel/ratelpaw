@@ -18,7 +18,7 @@ use crate::{
     commands::require_settings_window,
     error::{IpcError, IpcResult, INVALID_ARGUMENT, OPEN_FAILED},
     launcher::scripts::Scripts,
-    locale::{self, Text},
+    locale::Text,
     platform,
     settings::{excluded_app_well_formed, ScriptSettings},
 };
@@ -79,7 +79,7 @@ fn dialog_for(app: &AppHandle, window: &Window, title: Text) -> FileDialogBuilde
     app.dialog()
         .file()
         .set_parent(window)
-        .set_title(title.get(locale::system()))
+        .set_title(title.get(app.state::<crate::state::AppState>().locale()))
 }
 
 /// The folder as `Settings.scripts.folder` holds it, if it can be one.

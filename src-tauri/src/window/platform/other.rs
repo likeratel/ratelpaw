@@ -4,8 +4,15 @@ use tauri::AppHandle;
 
 use crate::{
     platform::PreviousFocus,
-    window::{layout::Display, WindowCommand, WindowError},
+    window::{
+        cycle::{LastArrangement, Repeat},
+        layout::Display,
+        WindowCommand, WindowError,
+    },
 };
+
+/// No window is ever arranged here.
+pub type WindowId = ();
 
 #[derive(Clone, Copy, Debug)]
 pub struct Target;
@@ -34,7 +41,9 @@ pub fn arrange(
     _target: Target,
     _command: WindowCommand,
     _displays: &[Display],
-) -> Result<(), WindowError> {
+    _last: Option<&LastArrangement<WindowId>>,
+    _repeat: Repeat,
+) -> Result<LastArrangement<WindowId>, WindowError> {
     Err(WindowError::NoWindow)
 }
 

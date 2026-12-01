@@ -1,4 +1,5 @@
-//! ratelpaw's own commands (settings, quit, restart, clipboard history) and
+//! ratelpaw's own commands (settings, quit, restart, clipboard history, file
+//! search) and
 //! system commands (screen saver) as a provider.
 
 use super::{action::Action, matcher, Candidate, Locale, Provider, Query, ResultKind};
@@ -69,6 +70,17 @@ const COMMANDS: &[BuiltinCommand] = &[
             "복사",
             "기록",
         ],
+    },
+    // The way into file mode without its shortcut (left empty, or held by
+    // another app).
+    BuiltinCommand {
+        key: "file-search",
+        action: Action::ShowFileSearch,
+        title_en: "Search files",
+        title_ko: "파일 검색",
+        subtitle_en: "Find files by name",
+        subtitle_ko: "이름으로 파일 찾기",
+        keywords: &["files", "find", "documents", "파일", "찾기", "문서"],
     },
     BuiltinCommand {
         key: "screen-saver",
@@ -165,6 +177,7 @@ mod tests {
                 "restart",
                 "quit",
                 "clipboard-history",
+                "file-search",
                 "screen-saver"
             ]
         );
@@ -179,6 +192,9 @@ mod tests {
         assert_eq!(keys("clipboard", Locale::En), ["clipboard-history"]);
         assert_eq!(keys("클립보드", Locale::En), ["clipboard-history"]);
         assert_eq!(keys("ㅋㄹㅂㄷ", Locale::Ko), ["clipboard-history"]);
+        assert!(keys("files", Locale::En).contains(&"file-search".to_owned()));
+        assert!(keys("파일", Locale::En).contains(&"file-search".to_owned()));
+        assert!(keys("ㅍㅇ", Locale::Ko).contains(&"file-search".to_owned()));
         assert!(keys("zzz", Locale::En).is_empty());
     }
 
@@ -225,6 +241,10 @@ mod tests {
         assert_eq!(
             BuiltinCommands.resolve("clipboard-history"),
             Some(Action::ShowClipboardHistory)
+        );
+        assert_eq!(
+            BuiltinCommands.resolve("file-search"),
+            Some(Action::ShowFileSearch)
         );
         assert_eq!(
             BuiltinCommands.resolve("screen-saver"),

@@ -1,7 +1,7 @@
 import { Image as ImageIcon, Type } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ClipboardItem } from "../../bridge";
-import { locale, t } from "../../i18n";
+import { currentLocale, t } from "../../i18n";
 import { formatCopiedAt, textTitle } from "./format";
 
 const VISUAL_SIZE = 28;
@@ -88,7 +88,7 @@ export function ClipboardItems({
               <span className="clipboard-item-title">{itemTitle(item)}</span>
               <span className="clipboard-item-meta">
                 {sourceLabel(item)} ·{" "}
-                {formatCopiedAt(item.copiedAt, now, locale)}
+                {formatCopiedAt(item.copiedAt, now, currentLocale())}
               </span>
             </span>
           </li>
@@ -138,7 +138,7 @@ export function ClipboardPreview({ item, now }: ClipboardPreviewProps) {
         <dt>{t("clipboard.meta.source")}</dt>
         <dd>{sourceLabel(item)}</dd>
         <dt>{t("clipboard.meta.copied")}</dt>
-        <dd>{formatCopiedAt(item.copiedAt, now, locale)}</dd>
+        <dd>{formatCopiedAt(item.copiedAt, now, currentLocale())}</dd>
         <dt>{t("clipboard.meta.content")}</dt>
         <dd>
           {item.kind === "image"

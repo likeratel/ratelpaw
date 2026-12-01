@@ -11,7 +11,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, S
 
 use crate::{
     error::{IpcError, IpcResult, INVALID_SETTINGS, SHORTCUT_UNAVAILABLE},
-    panel,
+    panel::{self, PanelMode},
     settings::{ShortcutAction, Shortcuts},
     task, window,
 };
@@ -65,21 +65,23 @@ fn handle_shortcut(app: &AppHandle, shortcut: &Shortcut, event: ShortcutEvent) {
         return;
     }
     let Some(action) = app.state::<ShortcutRegistry>().action_for(shortcut) else {
+        log::warn!("A global shortcut arrived that no action is registered for.");
         return;
     };
+    log::info!("Global shortcut pressed: {action:?}");
     let app = app.clone();
     match action {
-        ShortcutAction::TogglePanel => {
-            task::dispatch(
-                "Toggling the panel",
-                async move { panel::toggle(&app).await },
-            )
-        }
+        ShortcutAction::TogglePanel => task::dispatch("Toggling the panel", async move {
+            panel::toggle_mode(&app, PanelMode::Launcher).await
+        }),
         ShortcutAction::ClipboardHistory => {
             task::dispatch("Opening clipboard history", async move {
-                panel::toggle_clipboard(&app).await
+                panel::toggle_mode(&app, PanelMode::Clipboard).await
             })
         }
+        ShortcutAction::FileSearch => task::dispatch("Opening file search", async move {
+            panel::toggle_mode(&app, PanelMode::Files).await
+        }),
         window_action => {
             if let Some(command) = window_action.window_command() {
                 task::dispatch("Arranging a window", async move {
@@ -257,7 +259,11 @@ pub fn register_at_launch(app: &AppHandle, shortcuts: &Shortcuts) -> bool {
     settings_needed_at_launch(&registry.unavailable())
 }
 
-/// Whether unavailable shortcuts at launch call for the settings window.
+/// Whether unavailable shortcuts at launch call for the settings window:
+/// without one of these, a mode of the panel cannot be reached at all. File
+/// mode stays reachable through the launcher's "Search files" command (and
+/// macOS may give its default to Finder), so its shortcut is only explained
+/// in Settings.
 fn settings_needed_at_launch(unavailable: &[ShortcutAction]) -> bool {
     unavailable.iter().any(|action| {
         matches!(
@@ -376,11 +382,13 @@ mod tests {
             ShortcutAction::WindowLeftHalf,
             ShortcutAction::TogglePanel
         ]));
-        // Window shortcuts alone: the launcher's window commands still work.
+        // Window shortcuts or file search alone: the launcher's window
+        // commands and its "Search files" command still work.
         assert!(!settings_needed_at_launch(&[
             ShortcutAction::WindowLeftHalf,
             ShortcutAction::WindowNextDisplay
         ]));
+        assert!(!settings_needed_at_launch(&[ShortcutAction::FileSearch]));
         assert!(!settings_needed_at_launch(&[]));
     }
 

@@ -51,14 +51,15 @@ struct Target {
 }
 
 /// Targets of recently shown items, by key. Bounded like the issued ids,
-/// so every key `run_result` can still accept has its target.
-struct Targets {
-    by_key: HashMap<String, Target>,
+/// so every key `run_result` can still accept has its target. Also used by
+/// the translation provider.
+pub(super) struct Targets<T> {
+    by_key: HashMap<String, T>,
     order: VecDeque<String>,
 }
 
-impl Targets {
-    fn new() -> Self {
+impl<T> Targets<T> {
+    pub(super) fn new() -> Self {
         Self {
             by_key: HashMap::new(),
             order: VecDeque::new(),
@@ -67,7 +68,7 @@ impl Targets {
 
     /// Binds `key`, as the newest (a key shown again is kept longest, as
     /// its issued id is).
-    fn bind(&mut self, key: &str, target: Target) {
+    pub(super) fn bind(&mut self, key: &str, target: T) {
         if self.by_key.insert(key.to_owned(), target).is_some() {
             self.order.retain(|other| other != key);
         }
@@ -82,7 +83,7 @@ impl Targets {
         }
     }
 
-    fn get(&self, key: &str) -> Option<&Target> {
+    pub(super) fn get(&self, key: &str) -> Option<&T> {
         self.by_key.get(key)
     }
 }
@@ -97,7 +98,7 @@ pub struct WebSearch {
     settings: RwLock<WebSearchSettings>,
     found: RwLock<Arc<Discovery>>,
     discover: Discover,
-    targets: Mutex<Targets>,
+    targets: Mutex<Targets<Target>>,
     usage: Arc<Usage>,
     /// Whether a URL can be opened with the system's default handler, for
     /// the item shown when the default browser is unknown.
@@ -303,7 +304,7 @@ impl IconSource for WebSearch {
 mod tests {
     use super::*;
     use crate::{
-        launcher::{Locale, Registry},
+        launcher::{Locale, Registry, SearchScope},
         web_search::SearchEngine,
     };
 
@@ -469,17 +470,25 @@ mod tests {
             Arc::clone(&usage),
         )
         .unwrap();
-        let outcome = registry.search("quit", Locale::En, 1).await;
+        let outcome = registry
+            .search("quit", Locale::En, 1, SearchScope::Apps)
+            .await;
         let kinds: Vec<ResultKind> = outcome.results.iter().map(|r| r.kind).collect();
         assert_eq!(kinds[0], ResultKind::Command, "ranked rows first");
         assert!(kinds[1..].iter().all(|kind| *kind == ResultKind::Web));
         assert_eq!(kinds.len(), 4);
         // Nothing else matches: the web items are the only rows.
-        let only = registry.search("zzqx", Locale::En, 2).await.results;
+        let only = registry
+            .search("zzqx", Locale::En, 2, SearchScope::Apps)
+            .await
+            .results;
         assert_eq!(only.len(), 3);
         assert!(only[0].title.ends_with("· Safari"));
         // An empty query lists the commands only.
-        let empty = registry.search("", Locale::En, 3).await.results;
+        let empty = registry
+            .search("", Locale::En, 3, SearchScope::Apps)
+            .await
+            .results;
         assert!(empty.iter().all(|r| r.kind != ResultKind::Web));
         // Running the Chrome item counts toward Chrome, not the item, and
         // moves Chrome ahead of Firefox.
@@ -494,7 +503,10 @@ mod tests {
         assert!(registry.record_use(&chrome.id));
         assert!(usage.get(&chrome.id).is_none());
         assert!(usage.last_used("web:browser/com.google.Chrome").is_some());
-        let reordered = registry.search("zzqx", Locale::En, 4).await.results;
+        let reordered = registry
+            .search("zzqx", Locale::En, 4, SearchScope::Apps)
+            .await
+            .results;
         assert_eq!(
             reordered
                 .iter()

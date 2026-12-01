@@ -11,24 +11,44 @@ camelCase keys.
 | Label | URL | Purpose |
 | --- | --- | --- |
 | `panel` | `index.html?view=panel` | The search panel. 680×440 logical px, borderless, transparent (on macOS with the native `popover` vibrancy material behind the page, corner radius 14 px), always on top, not in the taskbar or window cycle. Created hidden at launch. Shown centred on the monitor under the cursor; on macOS it opens on the current Space, also over full-screen apps. |
-| `settings` | `index.html?view=settings` | Normal window, 600×640 (at least 420×360), created on demand. Titled "ratelpaw settings" / "ratelpaw 설정" by the system language. |
+| `settings` | `index.html?view=settings` | Normal window, 600×640 (at least 420×360), created on demand. Titled "ratelpaw settings" / "ratelpaw 설정" by `Settings.language`, retitled when it is saved. |
+| `permission` | `index.html?view=permission` | The Accessibility notice (macOS): a normal window, 420×280, not resizable, centred, created on demand and given the focus. Titled "Accessibility permission" / "손쉬운 사용 권한" by `Settings.language`, retitled when it is saved. See _Accessibility notice_. |
 
 The app lives in the menu bar (macOS, no Dock icon) or the system tray (Windows). The tray menu has
 _Open ratelpaw_ (shows the panel), _Settings…_ and _Quit ratelpaw_ (Korean: _ratelpaw 열기_, _설정…_,
-_ratelpaw 종료_). Its language is chosen at launch like the UI's: the first of the system's preferred
-languages that is Korean or English, else English. A tag counts only as a whole language code:
-`ko`, `ko-KR` and `ko_KR` (any case) are Korean, `kok` (Konkani) is not. Closing the settings window never quits the app.
+_ratelpaw 종료_). Its language, the settings window's title and the titles of the core's file dialogs
+follow `Settings.language` like the UI, and change as soon as the settings are saved. For `"system"`
+it is the first of the system's preferred languages that is Korean or English, else English. A tag
+counts only as a whole language code: `ko`, `ko-KR` and `ko_KR` (any case) are Korean, `kok`
+(Konkani) is not. Closing the settings window never quits the app.
+
+The web pages start in English and switch to `Settings.language` when `get_bootstrap` answers, and
+again on every `settings-changed`; for `"system"` they read the browser's preferred languages
+(`navigator.languages`) by the same rule. The panel sends the resulting locale with every `search`,
+so built-in, window command, script and quicklink texts follow too (from the next search).
 
 Only one instance runs. Launching the app again (a second process, or on macOS reopening the running
 app from Finder or Spotlight) shows the panel, or the settings window while the `togglePanel` shortcut
 is unavailable. If the stored shortcuts are invalid, or the `togglePanel` or `clipboardHistory`
-shortcut cannot be registered at launch, the settings window also opens. A window shortcut that
-cannot be registered is only listed in `unavailableShortcuts` and explained in the settings window
-when the user opens it (the launcher's window commands still work).
+shortcut cannot be registered at launch, the settings window also opens. A `fileSearch` or window
+shortcut that cannot be registered is only listed in `unavailableShortcuts` and explained in the
+settings window when the user opens it (the launcher's `builtin:file-search` and window commands
+still work; macOS may give `fileSearch`'s default, ⌥⌘Space, to Finder's search window).
 
 ### Panel behaviour
 
-- The `togglePanel` global shortcut shows the panel, or hides it when the panel is in front.
+- The panel has three modes (`PanelMode`): the `launcher` (apps, commands, settings panes, scripts,
+  quicklinks, translation and web search; no files), `files` (file search: files only) and `clipboard` (clipboard history). Each
+  has a global shortcut: `togglePanel`, `fileSearch` and `clipboardHistory`. While the panel is
+  hidden, a mode's shortcut shows it in that mode (`panel-shown`). While it is in front, the core
+  decides by the mode it knows the panel shows: another mode's shortcut sends
+  `panel-mode-requested` with that mode, and the UI switches to it with an empty query; the shortcut
+  of the mode on screen hides the panel (giving the previous app the focus back), except
+  `clipboardHistory` less than 500 ms after the panel entered clipboard history (the same press
+  arriving twice), which is ignored. So `togglePanel` still hides a launcher in front, and pressing
+  `fileSearch` in the launcher (or `togglePanel` in file mode or clipboard history) switches modes.
+  The core knows the mode because it chooses it: the UI never changes mode on its own (clipboard
+  history has no way back to the launcher; `Esc` closes the panel).
 - Before showing, the core remembers the app that was in front. Hiding by the shortcut, by
   `hide_panel` (Esc) or after running a result gives that app the focus back, except for results that
   open a window of their own: the settings window, an opened app or file, or a Finder/Explorer window
@@ -36,13 +56,21 @@ when the user opens it (the launcher's window commands still work).
   arrange that app's window (see _Window management_). When the panel loses focus (the user clicked
   elsewhere) it hides and leaves the focus where it is.
 - `panel-shown` (`{ mode }`) is sent just before the panel appears; the UI then starts fresh in that
-  mode: it clears the query, selects the first row and focuses the input. The `togglePanel` shortcut
-  and a second launch show the `launcher`; the `clipboardHistory` shortcut shows `clipboard`.
-- The `clipboardHistory` shortcut while the panel is in front sends `panel-mode-requested`
-  (`{ mode: "clipboard" }`) instead: the UI switches to clipboard history, or hides the panel
-  (`hide_panel`) if it shows clipboard history already. Running the `builtin:clipboard-history`
-  result sends the same event and leaves the panel open. A request for the mode the UI entered less
-  than 500 ms earlier is ignored rather than closing the panel (the launcher's Enter pressed twice).
+  mode: it clears the query, selects the first row and focuses the input. The `togglePanel` shortcut,
+  the tray's _Open ratelpaw_ and a second launch show the `launcher`; the `fileSearch` shortcut shows
+  `files`; the `clipboardHistory` shortcut shows `clipboard`.
+- Running the `builtin:clipboard-history` or `builtin:file-search` result sends
+  `panel-mode-requested` (`{ mode: "clipboard" }` or `{ mode: "files" }`) and leaves the panel open.
+  These commands never hide the panel: when it shows that mode already (the launcher's Enter
+  pressed twice), nothing is sent.
+- The UI searches with the scope of its mode (`SearchRequest.scope`): `"apps"` in the launcher,
+  `"files"` in file mode. File mode marks the input with a "Files" / "파일" label and its own
+  placeholder, and until the query has 2 characters (when files are looked up) shows "Type to
+  search files." / "파일 이름을 입력하세요." instead of rows.
+- When the panel appears (from hidden, by any path: the shortcuts, the tray, a second launch, coming
+  back after a failed paste or window command) it switches the input source to
+  `Settings.inputSource`, and puts the previous one back when it hides (by any path). See _Input
+  source_.
 - Showing the panel also rebuilds the app index (and the Windows file index) in the background when it
   is older than 60 seconds. The index is first built at launch; searches made before it is ready simply
   have no app rows.
@@ -53,27 +81,72 @@ when the user opens it (the launcher's window commands still work).
 type Platform = "macos" | "windows" | "linux";
 type Locale = "en" | "ko";
 type ShortcutAction =
-  | "togglePanel" | "clipboardHistory"
-  | "windowLeftHalf" | "windowRightHalf" | "windowTopHalf" | "windowBottomHalf"
-  | "windowMaximize" | "windowCenter" | "windowNextDisplay";
-type PanelMode = "launcher" | "clipboard";
-type ResultKind = "command" | "app" | "file" | "script" | "quicklink" | "web";
-type SearchEngine = "google" | "naver" | "duckDuckGo" | "bing" | "custom" | "off";
+  | "togglePanel"
+  | "clipboardHistory"
+  | "fileSearch"
+  | "windowLeftHalf"
+  | "windowRightHalf"
+  | "windowTopHalf"
+  | "windowBottomHalf"
+  | "windowMaximize"
+  | "windowCenter"
+  | "windowNextDisplay"
+  | "windowTopLeftQuarter"
+  | "windowTopRightQuarter"
+  | "windowBottomLeftQuarter"
+  | "windowBottomRightQuarter"
+  | "windowFirstThird"
+  | "windowCenterThird"
+  | "windowLastThird"
+  | "windowFirstTwoThirds"
+  | "windowLastTwoThirds";
+type PanelMode = "launcher" | "files" | "clipboard";
+// Which providers a search asks: "apps" every provider but files (the launcher), "files" only
+// the file provider (file mode).
+type SearchScope = "apps" | "files";
+type ResultKind =
+  | "command"
+  | "app"
+  | "file"
+  | "script"
+  | "quicklink"
+  | "setting"
+  | "translate"
+  | "web";
+type Translator = "google" | "papago" | "deepl";
+type SearchEngine =
+  "google" | "naver" | "duckDuckGo" | "bing" | "custom" | "off";
+type Language = "system" | "en" | "ko";
 
-interface Settings {                  // persisted as settings.json in the app config dir
+interface Settings {
+  // persisted as settings.json in the app config dir
   version: 1;
-  shortcuts: {                        // Tauri accelerator strings; "" disables the shortcut
+  shortcuts: {
+    // Tauri accelerator strings; "" disables the shortcut
     togglePanel: string;              // default "CmdOrCtrl+Space" on macOS, "Alt+Space" elsewhere
     // Default "CmdOrCtrl+Shift+C" (⌘⇧C) on macOS, "Alt+Shift+V" elsewhere. Added in unit 3.
     clipboardHistory: string;
+    // Opens the panel in file mode. Default "CmdOrCtrl+Alt+Space" (⌥⌘Space) on macOS,
+    // "Alt+Shift+Space" elsewhere. Added after 0.1.0.
+    fileSearch: string;
     // Window management, added in unit 4. Defaults (macOS / elsewhere), see _Window management_:
-    windowLeftHalf: string;           // "Ctrl+Alt+Left"  / "Ctrl+Alt+Shift+Left"
-    windowRightHalf: string;          // "Ctrl+Alt+Right" / "Ctrl+Alt+Shift+Right"
-    windowTopHalf: string;            // "Ctrl+Alt+Up"    / "Ctrl+Alt+Shift+Up"
-    windowBottomHalf: string;         // "Ctrl+Alt+Down"  / "Ctrl+Alt+Shift+Down"
-    windowMaximize: string;           // "Ctrl+Alt+Enter" / "Ctrl+Alt+Shift+Enter"
-    windowCenter: string;             // "Ctrl+Alt+C"     / "Ctrl+Alt+Shift+Home"
+    windowLeftHalf: string;           // "CmdOrCtrl+Alt+Left"  / "Ctrl+Alt+Shift+Left"
+    windowRightHalf: string;          // "CmdOrCtrl+Alt+Right" / "Ctrl+Alt+Shift+Right"
+    windowTopHalf: string;            // "CmdOrCtrl+Alt+Up"    / "Ctrl+Alt+Shift+Up"
+    windowBottomHalf: string;         // "CmdOrCtrl+Alt+Down"  / "Ctrl+Alt+Shift+Down"
+    windowMaximize: string;           // "CmdOrCtrl+Alt+Enter" / "Ctrl+Alt+Shift+Enter"
+    windowCenter: string;             // "CmdOrCtrl+Alt+C"     / "Ctrl+Alt+Shift+Home"
     windowNextDisplay: string;        // "CmdOrCtrl+Ctrl+Alt+Right" (⌃⌥⌘→) / "Ctrl+Alt+Shift+PageDown"
+    // Quarters and thirds, added after 0.1.0 (⌥⌘ on macOS):
+    windowTopLeftQuarter: string;     // "CmdOrCtrl+Alt+U" / "Ctrl+Alt+Shift+F1"
+    windowTopRightQuarter: string;    // "CmdOrCtrl+Alt+I" / "Ctrl+Alt+Shift+F2"
+    windowBottomLeftQuarter: string;  // "CmdOrCtrl+Alt+J" / "Ctrl+Alt+Shift+F3"
+    windowBottomRightQuarter: string; // "CmdOrCtrl+Alt+K" / "Ctrl+Alt+Shift+F4"
+    windowFirstThird: string;         // "CmdOrCtrl+Alt+D" / "Ctrl+Alt+Shift+F5"
+    windowCenterThird: string;        // "CmdOrCtrl+Alt+F" / "Ctrl+Alt+Shift+F6"
+    windowLastThird: string;          // "CmdOrCtrl+Alt+G" / "Ctrl+Alt+Shift+F7"
+    windowFirstTwoThirds: string;     // "CmdOrCtrl+Alt+E" / "Ctrl+Alt+Shift+F8"
+    windowLastTwoThirds: string;      // "CmdOrCtrl+Alt+T" / "Ctrl+Alt+Shift+F9"
     // A file without one of the fields above (other than togglePanel) gets its default, or "" if
     // that key combination is already used by a shortcut in the file (or one filled in before it,
     // in the order above), so older files keep loading and keep their own shortcuts.
@@ -106,6 +179,26 @@ interface Settings {                  // persisted as settings.json in the app c
     // "custom" it must also be a valid web search template (see _Web search_).
     customUrl: string;
   };
+  // Added after 0.1.0. A file without it gets "en". The language of ratelpaw's own text (the
+  // panel, the settings window, the tray menu, dialog titles and the locale of every search);
+  // "system" follows the system's preferred languages (see _Windows_).
+  language: Language;
+  // Added after 0.1.0. A file without it gets null. The input source selected while the panel is
+  // open (see _Input source_), or null to leave it alone. 1..256 printable ASCII characters
+  // (U+0020..U+007E) without surrounding spaces; an id the computer no longer has is accepted
+  // (the switch is then skipped and the settings window warns).
+  inputSource: string | null;
+  // Added after 0.1.0. A file without it gets "google". The site `tr <text>` opens (see
+  // _Translation_); nothing is sent until the row is run.
+  translator: Translator;
+}
+
+interface InputSource {
+  // list_input_sources
+  id: string;                         // as Settings.inputSource; see _Input source_ for the forms
+  // The system's name for it, with control, format, line and paragraph separator characters
+  // removed and surrounding spaces trimmed, 1..100 characters (the id when nothing is left).
+  name: string;
 }
 
 interface Quicklink {
@@ -144,7 +237,10 @@ interface Bootstrap {
   // control (Cc), format (Cf: bidi marks, zero-width and tag characters, …), line separator
   // (Zl) and paragraph separator (Zp) characters spelled out as `\u{202e}`, so a name cannot
   // hide what it is. The set is listed explicitly (Unicode 17), the same in the UI and the log.
-  scriptsLeftOut: { fileName: string; reason: "outsideFolder" | "unsafeFile" | "unsafeFolder" }[];
+  scriptsLeftOut: {
+    fileName: string;
+    reason: "outsideFolder" | "unsafeFile" | "unsafeFolder";
+  }[];
   // How many entries were refused in all (at least scriptsLeftOut.length); past 50 the window
   // adds "and 7 more".
   scriptsLeftOutTotal: number;
@@ -160,6 +256,9 @@ interface SearchRequest {
   // the core cancels only searches with a smaller sequence (see _Searching_). A page starts at
   // its load time in ms × 1000, so a reloaded page starts above anything the previous one sent.
   sequence: number;
+  // The panel's mode: "apps" in the launcher, "files" in file mode. Required; anything else is
+  // rejected with `invalid_argument`.
+  scope: SearchScope;
 }
 
 interface SearchResult {
@@ -183,7 +282,8 @@ interface ResultArgument {
   value: string | null;
 }
 
-interface ScriptOutput {              // what an output-mode script answers (see _Script commands_)
+interface ScriptOutput {
+  // what an output-mode script answers (see _Script commands_)
   title: string;
   exitCode: number | null;            // null when stopped by the time limit or a signal
   timedOut: boolean;
@@ -207,7 +307,9 @@ interface SearchUpdated {
   query: string;                      // the query exactly as the UI sent it
 }
 
-interface PanelModePayload { mode: PanelMode; }   // panel-shown, panel-mode-requested
+interface PanelModePayload {
+  mode: PanelMode;
+} // panel-shown, panel-mode-requested
 
 interface ClipboardQuery {
   query: string;                      // at most 256 characters; "" lists everything
@@ -218,7 +320,8 @@ interface ClipboardItem {
   kind: "text" | "image";
   text: string | null;                // text items: the first 2000 characters
   textLength: number | null;          // text items: length in characters
-  image: {                            // image items
+  image: {
+    // image items
     // Thumbnail (at most 480 px a side): "ratelpaw-clip://localhost/<id>" (macOS) or
     // "http://ratelpaw-clip.localhost/<id>" (Windows); the browser preview also uses
     // "data:image/…". The UI rejects any other URL.
@@ -239,12 +342,16 @@ interface ClipboardPage {
 interface PasteOutcome {
   pasted: boolean;
   // Why the item was only copied: "accessibility" (macOS permission missing), "noTarget" (no app
-  // was in front before the panel opened) or "focusLost" (pasting failed after the panel closed,
-  // and the user had moved on to another app, so the panel stayed closed). null when pasted.
-  reason: "accessibility" | "noTarget" | "focusLost" | null;
+  // was in front before the panel opened) or "pasteFailed" (the previous app did not come back to
+  // the front, or the keystroke could not be sent). null when pasted. The panel is closed either
+  // way, and the UI shows nothing for it.
+  reason: "accessibility" | "noTarget" | "pasteFailed" | null;
 }
 
-interface IpcError { code: string; message: string; }   // rejected value of every command
+interface IpcError {
+  code: string;
+  message: string;
+} // rejected value of every command
 ```
 
 A non-empty shortcut must include at least one of Command/Super, Control or Option/Alt (`CmdOrCtrl`
@@ -276,9 +383,9 @@ Error codes: `invalid_settings` (also malformed or duplicate shortcuts), `invali
 `unknown_result`, `shortcut_unavailable`, `settings_save_failed`, `autostart_failed`, `window_failed`,
 `open_failed` (the OS refused to open or reveal an item, or it no longer exists),
 `clipboard_unavailable` (the history database could not be opened at launch), `clipboard_failed`
-(reading or changing the history, writing the clipboard or opening the Accessibility settings failed;
-also a paste whose keystroke could not be sent), `accessibility_required` (macOS: a window command
-needs the Accessibility permission), `window_command_failed` (the window could not be arranged; the
+(reading or changing the history, writing the clipboard or opening the Accessibility settings failed), `accessibility_required` (macOS: a window command
+needs the Accessibility permission; by the time the UI gets it, the core has hidden the panel and
+opened the Accessibility notice, so the UI shows nothing of its own), `window_command_failed` (the window could not be arranged; the
 message says why), `window_missed` (a window command failed after the panel had closed for it and
 the user had moved on to another app, so the panel stayed closed), `script_failed` (a script was
 refused or could not start, or a silent script failed or timed out; the message names the script and
@@ -298,22 +405,25 @@ app couldn't be used, anything else that no app could be chosen.
 | --- | --- | --- | --- |
 | `get_bootstrap` | – | `Bootstrap` | |
 | `search` | `{ request: SearchRequest }` | `SearchResponse` | Panel only (`invalid_argument` from other windows). See _Searching_. |
-| `run_result` | `{ id: string, argument?: string \| null }` | `ScriptOutput \| null` | Panel only. `invalid_argument` for a malformed id, an argument that is not a string of at most 1024 characters without control characters, or an argument the result does not take (see `ResultArgument`; a quicklink with `{query}` needs a non-blank one); `unknown_result` for an id that no recent `search` returned or that its provider no longer knows (an app that was removed, a file that is gone, a script no longer in the folder). Runs the result, counts the run for ranking, then hides the panel (except `builtin:clipboard-history`, which keeps it open and sends `panel-mode-requested`, and window commands and scripts, which decide themselves). On failure the panel stays open and the error is returned; for window commands see _Window management_, for scripts _Script commands_. Only an output-mode script answers with something other than null. |
+| `run_result` | `{ id: string, argument?: string \|null }` | `ScriptOutput \|null` | Panel only. `invalid_argument` for a malformed id, an argument that is not a string of at most 1024 characters without control characters, or an argument the result does not take (see `ResultArgument`; a quicklink with `{query}` needs a non-blank one); `unknown_result` for an id that no recent `search` returned or that its provider no longer knows (an app that was removed, a file that is gone, a script no longer in the folder). Runs the result, counts the run for ranking, then hides the panel (except `builtin:clipboard-history` and `builtin:file-search`, which keep it open and send `panel-mode-requested`, and window commands and scripts, which decide themselves). On failure the panel stays open and the error is returned; for window commands see _Window management_, for scripts _Script commands_. Only an output-mode script answers with something other than null. |
 | `reveal_result` | `{ id: string }` | – | Panel only. Same id rules as `run_result`; `invalid_argument` for a result that is not `revealable`. Shows the app, file or script selected in Finder (macOS) or Explorer (Windows), then hides the panel. Not counted for ranking. |
 | `hide_panel` | – | – | Hides the panel and gives focus back to the previous app. |
 | `save_settings` | `{ settings: Settings }` | `Settings` | Settings window only (`invalid_argument` from any other window: the panel has no reason to change the script folder). Validates, re-registers global shortcuts, applies launch at login, persists, emits `settings-changed`. Unchanged shortcuts that failed earlier are only retried and never fail the call, so saving unchanged settings is how the user retries. On a new or changed shortcut that cannot be registered: rejects with `shortcut_unavailable` and leaves the previous settings in force. |
 | `open_settings` | – | – | Hides the panel (keeping focus) and shows the settings window. |
 | `quit_app` | – | – | |
+| `list_input_sources` | – | `InputSource[]` | Settings window only (`invalid_argument` from any other). The input sources the panel can switch to now, in the system's order, at most 200, ids unique and valid for `Settings.inputSource` (others are left out). Read on the main thread; `open_failed` if that does not answer. Always `[]` on other platforms. See _Input source_. |
 | `clipboard_list` | `{ request: ClipboardQuery }` | `ClipboardPage` | Panel only. Items whose text or source app name contains the query (trimmed, NFC, case-insensitive), newest first. `clipboard_unavailable` if the database could not be opened. |
 | `clipboard_paste` | `{ id: string }` | `PasteOutcome` | Panel only. See _Pasting_. |
-| `clipboard_copy` | `{ id: string }` | – | Panel only. Puts the item on the clipboard, moves it to the top, then hides the panel and gives the previous app the focus back. |
 | `clipboard_delete` | `{ id: string }` | – | Panel only. Deletes the item from the database. |
 | `clipboard_clear` | – | – | Panel or settings window (`invalid_argument` from any other). Deletes every item and compacts the database file (`VACUUM`). Each window asks for confirmation in place first (never `window.confirm`); clearing from the settings window happens at once, not on Save. |
 | `set_clipboard_recording` | `{ enabled: boolean }` | `Settings` | Pauses (`false`) or resumes recording. Changes only `clipboard.enabled` (no shortcut or launch-at-login step runs), persists it and emits `settings-changed`; `settings_save_failed` if it cannot be written. While the settings are defaults standing in for an unusable file, it is not persisted (see above). |
 | `choose_script_folder` | – | `string \| null` | Settings window only. The core shows the system's folder dialog (attached to the settings window, starting in the folder in use) and answers with the folder picked, or null if cancelled. Nothing is saved: the form puts it in `scripts.folder` and saves it with the rest. A path that is not UTF-8 or breaks the `scripts.folder` rules is refused with `invalid_argument`. |
 | `choose_excluded_app` | – | `string \| null` | Settings window only. The core shows the system's file dialog for an app (macOS `.app`, starting in `/Applications`; Windows `.exe`) and answers with what `clipboard.excludedApps` holds for it: macOS the bundle's `CFBundleIdentifier` from `Contents/Info.plist` (read only if it is a regular file of at most 4 MiB, the app index's limit; opened without blocking, so a FIFO swapped in is refused rather than waited on), which must be reverse-DNS characters only (`A-Z a-z 0-9 . -`); Windows the file name, which must end in `.exe` (any characters before it; the UI's check matches line separators too). Either must also fit `excludedApps`. `invalid_argument` otherwise; null if cancelled. The UI accepts an answer that is either form. |
 | `open_script_folder` | – | – | Settings window only. Shows the script folder in use (not the form's unsaved one): macOS `open -R <folder>` (selected in its parent's Finder window), Windows `explorer.exe "<folder>"` (passed raw in quotes, since Explorer splits its command line on commas; a path holding `"` is refused, as for reveal), macOS with an argument list. It is never opened with its default handler, since a folder named `….app` would be launched. `open_failed` if it does not exist or cannot be shown. |
-| `request_paste_permission` | – | – | Panel only, and only when the user asks (a button in clipboard history, or next to a window command's `accessibility_required` error). Hides the panel (keeping focus), asks macOS for Accessibility (`AXIsProcessTrustedWithOptions` with the prompt, which also lists ratelpaw in the pane) and opens System Settings › Privacy & Security › Accessibility. Pasting and window commands share this permission. Does nothing on Windows. |
+| `accessibility_status` | – | `boolean` | Accessibility notice only (`invalid_argument` from any other window). Whether ratelpaw has the Accessibility permission now (`AXIsProcessTrusted`, never prompting); always true on Windows. |
+| `open_accessibility_settings` | – | – | Accessibility notice only, and only when the user asks ("Open System Settings"). Asks macOS for Accessibility like `request_paste_permission` (the prompt also lists ratelpaw in the pane) and opens System Settings › Privacy & Security › Accessibility (`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`); macOS may show its own Accessibility prompt on top. The notice stays open. `open_failed` if System Settings could not be opened, and always on other platforms (no permission is needed there). |
+| `close_permission_window` | – | – | Accessibility notice only. Closes the notice. |
+| `request_paste_permission` | – | – | Panel only, and only when the user asks (a button in clipboard history). Hides the panel (keeping focus), asks macOS for Accessibility (`AXIsProcessTrustedWithOptions` with the prompt, which also lists ratelpaw in the pane) and opens System Settings › Privacy & Security › Accessibility. Pasting and window commands share this permission. Does nothing on Windows. |
 
 The dialogs run in the core (`tauri-plugin-dialog`'s Rust API). No capability grants the plugin's
 own commands, so the web UI cannot open a dialog or browse the disk itself; it only receives the one
@@ -394,6 +504,11 @@ complete, is ignored.
 
 ### Searching
 
+- `SearchRequest.scope` picks the providers: `"apps"` asks every provider but files (built-in
+  commands, window commands, apps, settings panes, scripts, quicklinks, translation, web search), `"files"` only files (see
+  _Files_). Everything below holds for both; file mode simply has no other rows, no web search
+  items and no leading group. Only file search answers late, so only `"files"` answers are ever
+  incomplete. Both scopes share the `sequence` count and the remembered ids.
 - The query is trimmed, compared in Unicode NFC (macOS file names are often NFD) and case-insensitively.
   An empty query lists the built-in commands only.
 - Matching ranks an exact name over a prefix, a word prefix, a substring and scattered letters. It
@@ -406,6 +521,21 @@ complete, is ignored.
   which halves every 14 days without use. Usage never lifts a weaker match over a better one: for
   `safari`, Safari (exact) stays above a much-used Safari Technology Preview (prefix). Counts are kept per
   result id in `usage.json` in the app data directory (at most 2000 ids; nothing about the query).
+- Apps first: the best rows (by score plus usage, at most as many as fit) are taken first, whatever
+  their kind. Among them, when an app matches at least the start of its name or of a word in it
+  (word prefix or better, also when typed with the other keyboard layout; usage does not count toward this), a leading group comes before the
+  rest: those apps, any row whose title or keyword is exactly what was typed (in either layout), a quicklink
+  filled in by its keyword (`g rust`, see _Quicklinks_) and the translation row (`tr hello`, see
+  _Translation_); the user named the last three. Inside the
+  group, and among the rest, the order of score and usage stays. An app that only matches inside
+  a word or by scattered letters (`quit` in QuickTime Player) is ranked with the other rows by
+  score. So `sc` puts Screenshot above the screen saver command, `quit` keeps Quit ratelpaw (its
+  keyword) first, `settings` lists Open ratelpaw settings (keyword) then System Settings (a word)
+  then rows that merely start with the text, and many apps matching one letter never push out a
+  command that matches better. An empty query finds no app, so the list of built-in commands is
+  unchanged.
+- A run counts for ranking under its result id, except the translation row's (its key comes from
+  the typed text, which must not end up in `usage.json`).
 - Web search items (provider `web`) are not ranked: they follow every other row, in their own
   order, and get no usage boost. The other rows are cut so that the answer stays at 50 in all.
 - Every provider runs at once on its own thread with a time budget. A provider that misses it is left
@@ -441,6 +571,7 @@ complete, is ignored.
 | `builtin:restart` | Restart ratelpaw / ratelpaw 다시 시작 | restarts the app |
 | `builtin:quit` | Quit ratelpaw / ratelpaw 종료 | quits the app |
 | `builtin:clipboard-history` | Clipboard history / 클립보드 기록 | switches the panel to clipboard history (the panel stays open) |
+| `builtin:file-search` | Search files / 파일 검색 (subtitle "Find files by name" / "이름으로 파일 찾기"; keywords files, find, documents, 파일, 찾기, 문서) | switches the panel to file mode (the panel stays open); the way into file mode when the `fileSearch` shortcut is empty or unavailable |
 | `builtin:screen-saver` | Start screen saver / 화면 보호기 시작 | first checks that a screen saver exists (macOS: `ScreenSaverEngine.app`; Windows: `SCRNSAVE.EXE` under `HKCU\Control Panel\Desktop` or its policy key) and otherwise fails with `open_failed` while the panel stays open; then hides the panel giving the previous app the focus back, and starts the screen saver after 500 ms, so releasing Enter does not end it (macOS: `/usr/bin/open -a /System/Library/CoreServices/ScreenSaverEngine.app`; Windows: `WM_SYSCOMMAND` / `SC_SCREENSAVE` to the desktop window). A failure by then is only logged |
 
 Each one is found by its title in either language and by a few keywords (`settings`, `설정`, `quit`,
@@ -457,10 +588,19 @@ Each one is found by its title in either language and by a few keywords (`settin
 | `window:maximize` | Maximize Window / 창 최대화 |
 | `window:center` | Center Window / 창 가운데로 |
 | `window:next-display` | Move to Next Display / 다음 디스플레이로 이동 |
+| `window:top-left-quarter` | Top Left Quarter / 왼쪽 위 1/4 |
+| `window:top-right-quarter` | Top Right Quarter / 오른쪽 위 1/4 |
+| `window:bottom-left-quarter` | Bottom Left Quarter / 왼쪽 아래 1/4 |
+| `window:bottom-right-quarter` | Bottom Right Quarter / 오른쪽 아래 1/4 |
+| `window:first-third` | First Third / 첫 1/3 |
+| `window:center-third` | Center Third / 가운데 1/3 |
+| `window:last-third` | Last Third / 마지막 1/3 |
+| `window:first-two-thirds` | First Two Thirds / 첫 2/3 |
+| `window:last-two-thirds` | Last Two Thirds / 마지막 2/3 |
 
 Kind `command`, subtitle "Window management" / "창 관리", not revealable. Found by their titles in
-either language, a few keywords (`left`, `왼쪽`, `maximize`, `모니터`, …) and `window` / `창`, which
-lists all of them. An empty query does not list them. Running one is described under _Window
+either language, a few keywords (`left`, `왼쪽`, `maximize`, `모니터`, `quarter`, `1/4`, `third`,
+`1/3`, `2/3`, …) and `window` / `창`, which lists all of them. An empty query does not list them. Running one is described under _Window
 management_.
 
 ## Apps (provider `app`)
@@ -490,14 +630,15 @@ thumbnail scheme only (besides `self` and `data:`).
 
 ## Files (provider `file`)
 
-Id `file:<absolute path>`. Looked up only from 2 characters on; scores are halved so files rank below
-apps and commands that match as well, and among equal matches shallower paths come first. At most 30
+Searched only in the panel's file mode (`SearchRequest.scope` `"files"`, opened by the `fileSearch`
+shortcut or `builtin:file-search`); the launcher lists no files. Id `file:<absolute path>`. Looked up only from 2 characters on; better matches come first (the match levels of
+_Searching_), and among equal matches shallower paths come first. At most 30
 per query. Running opens the file with its default app; revealable. Hidden items, the insides of app
 bundles and `node_modules`/`__pycache__` folders are left out.
 
 - macOS: Spotlight (`MDQuery`, in-process; no `mdfind` process or shell) for names containing the
   query text literally (case-insensitive). Initial consonants and keyboard-layout readings are not
-  sent to Spotlight, so `ㄱㅅㄱ` or `rPtksrl` find apps and commands but no files. It searches the
+  sent to Spotlight, so `ㄱㅅㄱ` or `rPtksrl` find no files. It searches the
   visible folders in the home folder except `~/Library`, plus iCloud Drive; files directly in `~`
   itself are not searched. The query text is escaped for Spotlight's query language. It stops after
   1000 matches, after 1.2 s, or as soon as a newer search starts.
@@ -518,6 +659,8 @@ Keys are matched by physical key (`KeyboardEvent.code`), so they work with Korea
 | `⌘Enter` (macOS), `Ctrl+Enter` or `Alt+Enter` (Windows) | Show the selected app, file or script in Finder/Explorer (`reveal_result`); nothing for commands. The footer shows the key while the selected row is revealable. |
 | `Tab` | Type the selected result's argument (a script with `@ratelpaw.argument`, a quicklink with `{query}`), when the selected row answers the current query and takes one; the footer then shows the key. Otherwise `Tab` and `Shift+Tab` are left to the browser and move the focus, except that `Tab` while the rows for a typed (non-empty) query are still loading waits for them, like `Enter`, and then types the argument of the row it means if that row takes one. |
 | `Esc` | Hide the panel (`hide_panel`) |
+
+File mode uses the same keys (files take no argument, so `Tab` only moves the focus there).
 
 `Enter` on a result whose argument is `required` and has no `value` also opens the argument field
 instead of running it. A result with a `value` (`g rust`) runs with it at once.
@@ -684,7 +827,8 @@ placeholder: "Query" / "검색어", required: true, value }`; one without has no
 - `<keyword> <query>` (the keyword in any case, a space, then anything) offers that keyword's link
   with `value` set to the rest of the query as typed, ranked just below an exact title match, so a
   command, app or file named exactly what was typed stays first (usage still lifts what the user
-  runs often). `Enter` opens it at once. Links without `{query}`, and a query holding a control
+  runs often). When the query also finds an app that leads, the filled-in link stays in the
+  leading group with it (see _Searching_). `Enter` opens it at once. Links without `{query}`, and a query holding a control
   character (a tab), have no such form.
 - Opening: `{query}` is replaced by the argument encoded as a URL component (as JavaScript's
   `encodeURIComponent`: everything but letters, digits and `-_.!~*'()` becomes `%XX` of its UTF-8
@@ -699,9 +843,10 @@ placeholder: "Query" / "검색어", required: true, value }`; one without has no
   query can never choose one. Other schemes (`file:`, `javascript:`, app schemes) are refused when
   the settings are validated: a custom scheme hands the text to whatever app registered it, which
   can start local actions. Allowing chosen ones explicitly is left for later.
-- There is no default quicklink. Opening a quicklink and running a web search item (see _Web
-  search_) are the app's only network use, and only the user starts them: nothing is sent while
-  typing.
+- There is no default quicklink. Opening a quicklink, running a web search item (see _Web
+  search_) and running a translation row (see _Translation_: the text goes to the site chosen in
+  `Settings.translator` and is not stored) are the app's only network use, and only the user
+  starts them: nothing is sent while typing.
 - The settings window lists the quicklinks and can add, edit, remove and reorder them (the order
   is the order of `Settings.quicklinks`). Edits are checked against the rules above before they
   reach the list and are saved with the rest of the form.
@@ -770,6 +915,85 @@ rules (a) to (c) after `search`).
     matched against each browser's `Capabilities\URLAssociations\https`, else against the
     executable of that ProgId's own `shell\open\command`. No icons yet.
 
+## Translation (provider `translate`)
+
+`tr <text>` or `번역 <text>` (also `ㅅㄱ <text>`: `tr` typed with the Korean layout on) in the
+launcher offers one row, kind `translate`, under the heading "Translate" / "번역": title
+"Translate: <text>" / "번역: <text>", subtitle the site and the direction, e.g. "Google 번역 · 한국어 →
+영어" or "Google Translate · Detect language → Korean". The keyword is compared case-insensitively
+and must be followed by whitespace and some text (without control characters); the keyword alone
+offers nothing. The query limit (256 characters) bounds the text. The row leads like a quicklink
+filled in by its keyword (see _Searching_), and running it is not counted for ranking.
+
+- Direction: text holding Hangul is translated into English, anything else into Korean. Google and
+  Papago are told to detect the source (`auto`); the DeepL link names one, so it is guessed: `ko`
+  for Hangul, `en` otherwise (other languages then rely on DeepL correcting it). The subtitle names
+  Korean as the source for Hangul text even where the site detects it.
+- URLs, with the text percent-encoded as a URL component (like `encodeURIComponent`: a space is
+  `%20`, and `/`, `#`, `&`, `?`, `=` are encoded, so they stay part of the text, also in DeepL's
+  fragment):
+  - Google: `https://translate.google.com/?sl=auto&tl=<en|ko>&text=<text>&op=translate`
+  - Papago: `https://papago.naver.com/?sk=auto&tk=<en|ko>&st=<text>`
+  - DeepL: `https://www.deepl.com/translator#<ko|en>/<en|ko>/<text>`
+- As with web search, the URL is built when the row is shown and bound to its key (a hash of the
+  URL); running it opens exactly that URL with the system's default browser (checked again as an
+  `http`/`https` link first), whatever the settings are by then. Nothing is sent before the row is
+  run.
+- A user's quicklink keeps its keyword: when a quicklink with `{query}` has the keyword typed
+  (compared like quicklink keywords), no translation row is offered and the quicklink, filled in by its keyword, is the one that runs. A
+  quicklink without `{query}` does not take a keyword this way. Quicklink keywords are matched
+  without layout conversion, so a link named `tr` does not take `ㅅㄱ`, which still translates.
+
+## Settings panes (provider `setting`)
+
+A curated list of the system's settings pages, kind `setting`, under the heading "System Settings"
+/ "시스템 설정" (macOS) or "Settings" / "설정" (Windows). Found by the English or Korean title or a
+keyword in either language (e.g. Wi-Fi: wifi, wireless, 와이파이, 무선; Displays: display, monitor,
+resolution, 모니터, 해상도), with the usual matching (initial consonants, the other keyboard layout);
+titled in `Settings.language`. An empty query lists none. Rows rank by score with the others; apps
+that match well lead (see _Searching_), and a pane named exactly what was typed joins them.
+
+Running a row hands its fixed URI to the OS opener (macOS `open -u <uri>`, Windows
+`ShellExecuteW`), never to a browser; the UI only sends the result id, so nothing else can be
+opened. The panel then hides without giving the previous app the focus back (System Settings takes
+it).
+
+- macOS (System Settings, macOS 13 and later): `x-apple.systempreferences:` alone (System Settings
+  itself) and `x-apple.systempreferences:<id>` for: Wi-Fi `com.apple.wifi-settings-extension`,
+  Bluetooth `com.apple.BluetoothSettings`, Network `com.apple.Network-Settings.extension`, Displays
+  `com.apple.Displays-Settings.extension`, Sound `com.apple.Sound-Settings.extension`, Notifications
+  `com.apple.Notifications-Settings.extension`, Focus `com.apple.Focus-Settings.extension`, Screen
+  Time `com.apple.Screen-Time-Settings.extension`, General
+  `com.apple.systempreferences.GeneralSettings`, Appearance `com.apple.Appearance-Settings.extension`,
+  Accessibility `com.apple.Accessibility-Settings.extension`, Control Center
+  `com.apple.ControlCenter-Settings.extension`, Siri `com.apple.Siri-Settings.extension`, Spotlight
+  `com.apple.Spotlight-Settings.extension`, Privacy & Security
+  `com.apple.settings.PrivacySecurity.extension`, Desktop & Dock `com.apple.Desktop-Settings.extension`,
+  Wallpaper `com.apple.Wallpaper-Settings.extension`, Battery `com.apple.Battery-Settings.extension`,
+  Lock Screen `com.apple.Lock-Screen-Settings.extension`, Touch ID & Password
+  `com.apple.Touch-ID-Settings.extension`, Users & Groups `com.apple.Users-Groups-Settings.extension`,
+  Internet Accounts `com.apple.Internet-Accounts-Settings.extension`, Game Center
+  `com.apple.Game-Center-Settings.extension`, Game Controllers
+  `com.apple.Game-Controller-Settings.extension`, Wallet & Apple Pay `com.apple.WalletSettingsExtension`,
+  Keyboard `com.apple.Keyboard-Settings.extension`, Mouse `com.apple.Mouse-Settings.extension`,
+  Trackpad `com.apple.Trackpad-Settings.extension`, Printers & Scanners
+  `com.apple.Print-Scan-Settings.extension`, Date & Time `com.apple.Date-Time-Settings.extension`,
+  Language & Region `com.apple.Localization-Settings.extension`, Sharing
+  `com.apple.Sharing-Settings.extension`, AirDrop & Handoff `com.apple.AirDrop-Handoff-Settings.extension`,
+  Software Update `com.apple.Software-Update-Settings.extension`, Storage `com.apple.settings.Storage`,
+  Startup Disk `com.apple.Startup-Disk-Settings.extension`, Time Machine
+  `com.apple.Time-Machine-Settings.extension`, Login Items & Extensions
+  `com.apple.LoginItems-Settings.extension`, Transfer or Reset
+  `com.apple.Transfer-Reset-Settings.extension`, Family `com.apple.Family-Settings.extension`, About
+  `com.apple.SystemProfiler.AboutExtension`. Each id is the bundle id of an extension in
+  `/System/Library/ExtensionKit/Extensions` (checked on macOS 27).
+- Windows: `ms-settings:` (Settings itself) and `ms-settings:<page>` for network-wifi, bluetooth,
+  network-status, display, nightlight, sound, notifications, powersleep, batterysaver,
+  storagesense, multitasking, clipboard, about, personalization-background, colors, lockscreen,
+  taskbar, appsfeatures, defaultapps, startupapps, yourinfo, signinoptions, otherusers,
+  emailandaccounts, dateandtime, regionlanguage, typing, mousetouchpad, devices-touchpad, printers,
+  gaming-gamebar, easeofaccess, privacy, windowsdefender and windowsupdate.
+
 ## Clipboard history
 
 The default `clipboardHistory` shortcut is ⌘⇧C on macOS (a few apps bind it, such as Chrome
@@ -828,7 +1052,7 @@ clipboard shortcut is unavailable; the `builtin:clipboard-history` command still
 - Copying content that is already stored (same text, or byte-identical image data as found on the
   clipboard, compared before decoding) moves that item to the top instead of adding another; its
   source app becomes the latest one.
-- What ratelpaw itself puts on the clipboard (`clipboard_paste`, `clipboard_copy`) is recognized by
+- What ratelpaw itself puts on the clipboard (`clipboard_paste`) is recognized by
   the change count it produced and only moves the existing item to the top.
 - Clipboard content is never written to the log.
 
@@ -886,30 +1110,27 @@ deleted item does not stay in the web view's cache. The panel's CSP allows image
 
 ### Pasting
 
-`clipboard_paste` puts the item on the clipboard first (a failure is returned and the panel stays
-open), then:
+`clipboard_paste` puts the item on the clipboard first and moves it to the top, then pastes it into
+the previous app. Once the item is on the clipboard the panel closes whatever happens, giving the
+previous app the focus back; an item that could only be copied is on the clipboard for the user to
+paste, and the UI shows nothing about it. The core logs why:
 
+- Copying fails (the item is gone, or the clipboard cannot be written; rarely, the clipboard was written but the
+  history could not be updated): the error is logged and returned and the panel stays open. Clipboard history shows it as an alert
+  ("Couldn't put the item on the clipboard. <message>" / "항목을 클립보드에 넣지 못했습니다.
+  <message>") and keeps the list.
 - macOS without Accessibility (`AXIsProcessTrusted`, checked on every call, never prompting; the
   same permission also lets ratelpaw move other apps' windows, see _Window management_): the
-  panel stays open and the answer is `{ pasted: false, reason: "accessibility" }`. The UI says the
-  item was copied and must be pasted by hand, and offers a button for `request_paste_permission`.
-- No app was in front before the panel opened: the panel stays open, `reason: "noTarget"`.
+  answer is `{ pasted: false, reason: "accessibility" }`. Clipboard history's footer says `↵` only
+  copies until the permission is granted and offers a button for `request_paste_permission`.
+- No app was in front before the panel opened: `reason: "noTarget"`.
 - Otherwise the panel hides, the previous app gets the focus back, and once it is in front (within
   1 s) the core presses ⌘V (macOS, a Quartz keyboard event; needs Accessibility) or Ctrl+V (Windows,
   `SendInput`). Just before the keystroke the core checks again that the previous app is in front.
   If the app does not come back in time, another app came to the front, or the keystroke cannot be
-  sent, the item stays on the clipboard and:
-  - if ratelpaw or the previous app is in front, the panel is shown again as it was (no
-    `panel-shown`, so the UI keeps its view and shows the error) and the call fails with
-    `clipboard_failed`;
-  - otherwise the user has moved on and the panel does not take the focus from them: it stays
-    hidden, the reason is logged, and the answer is `{ pasted: false, reason: "focusLost" }`. The
-    UI says the item was copied but not pasted the next time the panel opens.
-
-The UI ties each paste answer to the clipboard-history session that asked for it (one view, from
-opening until the panel is reopened or the mode changes). If that session is still open the answer
-shows there; otherwise it shows at once in the panel's current view (the launcher's footer or
-clipboard history), and `focusLost` at the next opening.
+  sent, the item stays on the clipboard, the panel stays hidden and the answer is
+  `{ pasted: false, reason: "pasteFailed" }`. If the panel cannot even be hidden this way, the
+  answer is the same and the core still tries to close it plainly (best effort, logged).
 
 ⌘V is sent as the V key of the ANSI layout, so with a layout that moves V (Dvorak) it is not ⌘V.
 Windows cannot send keystrokes to apps running as administrator.
@@ -919,11 +1140,10 @@ Windows cannot send keystrokes to apps running as administrator.
 | Key | Action |
 | --- | --- |
 | `↑` / `↓` | Move the selection (wraps around) |
-| `Enter` | Paste the selected item into the previous app (`clipboard_paste`) |
-| `⌘Enter` (macOS), `Ctrl+Enter` or `Alt+Enter` (Windows) | Copy only (`clipboard_copy`) |
+| `Enter` | Paste the selected item into the previous app (`clipboard_paste`) and close the panel; without the permission or an app to paste into, copy it and close |
 | `⌘⌫` (macOS), `Ctrl+Backspace` or `Alt+Backspace` (Windows) | Delete the selected item |
 | `⌘⇧⌫` (macOS), `Ctrl+Shift+Backspace` or `Alt+Shift+Backspace` (Windows) | Clear all, after a confirmation in the panel (Cancel is focused; `Esc` cancels) |
-| `Esc`, or `⌫` on an empty input | Back to the launcher |
+| `Esc` | Close the panel (`hide_panel`), giving the previous app the focus back |
 
 Keys are matched by physical key and follow the IME rules of the launcher. Until the rows for the
 current query (after the latest reload) have arrived, `Enter` and the other item keys wait and act on
@@ -932,19 +1152,43 @@ This includes keys typed ahead after the `clipboardHistory` shortcut opened the 
 first rows arrive. When the view was opened from the launcher (by `builtin:clipboard-history`, or the
 shortcut while the launcher is shown), item keys pressed before the first rows arrive or within
 400 ms of opening are dropped instead, so the launcher's Enter pressed twice does not paste. The
-auto-repeat of a held `Enter` or `⌫` is ignored. A key typed ahead after the shortcut acts on the
+auto-repeat of a held `Enter`, `⌘⌫` or `⌘⇧⌫` (`Ctrl`/`Alt` on Windows) is ignored. There is no
+copy-only key, and no way back to the launcher from the view (`⌫` on an empty input does nothing);
+the `togglePanel` or `fileSearch` shortcut switches modes (see _Panel behaviour_). An `Enter` pressed
+mid-syllable pastes once the IME has committed the text, and closes the panel too. A key typed ahead after the shortcut acts on the
 selection when the rows arrive, which is the first row (the newest item). The list, preview and buttons also work with the
 mouse.
 
 ## Window management
 
 Arranges the focused window of an app: the left, right, top or bottom half of the display's visible
-area, the whole visible area (maximize; not the native full screen), centred (same size, shrunk to
-the visible area if larger), or the next display (same position and size relative to the visible
-area). The visible area leaves out the menu bar and Dock (macOS `NSScreen.visibleFrame`) or the
-taskbar (Windows `rcWork`). A window is on the display it overlaps most (the nearest one if it
-overlaps none); "next" goes through the displays left to right (top to bottom for a column) and
-wraps around. Edges are rounded to whole device pixels, so two halves meet without a gap.
+area, a quarter (top left, top right, bottom left, bottom right), a third (first, center, last) or
+two thirds (first, last), the whole visible area (maximize; not the native full screen), centred
+(same size, shrunk to the visible area if larger), or the next display (same position and size
+relative to the visible area). The visible area leaves out the menu bar and Dock (macOS
+`NSScreen.visibleFrame`) or the taskbar (Windows `rcWork`). A window is on the display it overlaps
+most (the nearest one if it overlaps none); "next" goes through the displays left to right (top to
+bottom for a column) and wraps around. Edges are rounded to whole device pixels, so two halves, or a
+third and the two thirds beside it, meet without a gap.
+
+Thirds depend on the shape: on a visible area at least as wide as it is tall they are columns (first =
+left), on a taller one (a display turned on its side) rows (first = top). Halves and quarters keep
+their sides whatever the shape.
+
+### Repeating a half
+
+Pressing a half's global shortcut again changes its size: left half → left 2/3 →
+left 1/3 → left half, and the same for the right, top and bottom halves along their side. A press
+counts as a repeat only when the last window arrangement ratelpaw made was the same preset, on the
+same window, and that window's frame is still the one the arrangement left it with (read back
+after it was applied, within 1 point or pixel). Anything else starts at 1/2: another preset in
+between, another window, a window moved or resized by hand, or a failed arrangement (which is
+forgotten). There is no time limit. A launcher command always places 1/2 but is remembered, so the
+shortcut pressed afterwards continues with 2/3; a shortcut pressed while the panel is in front
+cycles like any other press. "The same window" is macOS the app's process id and the
+`AXUIElement`'s `CFHash` (which agrees with `CFEqual`), Windows the window handle and its process
+id. Arrangements run one at a time, so presses in quick succession each see what the previous one
+left. The memory lives in the core only and is lost when ratelpaw quits.
 
 ### Which window
 
@@ -968,14 +1212,22 @@ wraps around. Edges are rounded to whole device pixels, so two halves meet witho
 
 ### Steps and failures
 
-1. macOS without Accessibility (`AXIsProcessTrusted`, checked every time, never prompting):
-   `accessibility_required`. The panel says so and offers a button for `request_paste_permission`.
+1. macOS without Accessibility (`AXIsProcessTrusted`, checked every time, never prompting): the
+   core opens the Accessibility notice (see _Accessibility notice_), hides the panel (keeping the
+   focus where it is, on the notice) and answers `accessibility_required`; the UI adds nothing. If
+   the notice cannot be opened, the panel stays open and the call fails with
+   `window_command_failed` and the same reason instead. When macOS refuses with "API disabled"
+   although `AXIsProcessTrusted` says ratelpaw is trusted (typically a stale entry after a new
+   build was installed), the notice would only say "Allowed" and close, so the core reports an
+   ordinary `window_command_failed` instead, whose message says to remove ratelpaw with − and add
+   it again with +.
 2. Launcher command: while the panel is still open, the core checks that there is a window and
    that the preset can apply: no app was in front, no focused window, a full-screen or minimized
    window, a sheet or other non-standard window (macOS role other than `AXWindow`, or subrole
-   `AXSystemDialog`), a half or maximize for a dialog (macOS subrole `AXDialog`, Windows class
-   `#32770`; dialogs may only be centred or moved to the next display), a window whose position
-   cannot be set, a half or maximize for a window whose size cannot be set, a frame that is not
+   `AXSystemDialog`), a half, quarter, third or maximize for a dialog (macOS subrole `AXDialog`,
+   Windows class `#32770`; dialogs may only be centred or moved to the next display), a window
+   whose position cannot be set, a preset that resizes for a window whose size cannot be set, a
+   frame that is not
    finite or has no size, or "next display" with one display fail with `window_command_failed` and
    the panel stays open with the reason. Windows also refuses the desktop, taskbar and other shell
    surfaces, tool windows (`WS_EX_TOOLWINDOW` without `WS_EX_APPWINDOW`), and windows the system reports as hung
@@ -1004,8 +1256,31 @@ wraps around. Edges are rounded to whole device pixels, so two halves meet witho
 
 A global shortcut that fails (any of the reasons above) opens the panel (`panel-shown` with the
 launcher) and then sends `window-command-failed` with the error, so the failure is seen. The
-panel shows it in its footer (in clipboard history too, when the panel was already in front), with
-the Accessibility button for `accessibility_required`.
+panel shows it in its footer (in clipboard history too, when the panel was already in front).
+Without Accessibility it opens the Accessibility notice instead (hiding the panel if it was in
+front) and sends nothing to the panel; only if the notice cannot be opened does the panel show the
+reason as `window_command_failed`.
+
+### Accessibility notice
+
+The `permission` window (macOS; the permission is never missing elsewhere). It follows
+`Settings.language` (on `get_bootstrap` and every `settings-changed`, like the other pages) and the
+system's light or dark appearance, with the settings window's colours and buttons. It shows:
+
+- the title "Allow ratelpaw to move windows" / "ratelpaw가 창을 옮기도록 허용해 주세요";
+- why: window shortcuts and commands move other apps' windows, which macOS allows only for apps
+  turned on under Privacy & Security › Accessibility;
+- "Open System Settings" / "시스템 설정 열기" (focused; `open_accessibility_settings`);
+- the note "If ratelpaw is already on the list but still can't, remove it with − and add the
+  ratelpaw app again with + (needed after installing a new build)." (Korean alike);
+- "Close" / "닫기" (`close_permission_window`).
+
+While open it asks `accessibility_status` at once and then every second (a failed check is logged
+and tried again). Once the permission is granted it stops asking, shows "Allowed. You can move
+windows now." / "허용되었습니다. 이제 창을 옮길 수 있습니다." in place of the explanation and button,
+and closes itself 1.5 s later. Closing the window stops the checks. Opening it again while it is
+open brings it to the front; opening is serialized, so two quick presses create one notice. The window command that needed the permission is not run again;
+the user repeats it. Pasting keeps its own guidance in clipboard history (see _Pasting_).
 
 ### Shortcuts
 
@@ -1013,14 +1288,23 @@ One global shortcut per preset (`Settings.shortcuts.window*`), registered like t
 that cannot be registered is listed in `unavailableShortcuts` and explained in the settings window
 (the launcher commands still work).
 
-- macOS defaults: ⌃⌥←/→/↑/↓ for the halves, ⌃⌥↩ maximize, ⌃⌥C center, ⌃⌥⌘→ next display. macOS may not detect conflicts with other
-  window-management apps, and both apps may respond; the settings window names the known ones
-  that are running (`Bootstrap.windowManagers`). VoiceOver uses ⌃⌥ with the arrows while it is on.
-- Windows defaults: Ctrl+Alt+Shift with ←/→/↑/↓, Enter (maximize), Home (center) and PageDown
-  (next display). Win+arrows are the system's Snap keys; Ctrl+Alt is AltGr on many layouts, so
-  only keys that type no character are used; Shift keeps them clear of the Ctrl+Alt+arrow keys
-  some graphics drivers use to rotate the screen. Visual Studio Code's column selection
-  (Ctrl+Shift+Alt+arrows) is taken over while ratelpaw runs.
+- macOS defaults: ⌥⌘. ⌥⌘←/→/↑/↓ for the halves, ⌥⌘↩ maximize, ⌥⌘C center,
+  ⌃⌥⌘→ next display, ⌥⌘U/I/J/K for the top left, top right, bottom left and bottom right quarters,
+  ⌥⌘D/F/G for the first, center and last thirds, ⌥⌘E/T for the first and last two thirds. Being
+  global, they take these keys from other apps while ratelpaw runs (⌥⌘←/→ switches tabs in Chrome
+  and VS Code, ⌥⌘I/J and ⌥⌘C open Chrome's developer tools, ⌥⌘U shows its page source, ⌥⌘F is find and
+  replace in many editors). ⌥⌘D is also the system's Dock show/hide shortcut; macOS registers it
+  for ratelpaw anyway, so it is not listed in `unavailableShortcuts`. macOS may not detect conflicts with window-management apps, and both
+  apps may respond; the settings window names the known ones that are running
+  (`Bootstrap.windowManagers`).
+- Windows defaults: Ctrl+Alt+Shift with ←/→/↑/↓, Enter (maximize), Home (center), PageDown
+  (next display), F1–F4 (quarters, in the order above), F5–F7 (thirds) and F8–F9 (two thirds).
+  Win+arrows are the system's Snap keys; Ctrl+Alt is AltGr on many layouts, and AltGr+Shift with a
+  letter types a character on some of them, so only keys that type no character are used (no
+  letters); Shift keeps them clear of the Ctrl+Alt+arrow keys some graphics drivers use
+  to rotate the screen. The numeric keypad is avoided: with Num Lock on, Shift turns its keys into
+  Home, End and the arrows. Visual Studio Code's column selection (Ctrl+Shift+Alt+arrows) is taken
+  over while ratelpaw runs.
 
 ### Coordinates
 
@@ -1030,12 +1314,65 @@ against the primary display's height. Displays to the left of or above the prima
 coordinates. Windows: physical pixels of the virtual screen; ratelpaw is per-monitor DPI aware, so
 windows on monitors with different scales are measured in the same pixels.
 
+## Input source
+
+`Settings.inputSource` names the input source the panel types with. The core keeps one remembered
+source (or none) and acts on the main thread, in the order the panel is shown and hidden:
+
+- When the panel appears (it was hidden), after it has the focus and only if it is still visible
+  then: if the setting is not null, the source in use is remembered (unless one is remembered
+  already, so a reopening without a hide never remembers the panel's own source), and the chosen
+  one is selected if it differs. A source already in use is remembered without selecting anything.
+  A chosen source that is not available, a source in use that cannot be read, or a refused
+  selection changes nothing and remembers nothing (logged).
+- When the panel hides, by any path (Esc, the toggle shortcut, a result that ran, a paste, a window
+  command, opening settings, losing focus): if a source is remembered, it is selected again if it
+  is not in use, even if the user changed the source while the panel was open, and forgotten. This
+  is scheduled before the previous app gets the focus back. With the setting null nothing is
+  remembered, so nothing is restored.
+- When the app exits (Quit, Restart, the tray's Quit) the remembered source is put back the same
+  way, at once on the main thread (`RunEvent::Exit`). Taking the remembered source forgets it, so it
+  is restored once whichever comes first.
+
+Platforms:
+
+- macOS: Text Input Sources (`TISCreateInputSourceList` of enabled sources, kept when the category
+  is `kTISCategoryKeyboardInputSource` and `kTISPropertyInputSourceIsSelectCapable` is true, so an
+  input method with modes lists its modes; `kTISPropertyInputSourceID` is the id,
+  `kTISPropertyLocalizedName` the name; `TISCopyCurrentKeyboardInputSource`,
+  `TISSelectInputSource`). Input sources are system-wide (unless the user turned on _Automatically
+  switch to a document's input source_), so the switch applies to every app until the panel hides.
+- Windows (experimental, never run on Windows): the intent is to switch the panel's own window only
+  (the layout of the main thread, which owns it, and the IME mode of its input context) and to put
+  back only those. Whether this reaches the panel's text field is unverified: the web view's input
+  window belongs to the WebView2 browser process, whose thread and input context are not the
+  panel's. Whether other apps are affected is unverified too: since Windows 8 the input method is
+  shared by all apps unless the user turns on per-app input methods, so the switch may apply
+  everywhere until the panel hides. Ids:
+  - `hkl:<8 lower-case hex digits>`: a keyboard layout, the low 32 bits of its `HKL` from
+    `GetKeyboardLayoutList` (`hkl:04090409`, US English). Named by the language's localized display
+    name (`LOCALE_SLOCALIZEDDISPLAYNAME`), with the hex digits added for a layout that is not the
+    language's default one.
+  - A Korean layout (primary language 0x12) is listed as its IME's two modes instead:
+    `hkl:<hex>:hangul` ("한국어 (한글)", `IME_CMODE_NATIVE` on) and `hkl:<hex>:alpha` ("한국어 (영문)",
+    off). Any other suffix, a mode on a non-Korean layout or a Korean layout without a mode is not an
+    id of this form.
+  - Selecting: `ActivateKeyboardLayout` with the installed layout, then for a Korean mode
+    `ImmSetOpenStatus` and `ImmSetConversionStatus` on the panel window's input context, changing
+    only the `IME_CMODE_NATIVE` bit. The source in use is `GetKeyboardLayout(0)` plus that bit.
+- Other platforms: nothing is listed or switched.
+
 ## Settings window
 
 One scrolling page with a sidebar of links to its sections (the one at the top of the window is marked), in this order. Everything except clearing clipboard
 history and showing the script folder is saved with the form's Save button.
 
-- **General**: launch at login.
+- **General**: launch at login; **Language** (_System language_ / _시스템 언어_ in the window's
+  language, then _English_ and _한국어_, each in its own language); **Input source when the panel
+  opens**: _Don't change_ (null) and the sources of `list_input_sources`. A stored source the list
+  does not have is still shown ("… (not available)") with a warning that the switch is skipped;
+  while the list loads or if it fails, the stored id is shown as it is (a failure says so).
+  The window's own language follows the saved setting, not the unsaved choice.
 - **Shortcuts**: all nine global shortcuts. Each field records a key combination by physical key;
   ✕ disables it and the reset button puts back the platform's default. A shortcut in
   `unavailableShortcuts` shows why and how to free it (Spotlight for ⌘Space); running window
@@ -1057,7 +1394,8 @@ history and showing the script folder is saved with the form's Save button.
   the top of the window.
 - **Web search**: the engine (Google, Naver, DuckDuckGo, Bing, Custom URL or Off). Custom URL shows
   a field for the template, checked as you type; Save sends nothing while the custom engine is
-  chosen and its URL is not valid.
+  chosen and its URL is not valid. Below it, **Translation site** (`translator`: Google Translate /
+  Google 번역, Papago / 파파고, DeepL) with a hint on `tr` and `번역`.
 - **About**: the version (from `package.json`, kept equal to `tauri.conf.json` and `Cargo.toml` by
   a test) and the MIT license.
 

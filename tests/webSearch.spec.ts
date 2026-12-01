@@ -2,7 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   found,
   isMac,
+  composeSyllable,
+  endComposition,
   openPanel,
+  pressComposingEnter,
   pressPhysical,
   snapshot,
   webRows,
@@ -31,7 +34,6 @@ test("web search items follow the other results, under a heading", async ({
   const options = page.getByRole("option");
   await expect(options).toHaveText([
     /^Safari/,
-    /safari-bookmarks\.html/,
     /Search “safari” · Safari.*Google.*Web/,
     /Search “safari” · Firefox/,
     /Search “safari” · Google Chrome/,
@@ -47,7 +49,7 @@ test("web search items follow the other results, under a heading", async ({
     /^data:image\/svg\+xml,/,
   );
   // They are numbered with the rest.
-  const key = (await isMac(page)) ? "⌘3" : "Ctrl+3";
+  const key = (await isMac(page)) ? "⌘2" : "Ctrl+2";
   await expect(webRows(page).first()).toContainText(key);
 });
 
@@ -88,79 +90,6 @@ test("a quick-run key picks a browser, which then comes first among the others",
     /Google Chrome/,
     /Firefox/,
   ]);
-});
-
-test("Enter on the default browser's item searches at once, before late files", async ({
-  page,
-}) => {
-  await page.evaluate(() => window.__ratelpawFake?.setFileDelay(500));
-  await page.keyboard.type("report");
-  await expect(webRows(page)).toHaveCount(3);
-  await expect(found(page)).toHaveCount(0);
-  await expect(webRows(page).first()).toHaveAttribute("aria-selected", "true");
-  // The item on screen is what runs: no waiting for the files.
-  await page.keyboard.press("Enter");
-  await expect
-    .poll(async () => (await snapshot(page)).webSearches)
-    .toEqual([{ browser: "com.apple.Safari", url: google("report") }]);
-  // Rows that come in later never run in its place.
-  await page.waitForTimeout(800);
-  const after = await snapshot(page);
-  expect(after.ran).toHaveLength(1);
-  expect(after.webSearches).toHaveLength(1);
-});
-
-test("Enter on a browser chosen while files are still coming runs it at once", async ({
-  page,
-}) => {
-  await page.evaluate(() => window.__ratelpawFake?.setFileDelay(800));
-  await page.keyboard.type("report");
-  await expect(webRows(page)).toHaveCount(3);
-  await page.keyboard.press("ArrowDown");
-  await expect(webRows(page).nth(1)).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("Enter");
-  await expect
-    .poll(async () => (await snapshot(page)).webSearches)
-    .toEqual([{ browser: "org.mozilla.firefox", url: google("report") }]);
-  await page.waitForTimeout(1200);
-  const after = await snapshot(page);
-  expect(after.ran).toHaveLength(1);
-  expect(after.webSearches).toHaveLength(1);
-});
-
-test("a quick-run key on a web item runs that item even while files are coming", async ({
-  page,
-}) => {
-  await page.evaluate(() => window.__ratelpawFake?.setFileDelay(800));
-  await page.keyboard.type("report");
-  await expect(webRows(page)).toHaveCount(3);
-  await expect(webRows(page).nth(2)).toContainText("Google Chrome");
-  await page.keyboard.press("ControlOrMeta+Digit3");
-  await expect
-    .poll(async () => (await snapshot(page)).webSearches)
-    .toEqual([{ browser: "com.google.Chrome", url: google("report") }]);
-  // The files that arrive later take the third place; nothing else runs.
-  await page.waitForTimeout(1200);
-  const after = await snapshot(page);
-  expect(after.ran).toHaveLength(1);
-  expect(after.webSearches).toHaveLength(1);
-});
-
-test("a web item chosen while files are still coming stays chosen", async ({
-  page,
-}) => {
-  await page.evaluate(() => window.__ratelpawFake?.setFileDelay(600));
-  await page.keyboard.type("report");
-  await expect(webRows(page)).toHaveCount(3);
-  await page.keyboard.press("ArrowDown");
-  await expect(webRows(page).nth(1)).toHaveAttribute("aria-selected", "true");
-  // The files arrive above it; the selection follows the Firefox item.
-  await expect(found(page)).toHaveCount(2);
-  await expect(webRows(page).nth(1)).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("Enter");
-  await expect
-    .poll(async () => (await snapshot(page)).webSearches)
-    .toEqual([{ browser: "org.mozilla.firefox", url: google("report") }]);
 });
 
 test("Enter that commits a Hangul syllable searches the web once", async ({
@@ -256,7 +185,7 @@ test("arrows on an older query's rows do not choose a row of the new one", async
   page,
 }) => {
   await page.keyboard.type("safari");
-  await expect(found(page)).toHaveCount(2);
+  await expect(found(page)).toHaveCount(1);
   await page.evaluate(() => window.__ratelpawFake?.setSearchDelay(300));
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("s");
@@ -265,35 +194,12 @@ test("arrows on an older query's rows do not choose a row of the new one", async
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   // The best match of "s" (Safari), not the second row of either list
-  // (safari-bookmarks.html of "safari", Visual Studio Code of "s").
+  // (the first web search item of "safari", Visual Studio Code of "s").
   await expect
     .poll(async () => (await snapshot(page)).ran)
     .toEqual(["app:/Applications/Safari.app"]);
   await page.waitForTimeout(200);
   expect((await snapshot(page)).ran).toHaveLength(1);
-});
-
-test("moving on the new rows drops a queued Enter", async ({ page }) => {
-  await page.keyboard.type("rep");
-  await expect(webRows(page).first()).toContainText("“rep”");
-  await page.evaluate(() => {
-    window.__ratelpawFake?.setSearchDelay(150);
-    window.__ratelpawFake?.setFileDelay(900);
-  });
-  await page.keyboard.type("ort");
-  // Pressed on the rows of "rep": queued for "report".
-  await page.keyboard.press("Enter");
-  await expect(webRows(page).first()).toContainText("“report”");
-  // The user picks Firefox on the rows of "report": the queued Enter is
-  // dropped, and the late files do not take the selection away.
-  await page.keyboard.press("ArrowDown");
-  await expect(webRows(page).nth(1)).toHaveAttribute("aria-selected", "true");
-  await expect(found(page)).toHaveCount(2, { timeout: 3000 });
-  await page.waitForTimeout(400);
-  await expect(webRows(page).nth(1)).toHaveAttribute("aria-selected", "true");
-  const after = await snapshot(page);
-  expect(after.ran).toEqual([]);
-  expect(after.webSearches).toEqual([]);
 });
 
 test("Enter right after web-only rows appear runs the default browser once", async ({
@@ -350,57 +256,6 @@ test("a held-down Enter or quick-run key runs nothing more", async ({
 /** Starts composing "가" after `before` in the field, as an IME does. */
 async function composeHangul(page: Page, before: string) {
   await composeSyllable(page, before, "가");
-}
-
-/** Starts composing `syllable` after `before` in the field. */
-async function composeSyllable(page: Page, before: string, syllable: string) {
-  await page.evaluate(
-    ([text, data]) => {
-      const input = document.querySelector("input");
-      if (input === null) throw new Error("no input");
-      input.dispatchEvent(
-        new CompositionEvent("compositionstart", { bubbles: true, data: "" }),
-      );
-      const setValue = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )?.set;
-      setValue?.call(input, `${text}${data}`);
-      input.dispatchEvent(
-        new InputEvent("input", { bubbles: true, data, isComposing: true }),
-      );
-      input.dispatchEvent(
-        new CompositionEvent("compositionupdate", { bubbles: true, data }),
-      );
-    },
-    [before, syllable],
-  );
-}
-
-/** Enter mid-syllable (keyCode 229), as macOS WebKit sends it. */
-async function pressComposingEnter(page: Page) {
-  await page.evaluate(() => {
-    document.querySelector("input")?.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        bubbles: true,
-        cancelable: true,
-        key: "Enter",
-        code: "Enter",
-        isComposing: true,
-        keyCode: 229,
-      }),
-    );
-  });
-}
-
-async function endComposition(page: Page) {
-  await page.evaluate(() => {
-    document
-      .querySelector("input")
-      ?.dispatchEvent(
-        new CompositionEvent("compositionend", { bubbles: true, data: "가" }),
-      );
-  });
 }
 
 test("a composing Enter pressed before the rows never searches, even if they land first", async ({
@@ -521,45 +376,4 @@ test.describe("in the settings", () => {
       customUrl: "https://exa",
     });
   });
-});
-
-test("a composing Enter on the default browser's item searches it, even if late files land before the commit", async ({
-  page,
-}) => {
-  await page.evaluate(() => window.__ratelpawFake?.holdLateFiles());
-  await composeSyllable(page, "세", "금");
-  await expect(webRows(page).first()).toContainText("“세금”");
-  await expect(found(page)).toHaveCount(0);
-  await pressComposingEnter(page);
-  // The file for the query lands between the Enter and the commit.
-  await page.evaluate(() => window.__ratelpawFake?.releaseLateFiles());
-  await expect(found(page)).not.toHaveCount(0);
-  await endComposition(page);
-  await expect
-    .poll(async () => (await snapshot(page)).webSearches)
-    .toEqual([{ browser: "com.apple.Safari", url: google("세금") }]);
-  await page.waitForTimeout(300);
-  expect((await snapshot(page)).ran).toHaveLength(1);
-});
-
-test("a composing Enter on a browser the user chose searches it, even if late files land before the commit", async ({
-  page,
-}) => {
-  await page.evaluate(() => window.__ratelpawFake?.setFileDelay(300));
-  await composeSyllable(page, "세", "금");
-  await expect(webRows(page).first()).toContainText("“세금”");
-  await pressPhysical(page, INPUT, {
-    code: "ArrowDown",
-    key: "Process",
-    isComposing: true,
-  });
-  await expect(webRows(page).nth(1)).toHaveAttribute("aria-selected", "true");
-  await pressComposingEnter(page);
-  await expect(found(page)).not.toHaveCount(0);
-  await endComposition(page);
-  await expect
-    .poll(async () => (await snapshot(page)).webSearches)
-    .toEqual([{ browser: "org.mozilla.firefox", url: google("세금") }]);
-  await page.waitForTimeout(300);
-  expect((await snapshot(page)).ran).toHaveLength(1);
 });

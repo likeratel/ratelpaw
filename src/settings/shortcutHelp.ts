@@ -5,7 +5,7 @@ import {
   type ShortcutAction,
 } from "../bridge/types";
 import type { MessageKey } from "../i18n";
-import { isSpotlightShortcut } from "./accelerator";
+import { isFinderSearchShortcut, isSpotlightShortcut } from "./accelerator";
 
 /**
  * The shortcut a save refused as taken most likely tried: the first one
@@ -33,7 +33,9 @@ export function shortcutHelp(
   accelerator: string,
   platform: Platform,
 ): MessageKey {
-  return isSpotlightShortcut(accelerator, platform)
-    ? "settings.shortcut.spotlight"
-    : "settings.shortcut.otherApp";
+  if (isSpotlightShortcut(accelerator, platform))
+    return "settings.shortcut.spotlight";
+  if (isFinderSearchShortcut(accelerator, platform))
+    return "settings.shortcut.finderSearch";
+  return "settings.shortcut.otherApp";
 }

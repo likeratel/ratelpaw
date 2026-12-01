@@ -15,7 +15,7 @@ async function search(page: Page, query: string): Promise<void> {
 test("window commands are found by typing, not listed empty", async ({
   page,
 }) => {
-  await expect(found(page)).toHaveCount(5);
+  await expect(found(page)).toHaveCount(6);
   await expect(found(page)).not.toContainText([/Left Half/]);
 
   await search(page, "left half");
@@ -23,7 +23,31 @@ test("window commands are found by typing, not listed empty", async ({
   await expect(found(page)).toContainText("Window management");
 
   await search(page, "window");
-  await expect(found(page)).toHaveCount(7);
+  await expect(found(page)).toHaveCount(16);
+});
+
+test("quarters and thirds are found and run like the halves", async ({
+  page,
+}) => {
+  await search(page, "top left quarter");
+  await expect(found(page).first()).toContainText("Top Left Quarter");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await snapshot(page)).windowsArranged)
+    .toEqual(["window:top-left-quarter"]);
+
+  await openPanel(page);
+  await search(page, "가운데 1/3");
+  await expect(found(page).first()).toContainText("Center Third");
+  await search(page, "two thirds");
+  await expect(found(page)).toHaveText([/First Two Thirds/, /Last Two Thirds/]);
+  await search(page, "quarter");
+  await expect(found(page)).toHaveText([
+    /Top Left Quarter/,
+    /Top Right Quarter/,
+    /Bottom Left Quarter/,
+    /Bottom Right Quarter/,
+  ]);
 });
 
 test("window commands are found by their Korean names", async ({ page }) => {
@@ -31,9 +55,12 @@ test("window commands are found by their Korean names", async ({ page }) => {
   await expect(found(page)).toHaveText([/Left Half/]);
   await search(page, "최대화");
   await expect(found(page)).toHaveText([/Maximize Window/]);
-  // Initial consonants: ㅁㄴㅌ → 모니터.
+  // Initial consonants: ㅁㄴㅌ → 모니터 (the Displays settings pane too).
   await search(page, "ㅁㄴㅌ");
-  await expect(found(page)).toHaveText([/Move to Next Display/]);
+  await expect(
+    found(page).filter({ hasText: "Move to Next Display" }),
+  ).toHaveCount(1);
+  await expect(page.getByRole("option", { name: /Left Half/ })).toHaveCount(0);
 });
 
 test("running a window command arranges it and closes the panel", async ({
@@ -102,29 +129,23 @@ test("a failure after the user moved on is told at the next opening", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("without Accessibility it says so and offers the settings", async ({
+test("without Accessibility a window command hands over to the notice", async ({
   page,
 }) => {
   await page.evaluate(() => window.__ratelpawFake?.setPasteAllowed(false));
   await search(page, "top half");
   await page.keyboard.press("Enter");
-  const alert = page.getByRole("alert");
-  await expect(alert).toContainText(
-    "To move windows, allow ratelpaw under System Settings › Privacy & Security › Accessibility.",
-  );
-  let after = await snapshot(page);
-  expect(after.hidden).toBe(0);
+  // The core hid the panel and opened the Accessibility notice; the panel
+  // adds nothing of its own.
+  await expect
+    .poll(async () => (await snapshot(page)).permissionNotices)
+    .toBe(1);
+  await page.waitForTimeout(200);
+  const after = await snapshot(page);
+  expect(after.hidden).toBe(1);
   expect(after.windowsArranged).toEqual([]);
   expect(after.permissionRequests).toBe(0);
-
-  await alert
-    .getByRole("button", { name: "Open Accessibility settings" })
-    .click();
-  await expect
-    .poll(async () => (await snapshot(page)).permissionRequests)
-    .toBe(1);
-  after = await snapshot(page);
-  expect(after.windowsArranged).toEqual([]);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("a window shortcut that failed opens the panel with the reason", async ({
@@ -142,25 +163,30 @@ test("a window shortcut that failed opens the panel with the reason", async ({
   await expect(page.getByRole("alert")).toHaveText(
     "Couldn't arrange the window. There is no window to arrange.",
   );
+});
 
+test("a window shortcut without Accessibility opens the notice, not the panel", async ({
+  page,
+}) => {
+  await page.locator(INPUT).fill("quit");
   await page.evaluate(() =>
     window.__ratelpawFake?.failWindowShortcut(
       "accessibility_required",
       "ratelpaw needs the Accessibility permission to move windows.",
     ),
   );
-  const alert = page.getByRole("alert");
-  await expect(alert).toContainText("To move windows, allow ratelpaw");
-  await alert
-    .getByRole("button", { name: "Open Accessibility settings" })
-    .click();
   await expect
-    .poll(async () => (await snapshot(page)).permissionRequests)
+    .poll(async () => (await snapshot(page)).permissionNotices)
     .toBe(1);
+  // The panel was not opened for it.
+  await expect(page.locator(INPUT)).toHaveValue("quit");
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
 test("typing clears a window failure", async ({ page }) => {
-  await page.evaluate(() => window.__ratelpawFake?.setPasteAllowed(false));
+  await page.evaluate(() =>
+    window.__ratelpawFake?.failNextWindowCommand("beforeHide"),
+  );
   await search(page, "maximize");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toBeVisible();
@@ -168,7 +194,7 @@ test("typing clears a window failure", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("in clipboard history a window shortcut without Accessibility offers the settings", async ({
+test("in clipboard history a window shortcut without Accessibility hands over to the notice", async ({
   page,
 }) => {
   await page.evaluate(() => window.__ratelpawFake?.emitPanelShown("clipboard"));
@@ -179,12 +205,9 @@ test("in clipboard history a window shortcut without Accessibility offers the se
       "ratelpaw needs the Accessibility permission to move windows.",
     ),
   );
-  const alert = page.getByRole("alert");
-  await expect(alert).toContainText("To move windows, allow ratelpaw");
-  await alert
-    .getByRole("button", { name: "Open Accessibility settings" })
-    .click();
   await expect
-    .poll(async () => (await snapshot(page)).permissionRequests)
+    .poll(async () => (await snapshot(page)).permissionNotices)
     .toBe(1);
+  expect((await snapshot(page)).hidden).toBe(1);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

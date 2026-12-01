@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Panel and settings windows: app commands and core events only",
-  "windows": ["panel", "settings"],
+  "description": "Panel, settings and Accessibility notice windows: app commands and core events only",
+  "windows": ["panel", "settings", "permission"],
   "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }

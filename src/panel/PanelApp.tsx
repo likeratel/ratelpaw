@@ -15,6 +15,8 @@ import {
   errorMessage,
   MAX_ARGUMENT_LENGTH,
   MAX_QUERY_LENGTH,
+  MIN_FILE_QUERY_LENGTH,
+  scopeOf,
   SCRIPT_MISSED_CODE,
   WINDOW_MISSED_CODE,
   type IpcError,
@@ -45,10 +47,10 @@ import {
 } from "./keys";
 import {
   ClipboardView,
-  noticeText,
   type IncomingNotice,
   type Notice,
 } from "./clipboard/ClipboardView";
+import { EmptyState } from "./EmptyState";
 import { KeyHint } from "./KeyHint";
 import { ResultList } from "./ResultList";
 import { ScriptOutputView } from "./ScriptOutputView";
@@ -84,27 +86,21 @@ interface QueuedRun extends PendingRequest {
 /** keyCode the browser reports for a key the IME is handling. */
 const IME_PROCESS_KEY_CODE = 229;
 
-/**
- * A request to switch to the mode the panel entered this recently is the
- * same request twice (the launcher's Enter pressed twice), not a request to
- * close the panel.
- */
-const SAME_MODE_HIDE_GUARD_MS = 500;
-
 /** What the launcher's footer shows instead of the key hints. */
 interface LauncherNotice {
   readonly text: string;
-  /** A window command needs the Accessibility permission (macOS). */
-  readonly offerAccessibility: boolean;
   /** Not a failure (output copied). */
   readonly info?: boolean;
 }
 
 function errorNotice(text: string): LauncherNotice {
-  return { text, offerAccessibility: false };
+  return { text };
 }
 
-const ACCESSIBILITY_NOTICE_KEY = "panel.windowNeedsPermission";
+/** Whether `query` is too short for files to be looked up (as the core decides). */
+function tooShortForFiles(query: string): boolean {
+  return Array.from(query.trim()).length < MIN_FILE_QUERY_LENGTH;
+}
 
 /**
  * Script output that could not be shown when it came (the panel was closed
@@ -134,9 +130,6 @@ export function PanelApp() {
   const [clipboardOpening, setClipboardOpening] = useState(0);
   /** Clipboard history was opened from the launcher (see ClipboardView). */
   const [clipboardFromLauncher, setClipboardFromLauncher] = useState(false);
-  const modeEnteredAt = useRef(0);
-  /** A paste failed while the panel was closed; told at the next opening. */
-  const missedPaste = useRef(false);
   /**
    * Why a window command failed after the panel closed for it (the user
    * had moved on); told at the next opening.
@@ -149,7 +142,7 @@ export function PanelApp() {
   const [generation, setGeneration] = useState(0);
   const [selected, setSelected] = useState(0);
   const [notice, setNotice] = useState<LauncherNotice | null>(null);
-  const [search, ensureComplete] = useSearch(query, generation);
+  const [search, ensureComplete] = useSearch(query, generation, scopeOf(mode));
   const inputRef = useRef<HTMLInputElement>(null);
   const composition = useRef<CompositionState>(IDLE_COMPOSITION);
   /** Enter was pressed mid-syllable; run when the composition ends. */
@@ -240,10 +233,10 @@ export function PanelApp() {
 
   const focusInput = useCallback(() => inputRef.current?.focus(), []);
 
-  // Also when the launcher comes back from clipboard history: its input
-  // mounts again.
+  // Also when the launcher or file search comes back from clipboard
+  // history: its input mounts again.
   useEffect(() => {
-    if (mode !== "launcher") return;
+    if (mode === "clipboard") return;
     focusInput();
     window.addEventListener("focus", focusInput);
     return () => window.removeEventListener("focus", focusInput);
@@ -291,7 +284,6 @@ export function PanelApp() {
   const enterMode = (next: PanelMode, fromLauncher: boolean) => {
     setIncoming(null);
     modeRef.current = next;
-    modeEnteredAt.current = performance.now();
     setMode(next);
     if (next === "clipboard") {
       setClipboardFromLauncher(fromLauncher);
@@ -302,8 +294,6 @@ export function PanelApp() {
   // A fresh start every time the panel opens, in the mode the core asks for.
   useBridgeEvent<PanelModePayload>(onPanelShown, ({ mode: shown }) => {
     resetLauncher();
-    const missed = missedPaste.current;
-    missedPaste.current = false;
     const missedWindowReason = missedWindow.current;
     missedWindow.current = null;
     const missedScriptReason = missedScript.current;
@@ -318,7 +308,6 @@ export function PanelApp() {
         },
         shown,
       );
-    if (missed) deliver({ kind: "missedPaste" }, shown);
     if (missedWindowReason !== null)
       deliver(
         {
@@ -327,26 +316,20 @@ export function PanelApp() {
         },
         shown,
       );
-    if (shown === "launcher") focusInput();
+    if (shown !== "clipboard") focusInput();
   });
 
-  // The panel is in front and the clipboard shortcut (or the launcher's
-  // "Clipboard history" command) asks for a mode: switch to it, or close
-  // the panel if it already shows it.
+  // The panel is in front and the core switches it to another mode (a
+  // mode's shortcut, or the launcher's "Clipboard history" or "Search files"
+  // command): switch with an empty query. The core hides the panel itself
+  // when the shortcut of the mode it shows is pressed.
   useBridgeEvent<PanelModePayload>(onPanelModeRequested, ({ mode: wanted }) => {
-    if (modeRef.current === wanted) {
-      const repeated =
-        performance.now() - modeEnteredAt.current < SAME_MODE_HIDE_GUARD_MS;
-      if (!repeated) void hide();
-      return;
-    }
+    if (modeRef.current === wanted) return;
     const fromLauncher = modeRef.current === "launcher";
     resetLauncher();
     enterMode(wanted, fromLauncher);
-    if (wanted === "launcher") {
-      showPendingOutput();
-      focusInput();
-    }
+    if (wanted === "launcher") showPendingOutput();
+    if (wanted !== "clipboard") focusInput();
   });
 
   /** Shows `notice` in the panel's current view (`mode`). */
@@ -354,7 +337,7 @@ export function PanelApp() {
     if (mode === "clipboard") {
       incomingCount.current += 1;
       setIncoming({ id: incomingCount.current, notice: shown });
-    } else setNotice(errorNotice(noticeText(shown, platform)));
+    } else setNotice(errorNotice(shown.text));
   };
   const latestDeliver = useRef(deliver);
   useEffect(() => {
@@ -362,31 +345,13 @@ export function PanelApp() {
   });
 
   /**
-   * A paste result that outlived the clipboard session that asked for it.
-   * Shown in the panel that is open now; if the panel stayed closed
-   * (`focusLost`), at its next opening.
-   */
-  const onLateNotice = useCallback((notice: Notice) => {
-    if (notice.kind === "missedPaste") missedPaste.current = true;
-    else latestDeliver.current(notice, modeRef.current);
-  }, []);
-
-  /**
    * A window command started by a shortcut failed (the core opened the
-   * panel for it, or it was in front already).
+   * panel for it, or it was in front already). Without the Accessibility
+   * permission the core opens its notice window instead.
    */
   useBridgeEvent<IpcError>(onWindowCommandFailed, (failure) => {
     if (failure.code === WINDOW_MISSED_CODE) {
       missedWindow.current = failure.message;
-      return;
-    }
-    if (failure.code === ACCESSIBILITY_REQUIRED_CODE) {
-      if (modeRef.current === "launcher")
-        setNotice({
-          text: t(ACCESSIBILITY_NOTICE_KEY),
-          offerAccessibility: true,
-        });
-      else deliver({ kind: "windowNeedsPermission" }, modeRef.current);
       return;
     }
     deliver(
@@ -400,29 +365,6 @@ export function PanelApp() {
       modeRef.current,
     );
   });
-
-  /** At the user's request: System Settings › Accessibility. */
-  const requestAccessibility = async () => {
-    try {
-      await bridge.requestPastePermission();
-    } catch (error) {
-      console.error("Requesting the Accessibility permission failed", error);
-      setNotice(
-        errorNotice(
-          t("common.errorWithDetail", {
-            summary: t("panel.permissionFailed"),
-            detail: errorMessage(error),
-          }),
-        ),
-      );
-    }
-  };
-
-  const backToLauncher = () => {
-    resetLauncher();
-    enterMode("launcher", false);
-    showPendingOutput();
-  };
 
   /** Tab, or Enter on a result that cannot run without an argument. */
   const enterArgument = (result: SearchResult) => {
@@ -551,13 +493,8 @@ export function PanelApp() {
         missedWindow.current = errorMessage(error);
         return;
       }
-      if (code === ACCESSIBILITY_REQUIRED_CODE) {
-        setNotice({
-          text: t(ACCESSIBILITY_NOTICE_KEY),
-          offerAccessibility: true,
-        });
-        return;
-      }
+      // The core hid the panel and opened the Accessibility notice.
+      if (code === ACCESSIBILITY_REQUIRED_CODE) return;
       const summary =
         mode === "reveal"
           ? t("panel.revealFailed", { title: result.title })
@@ -588,11 +525,7 @@ export function PanelApp() {
     if (output === null) return;
     try {
       await navigator.clipboard.writeText(output.output);
-      setNotice({
-        text: t("output.copied"),
-        offerAccessibility: false,
-        info: true,
-      });
+      setNotice({ text: t("output.copied"), info: true });
     } catch (error) {
       console.error("Copying the output failed", error);
       setNotice(
@@ -997,10 +930,9 @@ export function PanelApp() {
       <ClipboardView
         key={clipboardOpening}
         platform={platform}
-        onBack={backToLauncher}
+        onClose={() => void hide()}
         guardEntryKeys={clipboardFromLauncher}
         incoming={incoming}
-        onLateNotice={onLateNotice}
       />
     );
 
@@ -1030,17 +962,25 @@ export function PanelApp() {
   const canReveal = fresh && results[current]?.revealable === true;
   const canArgument = fresh && results[current]?.argument != null;
   const runningTitle = runningScripts[runningScripts.length - 1]?.title;
+  const searchingFiles = mode === "files";
+  // File mode lists nothing until files can be looked up.
+  const filesHint =
+    searchingFiles && !inArgument && !showingOutput && tooShortForFiles(query);
 
   return (
     <main
       className="panel"
       data-platform={platform}
+      data-mode={mode}
       aria-label={t("panel.label")}
     >
       <div className="panel-search">
         <span className="paw-glyph panel-search-glyph" aria-hidden />
         {argumentFor !== null && (
           <span className="panel-argument-chip">{argumentFor.title}</span>
+        )}
+        {searchingFiles && argumentFor === null && (
+          <span className="panel-mode-chip">{t("panel.filesMode")}</span>
         )}
         <input
           ref={inputRef}
@@ -1050,7 +990,9 @@ export function PanelApp() {
           aria-label={
             argumentFor !== null
               ? t("panel.argumentFor", { title: argumentFor.title })
-              : t("panel.search")
+              : searchingFiles
+                ? t("panel.filesSearch")
+                : t("panel.search")
           }
           aria-expanded={!showingOutput && listed.length > 0}
           aria-controls={LISTBOX_ID}
@@ -1059,7 +1001,9 @@ export function PanelApp() {
           placeholder={
             argumentFor !== null
               ? (argumentFor.argument?.placeholder ?? "")
-              : t("panel.placeholder")
+              : searchingFiles
+                ? t("panel.filesPlaceholder")
+                : t("panel.placeholder")
           }
           autoComplete="off"
           autoCorrect="off"
@@ -1077,6 +1021,8 @@ export function PanelApp() {
       </div>
       {showingOutput ? (
         <ScriptOutputView output={output} onCopy={() => void copyOutput()} />
+      ) : filesHint ? (
+        <EmptyState role="status">{t("panel.filesHint")}</EmptyState>
       ) : (
         <ResultList
           id={LISTBOX_ID}
@@ -1102,18 +1048,7 @@ export function PanelApp() {
             {t("panel.scriptRunning", { title: runningTitle })}
           </p>
         )}
-        {notice?.offerAccessibility ? (
-          <div className="panel-notice" role="alert">
-            <p>{notice.text}</p>
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void requestAccessibility()}
-            >
-              {t("panel.openAccessibility")}
-            </button>
-          </div>
-        ) : notice?.info ? (
+        {notice?.info ? (
           <p className="panel-info" role="status">
             {notice.text}
           </p>

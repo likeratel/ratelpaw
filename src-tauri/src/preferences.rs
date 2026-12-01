@@ -11,11 +11,12 @@ use tauri_plugin_autostart::ManagerExt;
 use crate::{
     clipboard::ClipboardHistory,
     error::{IpcError, IpcResult, AUTOSTART_FAILED, INVALID_SETTINGS, SETTINGS_SAVE_FAILED},
-    launcher::{quicklinks::Quicklinks, scripts::Scripts, web::WebSearch},
+    launcher::{quicklinks::Quicklinks, scripts::Scripts, translate::Translate, web::WebSearch},
+    permission_window,
     settings::{Settings, Shortcuts},
-    shortcuts,
+    settings_window, shortcuts,
     state::AppState,
-    store,
+    store, tray,
 };
 
 pub const SETTINGS_CHANGED: &str = "settings-changed";
@@ -101,13 +102,15 @@ async fn save_locked(app: &AppHandle, state: &AppState, settings: Settings) -> I
     state.set_dropped_quicklinks(0);
     apply_clipboard(app, &settings).await;
     apply_launcher(app, &settings);
+    apply_language(app, &settings);
     if let Err(error) = app.emit(SETTINGS_CHANGED, &settings) {
         log::error!("The settings change could not be broadcast: {error}");
     }
     Ok(settings)
 }
 
-/// Quicklinks, the web search engine and the script folder take effect at
+/// Quicklinks, the web search engine, the translation site and the script
+/// folder take effect at
 /// once (a new folder is scanned in the background).
 fn apply_launcher(app: &AppHandle, settings: &Settings) {
     if let Some(quicklinks) = app.try_state::<Arc<Quicklinks>>() {
@@ -116,9 +119,22 @@ fn apply_launcher(app: &AppHandle, settings: &Settings) {
     if let Some(web) = app.try_state::<Arc<WebSearch>>() {
         web.set_settings(settings.web_search.clone());
     }
+    if let Some(translate) = app.try_state::<Arc<Translate>>() {
+        translate.set_translator(settings.translator);
+    }
     if let Some(scripts) = app.try_state::<Arc<Scripts>>() {
         scripts.set_folder(settings.scripts.folder.as_deref());
     }
+}
+
+/// The tray menu and the titles of the settings window and the
+/// Accessibility notice follow the language at once; the web pages follow
+/// `settings-changed` themselves.
+fn apply_language(app: &AppHandle, settings: &Settings) {
+    let locale = settings.language.locale();
+    tray::set_language(app, locale);
+    settings_window::set_language(app, locale);
+    permission_window::set_language(app, locale);
 }
 
 /// Recording, retention and exclusions take effect at once; a shorter

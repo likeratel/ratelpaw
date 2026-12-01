@@ -3,9 +3,10 @@ import {
   bridge,
   errorMessage,
   type Listener,
+  type SearchScope,
   type SearchUpdated,
 } from "../bridge";
-import { locale } from "../i18n";
+import { currentLocale } from "../i18n";
 import { useBridgeEvent } from "../shared/useBridgeEvent";
 import {
   INITIAL_SEARCH as INITIAL,
@@ -28,7 +29,10 @@ const onSearchUpdated = (listener: Listener<SearchUpdated>) =>
 export type EnsureComplete = () => void;
 
 /**
- * Searches whenever `query` or `generation` changes. Answers that arrive
+ * Searches whenever `query` or `generation` changes, in `scope` (the
+ * panel's mode). A change of mode always comes with a new generation (the
+ * panel clears its query), so the rows of one scope are never taken for
+ * the other's. Answers that arrive
  * after a newer request was sent are dropped, so a slow provider can never
  * overwrite the results of what the user typed since. A new generation (the
  * panel reopened) clears the previous rows at once.
@@ -47,6 +51,7 @@ export type EnsureComplete = () => void;
 export function useSearch(
   query: string,
   generation: number,
+  scope: SearchScope,
 ): [SearchState, EnsureComplete] {
   const [state, setState] = useState<SearchState>(INITIAL);
   const [revision, setRevision] = useState(0);
@@ -82,7 +87,7 @@ export function useSearch(
     }
     updates.send(query, generation);
     bridge
-      .search({ query, locale, sequence: request })
+      .search({ query, locale: currentLocale(), sequence: request, scope })
       .then((response) => {
         if (request !== latest.current) return;
         const announced = updates.answer(query, generation, response.complete);
@@ -105,7 +110,8 @@ export function useSearch(
           error: errorMessage(error),
         });
       });
-  }, [query, generation, revision, updates]);
+    // `scope` changes only with `generation`; listed so it is never stale.
+  }, [query, generation, scope, revision, updates]);
 
   const ensureComplete = useCallback<EnsureComplete>(() => {
     const { state: shown, query: text, generation: opened } = current.current;

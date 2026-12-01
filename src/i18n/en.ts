@@ -4,7 +4,11 @@ export const en = {
 
   "panel.label": "ratelpaw",
   "panel.search": "Search",
-  "panel.placeholder": "Search apps, files and commands…",
+  "panel.placeholder": "Search apps and commands…",
+  "panel.filesMode": "Files",
+  "panel.filesSearch": "Search files",
+  "panel.filesPlaceholder": "Search files by name…",
+  "panel.filesHint": "Type to search files.",
   "panel.results": "Results",
   "panel.empty": "Nothing matches; try a shorter word.",
   "panel.loading": "Searching…",
@@ -20,20 +24,21 @@ export const en = {
   "panel.hint.revealExplorer": "Show in Explorer",
   "panel.revealFailed": "Couldn't show “{title}” in its folder.",
   "panel.windowFailed": "Couldn't arrange the window.",
-  "panel.windowNeedsPermission":
-    "To move windows, allow ratelpaw under System Settings › Privacy & Security › Accessibility.",
   "panel.windowMissed": "The last window command didn't work: {detail}",
-  "panel.openAccessibility": "Open Accessibility settings",
-  "panel.permissionFailed": "Couldn't open the Accessibility settings.",
   "panel.kind.script": "Script",
   "panel.kind.quicklink": "Quicklink",
   "panel.kind.web": "Web",
+  "panel.kind.setting": "Setting",
+  "panel.kind.translate": "Translation",
   "panel.section.web": "Web search",
   "panel.section.app": "Apps",
   "panel.section.file": "Files",
   "panel.section.command": "Commands",
   "panel.section.script": "Scripts",
   "panel.section.quicklink": "Quicklinks",
+  "panel.section.setting": "Settings",
+  "panel.section.settingMac": "System Settings",
+  "panel.section.translate": "Translate",
   "panel.noLocal": "Nothing on this computer matches; search the web below.",
   "panel.hint.quickRun": "Quick run",
   "panel.hint.clipboard": "Clipboard history",
@@ -45,6 +50,17 @@ export const en = {
   "panel.scriptRunning": "Running “{title}”…",
   "panel.scriptMissed": "The last script didn't succeed: {detail}",
   "output.label": "Output of {title}",
+
+  "permission.title": "Allow ratelpaw to move windows",
+  "permission.why":
+    "Window shortcuts and commands move other apps' windows, which macOS allows only for apps turned on under Privacy & Security › Accessibility.",
+  "permission.note":
+    "If ratelpaw is already on the list but still can't, remove it with − and add the ratelpaw app again with + (needed after installing a new build).",
+  "permission.open": "Open System Settings",
+  "permission.close": "Close",
+  "permission.granted": "Allowed. You can move windows now.",
+  "permission.openFailed": "Couldn't open System Settings.",
+  "permission.closeFailed": "Couldn't close this window.",
   "output.exitCode": "Exit code {code}",
   "output.timedOut": "Stopped after {seconds} seconds",
   "output.signal": "Ended by a signal",
@@ -57,7 +73,6 @@ export const en = {
   "clipboard.label": "Clipboard history",
   "clipboard.search": "Search clipboard history",
   "clipboard.placeholder": "Search clipboard history…",
-  "clipboard.back": "Back to search",
   "clipboard.items": "Clipboard items",
   "clipboard.preview": "Preview",
   "clipboard.actions": "Item actions",
@@ -81,27 +96,19 @@ export const en = {
   "clipboard.hint.copy": "Copy",
   "clipboard.hint.delete": "Delete",
   "clipboard.hint.clear": "Clear all",
-  "clipboard.hint.back": "Back",
+  "clipboard.hint.close": "Close",
   "clipboard.action.paste": "Paste",
-  "clipboard.action.copy": "Copy",
   "clipboard.action.delete": "Delete",
   "clipboard.action.clearAll": "Clear all…",
   "clipboard.confirmClear":
     "Delete every item in clipboard history? This can't be undone.",
   "clipboard.confirmClearAction": "Delete all",
   "clipboard.cancel": "Cancel",
-  "clipboard.copiedNeedsPermission":
-    "Copied, but not pasted: paste it yourself with {keys}. To let ratelpaw paste for you, allow it under Privacy & Security › Accessibility.",
-  "clipboard.copiedNoTarget":
-    "Copied, but there was no app to paste into: paste it yourself with {keys}.",
   "clipboard.openAccessibility": "Open Accessibility settings",
   "clipboard.pasteNeedsPermission":
     "↵ only copies until ratelpaw has the Accessibility permission.",
   "clipboard.permissionFailed": "Couldn't open the Accessibility settings.",
-  "clipboard.pasteFailed": "Couldn't paste the item.",
-  "clipboard.pasteMissed":
-    "The last clipboard item was copied but not pasted, because another app came to the front. Paste it yourself with {keys}.",
-  "clipboard.copyFailed": "Couldn't copy the item.",
+  "clipboard.copyFailed": "Couldn't put the item on the clipboard.",
   "clipboard.deleteFailed": "Couldn't delete the item.",
   "clipboard.clearFailed": "Couldn't clear clipboard history.",
 
@@ -118,7 +125,7 @@ export const en = {
 
   "settings.shortcuts": "Shortcuts",
   "settings.shortcutsHint":
-    "Press these anywhere to open the search panel or clipboard history, or to arrange the window in front. Keys are read by position, so the input language doesn't matter.",
+    "Press these anywhere to open the search panel, file search or clipboard history, or to arrange the window in front. Keys are read by position, so the input language doesn't matter.",
   "settings.shortcut.togglePanel": "Open ratelpaw",
   "settings.shortcut.disabled": "Disabled",
   "settings.shortcut.recording": "Press keys…",
@@ -130,12 +137,17 @@ export const en = {
     "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Open ratelpaw from the menu bar icon until this is fixed.",
   "settings.shortcut.spotlight":
     "Spotlight uses ⌘Space. To give it to ratelpaw, open System Settings › Keyboard › Keyboard Shortcuts › Spotlight, turn off “Show Spotlight search”, then press Save here.",
+  "settings.shortcut.finderSearch":
+    "Possibly Finder's search window shortcut, or another app. If it's Finder's, open System Settings › Keyboard › Keyboard Shortcuts › Spotlight, turn off “Show Finder search window”, then press Save here. Otherwise quit or reconfigure the app that uses it, or record a different shortcut.",
   "settings.shortcut.otherApp":
     "Quit or reconfigure the app that uses it, then press Save here, or record a different shortcut.",
 
   "settings.shortcut.clipboardHistory": "Open clipboard history",
   "settings.shortcut.unavailableClipboard":
     "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, open clipboard history with the “Clipboard history” command in the search panel.",
+  "settings.shortcut.fileSearch": "Search files",
+  "settings.shortcut.unavailableFileSearch":
+    "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, search files with the “Search files” command in the search panel.",
   "settings.shortcut.windowLeftHalf": "Window: left half",
   "settings.shortcut.windowRightHalf": "Window: right half",
   "settings.shortcut.windowTopHalf": "Window: top half",
@@ -143,6 +155,15 @@ export const en = {
   "settings.shortcut.windowMaximize": "Window: maximize",
   "settings.shortcut.windowCenter": "Window: center",
   "settings.shortcut.windowNextDisplay": "Window: next display",
+  "settings.shortcut.windowTopLeftQuarter": "Window: top left quarter",
+  "settings.shortcut.windowTopRightQuarter": "Window: top right quarter",
+  "settings.shortcut.windowBottomLeftQuarter": "Window: bottom left quarter",
+  "settings.shortcut.windowBottomRightQuarter": "Window: bottom right quarter",
+  "settings.shortcut.windowFirstThird": "Window: first third",
+  "settings.shortcut.windowCenterThird": "Window: center third",
+  "settings.shortcut.windowLastThird": "Window: last third",
+  "settings.shortcut.windowFirstTwoThirds": "Window: first two thirds",
+  "settings.shortcut.windowLastTwoThirds": "Window: last two thirds",
   "settings.shortcut.unavailableWindow":
     "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, use the window commands in the search panel.",
   "settings.windowManagerRunning":
@@ -191,6 +212,18 @@ export const en = {
 
   "settings.general": "General",
   "settings.launchAtLogin": "Open ratelpaw at login",
+  "settings.language": "Language",
+  "settings.language.system": "System language",
+  "settings.inputSource": "Input source when the panel opens",
+  "settings.inputSource.hint":
+    "While the panel is open ratelpaw switches to this input source, and switches back to the one you used before when it closes.",
+  "settings.inputSource.none": "Don't change",
+  "settings.inputSource.goneOption": "{id} (not available)",
+  "settings.inputSource.gone":
+    "The input source you chose isn't available on this computer anymore, so ratelpaw leaves the input source alone. Choose another one or “Don't change”.",
+  "settings.inputSource.loadFailed": "Couldn't list the input sources.",
+  "settings.inputSource.empty":
+    "There are no input sources to choose from on this computer.",
   "settings.sections": "Sections",
   "settings.invalid": "Fix the fields marked above before saving.",
   "settings.pending":
@@ -258,6 +291,12 @@ export const en = {
   "settings.webSearch.hint":
     "When you type in the search panel, web search items for your text follow the results: one for your default browser, then one for each other browser. Nothing is sent while you type; the search opens in the browser only when you run an item.",
   "settings.webSearch.engine": "Search engine",
+  "settings.translator": "Translation site",
+  "settings.translator.hint":
+    "Type tr or 번역, a space and some text to translate it on this site: Korean into English, anything else into Korean. Nothing is sent until you run the row.",
+  "settings.translator.google": "Google Translate",
+  "settings.translator.papago": "Papago",
+  "settings.translator.deepl": "DeepL",
   "settings.webSearch.engine.google": "Google",
   "settings.webSearch.engine.naver": "Naver",
   "settings.webSearch.engine.duckDuckGo": "DuckDuckGo",

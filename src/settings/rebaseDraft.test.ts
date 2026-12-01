@@ -53,4 +53,16 @@ describe("rebaseDraft", () => {
     });
     expect(rebaseDraft(saved, saved, next)).toEqual(next);
   });
+
+  it("follows a language saved elsewhere unless the user picked one", () => {
+    const korean = withChanges(saved, (s) => {
+      s.language = "ko";
+    });
+    expect(rebaseDraft(saved, saved, korean).language).toBe("ko");
+    const picked = withChanges(saved, (s) => {
+      s.language = "system";
+      s.inputSource = "com.apple.keylayout.ABC";
+    });
+    expect(rebaseDraft(picked, saved, korean)).toEqual(picked);
+  });
 });

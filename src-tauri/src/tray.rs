@@ -4,13 +4,10 @@ use tauri::{
     image::Image,
     menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    App, AppHandle,
+    App, AppHandle, Manager, Wry,
 };
 
-use crate::{
-    locale::{self, Text},
-    panel, settings_window, task,
-};
+use crate::{launcher::Locale, locale::Text, panel, settings_window, state::AppState, task};
 
 pub const TRAY_ID: &str = "ratelpaw-tray";
 const TOOLTIP: &str = "ratelpaw";
@@ -23,10 +20,13 @@ const MENU_QUIT: &str = "quit";
 #[cfg(target_os = "macos")]
 const MENU_BAR_TEMPLATE_ICON: &[u8] = include_bytes!("../icons/tray@2x.png");
 
-/// Builds the tray icon with its menu in the system language (Korean or
-/// English, read at launch).
+/// The menu's items, kept to retitle them when the language changes.
+struct TrayItems([(MenuItem<Wry>, Text); 3]);
+
+/// Builds the tray icon with its menu in the language of the settings
+/// (`Settings.language`); `set_language` follows later changes.
 pub fn build(app: &App) -> tauri::Result<()> {
-    let language = locale::system();
+    let language = app.state::<AppState>().locale();
     let item =
         |id: &str, text: Text| MenuItem::with_id(app, id, text.get(language), true, None::<&str>);
     let open = item(MENU_OPEN, Text::OpenPanel)?;
@@ -50,7 +50,24 @@ pub fn build(app: &App) -> tauri::Result<()> {
         tray = tray.icon(icon).icon_as_template(cfg!(target_os = "macos"));
     }
     tray.build(app)?;
+    app.manage(TrayItems([
+        (open, Text::OpenPanel),
+        (settings, Text::Settings),
+        (quit, Text::Quit),
+    ]));
     Ok(())
+}
+
+/// Retitles the menu's items in `locale`.
+pub fn set_language(app: &AppHandle, locale: Locale) {
+    let Some(items) = app.try_state::<TrayItems>() else {
+        return;
+    };
+    for (item, text) in &items.0 {
+        if let Err(error) = item.set_text(text.get(locale)) {
+            log::warn!("A menu item could not be retitled: {error}");
+        }
+    }
 }
 
 fn tray_icon(app: &App) -> tauri::Result<Option<Image<'static>>> {

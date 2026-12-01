@@ -4,7 +4,9 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 
 use crate::{
     error::{window_error, IpcResult},
-    locale::{self, Text},
+    launcher::Locale,
+    locale::Text,
+    state::AppState,
 };
 
 pub const SETTINGS_LABEL: &str = "settings";
@@ -30,11 +32,21 @@ pub async fn open(app: &AppHandle) -> IpcResult<()> {
 
 fn create(app: &AppHandle) -> IpcResult<WebviewWindow> {
     WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App(SETTINGS_URL.into()))
-        .title(Text::SettingsTitle.get(locale::system()))
+        .title(Text::SettingsTitle.get(app.state::<AppState>().locale()))
         .inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT)
         .min_inner_size(SETTINGS_MIN_WIDTH, SETTINGS_MIN_HEIGHT)
         .center()
         .visible(false)
         .build()
         .map_err(|error| window_error("The settings window could not be created", error))
+}
+
+/// Titles the open settings window in `locale` (after the language changed).
+pub fn set_language(app: &AppHandle, locale: Locale) {
+    let Some(window) = app.get_webview_window(SETTINGS_LABEL) else {
+        return;
+    };
+    if let Err(error) = window.set_title(Text::SettingsTitle.get(locale)) {
+        log::warn!("The settings window's title could not be changed: {error}");
+    }
 }

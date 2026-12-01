@@ -1,4 +1,10 @@
-import type { ClipboardItem, Locale, Quicklink } from "./types";
+import type {
+  ClipboardItem,
+  InputSource,
+  Locale,
+  Platform,
+  Quicklink,
+} from "./types";
 
 // Sample results for the browser preview and Playwright: the core's built-in
 // commands plus a few apps and files that look like a real Mac's.
@@ -59,6 +65,12 @@ export const FAKE_COMMANDS: readonly FakeBuiltinCommand[] = [
     keywords: ["clipboard", "paste", "history", "클립보드", "붙여넣기"],
   },
   {
+    key: "file-search",
+    titles: { en: "Search files", ko: "파일 검색" },
+    subtitles: { en: "Find files by name", ko: "이름으로 파일 찾기" },
+    keywords: ["files", "find", "documents", "파일", "찾기", "문서"],
+  },
+  {
     key: "screen-saver",
     titles: { en: "Start screen saver", ko: "화면 보호기 시작" },
     subtitles: { en: "Show the screen saver now", ko: "지금 화면 보호기 켜기" },
@@ -103,6 +115,51 @@ export const FAKE_WINDOW_COMMANDS: readonly FakeCommand[] = [
     titles: { en: "Move to Next Display", ko: "다음 디스플레이로 이동" },
     keywords: ["display", "monitor", "디스플레이", "모니터"],
   },
+  {
+    key: "top-left-quarter",
+    titles: { en: "Top Left Quarter", ko: "왼쪽 위 1/4" },
+    keywords: ["quarter", "corner", "1/4", "모서리", "4분할"],
+  },
+  {
+    key: "top-right-quarter",
+    titles: { en: "Top Right Quarter", ko: "오른쪽 위 1/4" },
+    keywords: ["quarter", "corner", "1/4", "모서리", "4분할"],
+  },
+  {
+    key: "bottom-left-quarter",
+    titles: { en: "Bottom Left Quarter", ko: "왼쪽 아래 1/4" },
+    keywords: ["quarter", "corner", "1/4", "모서리", "4분할"],
+  },
+  {
+    key: "bottom-right-quarter",
+    titles: { en: "Bottom Right Quarter", ko: "오른쪽 아래 1/4" },
+    keywords: ["quarter", "corner", "1/4", "모서리", "4분할"],
+  },
+  {
+    key: "first-third",
+    titles: { en: "First Third", ko: "첫 1/3" },
+    keywords: ["third", "1/3", "3분할"],
+  },
+  {
+    key: "center-third",
+    titles: { en: "Center Third", ko: "가운데 1/3" },
+    keywords: ["third", "1/3", "3분할"],
+  },
+  {
+    key: "last-third",
+    titles: { en: "Last Third", ko: "마지막 1/3" },
+    keywords: ["third", "1/3", "3분할"],
+  },
+  {
+    key: "first-two-thirds",
+    titles: { en: "First Two Thirds", ko: "첫 2/3" },
+    keywords: ["two thirds", "2/3", "3분할"],
+  },
+  {
+    key: "last-two-thirds",
+    titles: { en: "Last Two Thirds", ko: "마지막 2/3" },
+    keywords: ["two thirds", "2/3", "3분할"],
+  },
 ];
 
 /** Words every window command answers to. */
@@ -113,8 +170,65 @@ export const FAKE_WINDOW_SUBTITLES: Readonly<Record<Locale, string>> = {
   ko: "창 관리",
 };
 
+/** A system settings pane (provider `setting`), as in the core. */
+export interface FakeSettingsPane extends FakeCommand {
+  /** What the OS opener gets, per platform. */
+  readonly targets: Readonly<Record<"macos" | "windows", string>>;
+}
+
+/** A few of the core's settings panes. */
+export const FAKE_SETTINGS_PANES: readonly FakeSettingsPane[] = [
+  {
+    key: "wifi",
+    titles: { en: "Wi-Fi", ko: "Wi-Fi" },
+    keywords: ["wifi", "wireless", "와이파이", "무선"],
+    targets: {
+      macos: "x-apple.systempreferences:com.apple.wifi-settings-extension",
+      windows: "ms-settings:network-wifi",
+    },
+  },
+  {
+    key: "bluetooth",
+    titles: { en: "Bluetooth", ko: "Bluetooth" },
+    keywords: ["bluetooth", "블루투스"],
+    targets: {
+      macos: "x-apple.systempreferences:com.apple.BluetoothSettings",
+      windows: "ms-settings:bluetooth",
+    },
+  },
+  {
+    key: "displays",
+    titles: { en: "Displays", ko: "디스플레이" },
+    keywords: ["display", "monitor", "resolution", "모니터", "해상도", "화면"],
+    targets: {
+      macos: "x-apple.systempreferences:com.apple.Displays-Settings.extension",
+      windows: "ms-settings:display",
+    },
+  },
+  {
+    key: "sound",
+    titles: { en: "Sound", ko: "사운드" },
+    keywords: ["volume", "audio", "소리", "볼륨"],
+    targets: {
+      macos: "x-apple.systempreferences:com.apple.Sound-Settings.extension",
+      windows: "ms-settings:sound",
+    },
+  },
+  {
+    key: "keyboard",
+    titles: { en: "Keyboard", ko: "키보드" },
+    keywords: ["input sources", "shortcuts", "입력 소스", "단축키"],
+    targets: {
+      macos: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension",
+      windows: "ms-settings:typing",
+    },
+  },
+];
+
 /** The built-in command that switches the panel to clipboard history. */
 export const FAKE_CLIPBOARD_COMMAND_ID = "builtin:clipboard-history";
+/** The built-in command that switches the panel to file mode. */
+export const FAKE_FILE_SEARCH_COMMAND_ID = "builtin:file-search";
 
 export const FAKE_APPS: readonly FakeApp[] = [
   {
@@ -153,6 +267,18 @@ export const FAKE_APPS: readonly FakeApp[] = [
     aliases: [],
     color: "#4a154b",
   },
+  {
+    path: "/System/Library/CoreServices/Applications/Print Center.app",
+    title: "Print Center",
+    aliases: [],
+    color: "#6b7b8c",
+  },
+  {
+    path: "/System/Applications/Utilities/Screenshot.app",
+    title: "Screenshot",
+    aliases: ["스크린샷"],
+    color: "#5e5e63",
+  },
 ];
 
 export const FAKE_FILES: readonly FakeFile[] = [
@@ -166,6 +292,7 @@ export const FAKE_FILES: readonly FakeFile[] = [
     folder: "~/Documents",
   },
   { path: "/Users/me/Desktop/safari-bookmarks.html", folder: "~/Desktop" },
+  { path: "/Users/me/Downloads/disk-usage.csv", folder: "~/Downloads" },
   {
     path: "/Users/me/Projects/ratelpaw/README.md",
     folder: "~/Projects/ratelpaw",
@@ -308,6 +435,27 @@ export const FAKE_SCRIPTS: readonly FakeScript[] = [
 export const FAKE_SCRIPT_FOLDER =
   "/Users/me/Library/Application Support/dev.harry.ratelpaw/scripts";
 
+/**
+ * The input sources the fake lists: a Mac's keyboard layout and Korean
+ * input modes, or a Windows layout and the Korean IME's two modes (the
+ * contract's `hkl:` ids).
+ */
+export function fakeInputSources(platform: Platform): InputSource[] {
+  return platform === "macos"
+    ? [
+        { id: "com.apple.keylayout.ABC", name: "ABC" },
+        {
+          id: "com.apple.inputmethod.Korean.2SetKorean",
+          name: "2-Set Korean",
+        },
+      ]
+    : [
+        { id: "hkl:04090409", name: "English (United States)" },
+        { id: "hkl:04120412:hangul", name: "한국어 (한글)" },
+        { id: "hkl:04120412:alpha", name: "한국어 (영문)" },
+      ];
+}
+
 interface FakeClip {
   readonly text?: string;
   readonly image?: {
@@ -426,6 +574,21 @@ function initialOf(character: string): string | null {
   const code = character.codePointAt(0) ?? 0;
   if (code < SYLLABLE_FIRST || code > SYLLABLE_LAST) return null;
   return INITIALS[Math.floor((code - SYLLABLE_FIRST) / SYLLABLES_PER_INITIAL)];
+}
+
+/**
+ * Whether `query` matches the start of `text` or of a word in it, the
+ * weakest match that lets an app lead in the core (`WORD_PREFIX`).
+ */
+export function fakeMatchesWordStart(query: string, text: string): boolean {
+  const length = Array.from(query.normalize("NFC")).length;
+  if (length === 0) return true;
+  return text
+    .split(/\s+/u)
+    .concat(text)
+    .some((word) =>
+      fakeMatches(query, Array.from(word).slice(0, length).join("")),
+    );
 }
 
 /**

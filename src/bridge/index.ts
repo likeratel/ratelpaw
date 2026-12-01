@@ -28,6 +28,10 @@ const FAKE_DROPPED_QUICKLINKS_PARAM = "fake-dropped-quicklinks";
 const FAKE_SHARED_SCRIPT_FOLDER_PARAM = "fake-shared-script-folder";
 /** Preview-only URL parameter: `?fake-scripts-left-out` (two sample entries, or `=tricky`). */
 const FAKE_SCRIPTS_LEFT_OUT_PARAM = "fake-scripts-left-out";
+/** Preview-only URL parameter: `?fake-input-source=com.example.gone` (stored setting). */
+const FAKE_INPUT_SOURCE_PARAM = "fake-input-source";
+/** Preview-only URL parameter: `?fake-accessibility-denied` (macOS permission missing). */
+const FAKE_ACCESSIBILITY_DENIED_PARAM = "fake-accessibility-denied";
 /** Preview-only URL parameter: `?fake-scripts-left-out-total=57` (more than listed). */
 const FAKE_SCRIPTS_LEFT_OUT_TOTAL_PARAM = "fake-scripts-left-out-total";
 
@@ -91,6 +95,12 @@ function selectBridge(): Bridge {
       new URLSearchParams(window.location.search).get(
         FAKE_SCRIPTS_LEFT_OUT_PARAM,
       ),
+    ),
+    inputSource: new URLSearchParams(window.location.search).get(
+      FAKE_INPUT_SOURCE_PARAM,
+    ),
+    accessibilityGranted: !new URLSearchParams(window.location.search).has(
+      FAKE_ACCESSIBILITY_DENIED_PARAM,
     ),
     ...(fakeCount(FAKE_SCRIPTS_LEFT_OUT_TOTAL_PARAM) > 0 && {
       scriptsLeftOutTotal: fakeCount(FAKE_SCRIPTS_LEFT_OUT_TOTAL_PARAM),

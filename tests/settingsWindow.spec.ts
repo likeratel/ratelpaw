@@ -37,12 +37,14 @@ test("every shortcut can be reset to its default", async ({ page }) => {
   const reset = page.getByRole("button", { name: /^Reset Window: center to / });
   const initial = await field.getAttribute("data-accelerator");
   await expect(reset).toBeDisabled();
-  await page.getByRole("button", { name: `Disable ${label}` }).click();
+  await page
+    .getByRole("button", { name: `Disable ${label}`, exact: true })
+    .click();
   await expect(field).toHaveAttribute("data-accelerator", "");
   await expect(reset).toBeEnabled();
   await reset.click();
   await expect(field).toHaveAttribute("data-accelerator", initial ?? "");
-  await expect(page.getByLabel(/^Reset /)).toHaveCount(9);
+  await expect(page.getByLabel(/^Reset /)).toHaveCount(19);
 });
 
 test("retention must be a whole number in range before saving", async ({

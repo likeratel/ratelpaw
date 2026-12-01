@@ -1,7 +1,7 @@
 //! Clipboard history commands (see `CONTRACT.md`, _Clipboard history_).
 //!
 //! Every side effect on the clipboard or on other apps happens here: putting
-//! an item back on the clipboard, pasting it into the previous app, and
+//! an item back on the clipboard and pasting it into the previous app, and
 //! asking for the Accessibility permission. Ids must come from a recent
 //! `clipboard_list` (`ClipboardHistory` checks), and arguments arrive as raw
 //! JSON so they are validated here.
@@ -64,9 +64,9 @@ pub enum NotPasted {
     Accessibility,
     /// No app was in front before the panel opened.
     NoTarget,
-    /// Pasting failed after the panel was hidden, and the user had already
-    /// moved on to another app, so the panel stayed hidden.
-    FocusLost,
+    /// Pasting failed after the panel was hidden: the previous app did not
+    /// come back to the front, or the keystroke could not be sent.
+    PasteFailed,
 }
 
 /// `clipboard_paste` answer.
@@ -187,23 +187,45 @@ fn paste_into(previous: PreviousFocus) -> Result<(), String> {
     super::synthesize_paste().map_err(|error| error.to_string())
 }
 
-/// Puts the item on the clipboard first (a failure leaves the panel open
-/// with the error), then hides the panel, gives the previous app the focus
-/// back and presses ⌘V / Ctrl+V. Without the permission or an app to paste
-/// into, the panel stays open and the answer says the item was only copied.
-/// If pasting fails after the panel was hidden, the panel comes back so the
-/// error is seen.
+/// Puts the item on the clipboard, hides the panel giving the previous app
+/// the focus back, and presses ⌘V / Ctrl+V. Once the item is on the
+/// clipboard the panel closes whatever happens: without the permission or an
+/// app to paste into, or when pasting fails, the item is only copied and the
+/// answer says why. If copying fails (usually nothing was copied; rarely
+/// the clipboard was written but the history could not be updated), the error is
+/// logged and returned, and the panel stays open to show it.
 #[tauri::command]
 pub async fn clipboard_paste(app: AppHandle, window: Window, id: Value) -> IpcResult<PasteOutcome> {
     require_panel(&window)?;
     let id = parse_id(id)?;
     let history = history(&app);
-    blocking(move || history.copy(&id)).await?;
+    if let Err(error) = blocking(move || history.copy(&id)).await {
+        log::error!(
+            "A clipboard item could not be put back on the clipboard: {}",
+            error.message
+        );
+        return Err(error);
+    }
     if !super::paste_permitted() {
+        log::info!("A clipboard item was only copied: Accessibility is not granted.");
+        close_panel(&app).await;
         return Ok(PasteOutcome::copied(NotPasted::Accessibility));
     }
-    let Some(previous) = panel::hide_returning_focus(&app).await? else {
-        return Ok(PasteOutcome::copied(NotPasted::NoTarget));
+    let previous = match panel::hide_returning_focus(&app).await {
+        Ok(Some(previous)) => previous,
+        Ok(None) => {
+            log::info!("A clipboard item was only copied: no app was in front.");
+            close_panel(&app).await;
+            return Ok(PasteOutcome::copied(NotPasted::NoTarget));
+        }
+        Err(error) => {
+            log::error!(
+                "The panel could not be hidden to paste; the item was only copied: {}",
+                error.message
+            );
+            close_panel(&app).await;
+            return Ok(PasteOutcome::copied(NotPasted::PasteFailed));
+        }
     };
     let pasted = tauri::async_runtime::spawn_blocking(move || paste_into(previous))
         .await
@@ -212,30 +234,20 @@ pub async fn clipboard_paste(app: AppHandle, window: Window, id: Value) -> IpcRe
         Ok(()) => Ok(PasteOutcome::PASTED),
         Err(reason) => {
             log::warn!("A clipboard item was copied but not pasted: {reason}");
-            match panel::reshow_after_failure(&app, previous).await {
-                Ok(true) => {}
-                Ok(false) => return Ok(PasteOutcome::copied(NotPasted::FocusLost)),
-                Err(error) => log::error!(
-                    "The panel could not show the paste failure: {}",
-                    error.message
-                ),
-            }
-            Err(IpcError::new(
-                CLIPBOARD_FAILED,
-                "The item was copied but could not be pasted; paste it yourself.",
-            ))
+            Ok(PasteOutcome::copied(NotPasted::PasteFailed))
         }
     }
 }
 
-/// Puts the item on the clipboard, then hides the panel.
-#[tauri::command]
-pub async fn clipboard_copy(app: AppHandle, window: Window, id: Value) -> IpcResult<()> {
-    require_panel(&window)?;
-    let id = parse_id(id)?;
-    let history = history(&app);
-    blocking(move || history.copy(&id)).await?;
-    panel::hide(&app, FocusReturn::Restore).await
+/// Hides the panel after an item was only copied (best effort); a failure
+/// is only logged, since the answer already says what happened to the item.
+async fn close_panel(app: &AppHandle) {
+    if let Err(error) = panel::hide(app, FocusReturn::Restore).await {
+        log::error!(
+            "The panel could not be hidden after copying: {}",
+            error.message
+        );
+    }
 }
 
 #[tauri::command]
@@ -359,8 +371,8 @@ mod tests {
             serde_json::json!({ "pasted": false, "reason": "noTarget" })
         );
         assert_eq!(
-            serde_json::to_value(PasteOutcome::copied(NotPasted::FocusLost)).unwrap(),
-            serde_json::json!({ "pasted": false, "reason": "focusLost" })
+            serde_json::to_value(PasteOutcome::copied(NotPasted::PasteFailed)).unwrap(),
+            serde_json::json!({ "pasted": false, "reason": "pasteFailed" })
         );
         let page = ClipboardPage {
             items: Vec::new(),

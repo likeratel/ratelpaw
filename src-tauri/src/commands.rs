@@ -12,12 +12,14 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, Window};
 
 use crate::{
-    error::{IpcError, IpcResult, INVALID_ARGUMENT, INVALID_SETTINGS, UNKNOWN_RESULT},
+    error::{IpcError, IpcResult, INVALID_ARGUMENT, INVALID_SETTINGS, OPEN_FAILED, UNKNOWN_RESULT},
+    input_source::{self, InputSource},
     launcher::{
         action, scripts::Scripts, usage::Usage, Registry, ResolveError, SearchRequest,
         SearchResponse, SearchUpdated,
     },
     panel::{self, FocusReturn},
+    permission_window::{self, require_permission_window},
     platform, preferences,
     scripts::{LeftOut, ScriptOutput, MAX_ARGUMENT_CHARS},
     settings::{Settings, ShortcutAction},
@@ -165,7 +167,12 @@ pub async fn search(app: AppHandle, window: Window, request: Value) -> IpcResult
     let request = parse_search_request(request)?;
     let outcome = app
         .state::<Registry>()
-        .search(&request.query, request.locale, request.sequence)
+        .search(
+            &request.query,
+            request.locale,
+            request.sequence,
+            request.scope,
+        )
         .await;
     let complete = outcome.late.is_none();
     if let Some(late) = outcome.late {
@@ -274,6 +281,57 @@ pub async fn open_settings(app: AppHandle) -> IpcResult<()> {
     settings_window::open(&app).await
 }
 
+/// The input sources the panel can switch to (`Settings.inputSource`).
+#[tauri::command]
+pub async fn list_input_sources(app: AppHandle, window: Window) -> IpcResult<Vec<InputSource>> {
+    require_settings_window(&window)?;
+    input_source::list(&app).await
+}
+
+/// The Accessibility notice: whether ratelpaw has the permission now
+/// (always true where none is needed).
+#[tauri::command]
+pub async fn accessibility_status(window: Window) -> IpcResult<bool> {
+    require_permission_window(&window)?;
+    Ok(platform::accessibility_granted())
+}
+
+/// The Accessibility notice, at the user's request: macOS adds ratelpaw to
+/// the list and System Settings opens at Privacy & Security › Accessibility.
+/// macOS may also show its own Accessibility prompt on top (the request goes
+/// through `AXIsProcessTrustedWithOptions`, as clipboard history's does).
+#[tauri::command]
+pub async fn open_accessibility_settings(window: Window) -> IpcResult<()> {
+    require_permission_window(&window)?;
+    #[cfg(target_os = "macos")]
+    {
+        let opened = tauri::async_runtime::spawn_blocking(platform::request_accessibility).await;
+        let failure = match opened {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(error)) => error.to_string(),
+            Err(error) => error.to_string(),
+        };
+        log::error!("The Accessibility settings could not be opened: {failure}");
+        Err(IpcError::new(
+            OPEN_FAILED,
+            "System Settings could not be opened.",
+        ))
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err(IpcError::new(
+        OPEN_FAILED,
+        "This system needs no Accessibility permission.",
+    ))
+}
+
+/// The Accessibility notice closes itself (its Close button, or once the
+/// permission is granted).
+#[tauri::command]
+pub async fn close_permission_window(app: AppHandle, window: Window) -> IpcResult<()> {
+    require_permission_window(&window)?;
+    permission_window::close(&app)
+}
+
 #[tauri::command]
 pub async fn quit_app(app: AppHandle) -> IpcResult<()> {
     app.exit(0);
@@ -284,7 +342,9 @@ pub async fn quit_app(app: AppHandle) -> IpcResult<()> {
 mod tests {
     use super::*;
 
-    use crate::launcher::{action::Action, builtin::BuiltinCommands, Locale, MAX_QUERY_CHARS};
+    use crate::launcher::{
+        action::Action, builtin::BuiltinCommands, Locale, SearchScope, MAX_QUERY_CHARS,
+    };
 
     #[test]
     fn arguments_are_strings_of_bounded_length() {
@@ -318,7 +378,7 @@ mod tests {
     #[tokio::test]
     async fn an_argument_is_refused_by_a_result_that_takes_none() {
         let registry = Registry::new(vec![Arc::new(BuiltinCommands)], Usage::in_memory()).unwrap();
-        registry.search("", Locale::En, 1).await;
+        registry.search("", Locale::En, 1, SearchScope::Apps).await;
         let refused = resolve_with(&registry, "builtin:quit", Some("x".into())).unwrap_err();
         assert_eq!(refused.code, INVALID_ARGUMENT);
         assert_eq!(
@@ -342,30 +402,46 @@ mod tests {
     #[test]
     fn search_requests_are_validated() {
         let ok = parse_search_request(
-            serde_json::json!({"query": "set", "locale": "en", "sequence": 1}),
+            serde_json::json!({"query": "set", "locale": "en", "sequence": 1, "scope": "apps"}),
+        )
+        .unwrap();
+        assert_eq!(ok.query, "set");
+        assert_eq!(ok.scope, SearchScope::Apps);
+        let files = parse_search_request(
+            serde_json::json!({"query": "set", "locale": "en", "sequence": 1, "scope": "files"}),
         );
-        assert_eq!(ok.unwrap().query, "set");
+        assert_eq!(files.unwrap().scope, SearchScope::Files);
         let too_long = parse_search_request(serde_json::json!({
             "query": "a".repeat(MAX_QUERY_CHARS + 1),
             "locale": "en",
-            "sequence": 1
+            "sequence": 1,
+            "scope": "apps"
         }));
         assert_eq!(too_long.unwrap_err().code, INVALID_ARGUMENT);
-        let wrong_type =
-            parse_search_request(serde_json::json!({"query": 5, "locale": "en", "sequence": 1}));
+        let wrong_type = parse_search_request(
+            serde_json::json!({"query": 5, "locale": "en", "sequence": 1, "scope": "apps"}),
+        );
         assert_eq!(wrong_type.unwrap_err().code, INVALID_ARGUMENT);
         for sequence in [
             serde_json::json!(-1),
             serde_json::json!(1.5),
             serde_json::json!("1"),
         ] {
-            let bad = parse_search_request(
-                serde_json::json!({"query": "set", "locale": "en", "sequence": sequence}),
-            );
+            let bad = parse_search_request(serde_json::json!({
+                "query": "set", "locale": "en", "sequence": sequence, "scope": "apps"
+            }));
             assert_eq!(bad.unwrap_err().code, INVALID_ARGUMENT);
         }
-        let no_sequence = parse_search_request(serde_json::json!({"query": "set", "locale": "en"}));
+        let no_sequence = parse_search_request(
+            serde_json::json!({"query": "set", "locale": "en", "scope": "apps"}),
+        );
         assert_eq!(no_sequence.unwrap_err().code, INVALID_ARGUMENT);
+        for scope in [serde_json::json!(null), serde_json::json!("everything")] {
+            let bad = parse_search_request(serde_json::json!({
+                "query": "set", "locale": "en", "sequence": 1, "scope": scope
+            }));
+            assert_eq!(bad.unwrap_err().code, INVALID_ARGUMENT);
+        }
         let missing = parse_search_request(serde_json::json!("set"));
         assert_eq!(missing.unwrap_err().code, INVALID_ARGUMENT);
     }
@@ -380,7 +456,7 @@ mod tests {
         // Not shown by a search yet: unknown, even though it exists.
         let unshown = resolve(&registry, serde_json::json!("builtin:quit")).unwrap_err();
         assert_eq!(unshown.code, UNKNOWN_RESULT);
-        registry.search("", Locale::En, 1).await;
+        registry.search("", Locale::En, 1, SearchScope::Apps).await;
         assert_eq!(
             resolve(&registry, serde_json::json!("builtin:quit")),
             Ok(Action::Quit)

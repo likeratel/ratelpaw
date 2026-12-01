@@ -1,4 +1,4 @@
-import { ArrowLeft, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -40,35 +40,12 @@ const CLOCK_TICK_MS = 30_000;
  */
 export const ENTRY_KEY_GUARD_MS = 400;
 
-type ItemAction = "paste" | "copy" | "delete";
+type ItemAction = "paste" | "delete";
 
-/** What the footer shows instead of the key hints. */
-export type Notice =
-  | { readonly kind: "error"; readonly text: string }
-  /** Copied, but pasting needs the Accessibility permission. */
-  | { readonly kind: "needsPermission" }
-  /** Copied, but no app was in front to paste into. */
-  | { readonly kind: "noTarget" }
-  /** A paste failed while the panel was closed (`focusLost`). */
-  | { readonly kind: "missedPaste" }
-  /** A window command needs the Accessibility permission. */
-  | { readonly kind: "windowNeedsPermission" };
-
-/** A notice as plain text, for the launcher's footer. */
-export function noticeText(notice: Notice, platform: Platform): string {
-  const keys = clipboardKeyLabels(platform);
-  switch (notice.kind) {
-    case "error":
-      return notice.text;
-    case "needsPermission":
-      return t("clipboard.copiedNeedsPermission", { keys: keys.paste });
-    case "noTarget":
-      return t("clipboard.copiedNoTarget", { keys: keys.paste });
-    case "missedPaste":
-      return t("clipboard.pasteMissed", { keys: keys.paste });
-    case "windowNeedsPermission":
-      return t("panel.windowNeedsPermission");
-  }
+/** What the footer shows instead of the key hints: an error. */
+export interface Notice {
+  readonly kind: "error";
+  readonly text: string;
 }
 
 /** A notice for this view from outside it; `id` tells repeats apart. */
@@ -82,12 +59,6 @@ interface QueuedAction {
   readonly action: ItemAction;
   readonly query: string;
 }
-
-const FAILURES: Readonly<Record<ItemAction, MessageKey>> = {
-  paste: "clipboard.pasteFailed",
-  copy: "clipboard.copyFailed",
-  delete: "clipboard.deleteFailed",
-};
 
 function failure(summary: MessageKey, error: unknown): Notice {
   return {
@@ -110,30 +81,23 @@ function useNow(): number {
 
 interface ClipboardViewProps {
   readonly platform: Platform;
-  /** Back to the launcher (Esc, or ⌫ on an empty input). */
-  readonly onBack: () => void;
+  /** Closes the panel (Esc). */
+  readonly onClose: () => void;
   /** Opened from the launcher, whose keys may still be coming in. */
   readonly guardEntryKeys: boolean;
-  /** A notice the panel passes on (an earlier session's paste result). */
+  /** A notice the panel passes on (a window shortcut's failure). */
   readonly incoming: IncomingNotice | null;
-  /**
-   * A paste answer arrived after this view's session ended (the panel was
-   * reopened or the mode changed meanwhile), or said the panel stayed
-   * closed (`focusLost`): the panel shows it instead.
-   */
-  readonly onLateNotice: (notice: Notice) => void;
 }
 
 /**
  * Clipboard history in the panel: search, a list with a preview of the
- * selected item, and paste (⏎), copy, delete and clear all.
+ * selected item, paste (⏎, which closes the panel), delete and clear all.
  */
 export function ClipboardView({
   platform,
-  onBack,
+  onClose,
   guardEntryKeys,
   incoming,
-  onLateNotice,
 }: ClipboardViewProps) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
@@ -175,15 +139,12 @@ export function ClipboardView({
     return () => window.removeEventListener("focus", focusInput);
   }, [confirming, focusInput]);
 
-  /** Shown here while this session lasts, else by the panel. */
-  const show = useCallback(
-    (shown: Notice) => {
-      if (live.current) setNotice(shown);
-      else onLateNotice(shown);
-    },
-    [onLateNotice],
-  );
-
+  /**
+   * Pastes (once the item is on the clipboard the core closes the panel
+   * whatever happens: an item it could only copy is there to paste) or
+   * deletes the item. A paste that could not even copy leaves the panel
+   * open, and that failure is shown like a failed delete.
+   */
   const act = useCallback(
     async (action: ItemAction, item: ClipboardItem | undefined) => {
       if (!item || busy.current) return;
@@ -192,33 +153,30 @@ export function ClipboardView({
       try {
         if (action === "paste") {
           const outcome = await bridge.pasteClip(item.id);
-          if (outcome.reason === "focusLost")
-            onLateNotice({ kind: "missedPaste" });
-          else if (!outcome.pasted)
-            show({
-              kind:
-                outcome.reason === "accessibility"
-                  ? "needsPermission"
-                  : "noTarget",
-            });
-          // The item moved to the top.
-          reload();
-        } else if (action === "copy") {
-          await bridge.copyClip(item.id);
+          if (!outcome.pasted)
+            console.info("The clipboard item was only copied", outcome.reason);
         } else {
           await bridge.deleteClip(item.id);
-          reload();
         }
       } catch (error) {
         console.error(`Clipboard ${action} failed`, error);
-        show(failure(FAILURES[action], error));
-        // The item may be gone (deleted or expired): show what is left.
-        reload();
+        // Nothing was copied, or nothing deleted: the panel is still open.
+        if (live.current)
+          setNotice(
+            failure(
+              action === "paste"
+                ? "clipboard.copyFailed"
+                : "clipboard.deleteFailed",
+              error,
+            ),
+          );
       } finally {
         busy.current = false;
+        // The item moved to the top, or is gone: show what is left.
+        reload();
       }
     },
-    [reload, onLateNotice, show],
+    [reload],
   );
 
   /**
@@ -332,7 +290,6 @@ export function ClipboardView({
       },
       composition.current,
       platform,
-      query === "",
     );
     if (action === null) return;
     event.preventDefault();
@@ -353,17 +310,14 @@ export function ClipboardView({
         pastePending.current = true;
         compositionPasteAt.current = performance.now();
         return;
-      case "copy":
-        request("copy", true);
-        return;
       case "delete":
         request("delete", true);
         return;
       case "clearAll":
         askToClear();
         return;
-      case "back":
-        onBack();
+      case "close":
+        onClose();
         return;
     }
   };
@@ -411,16 +365,6 @@ export function ClipboardView({
       aria-label={t("clipboard.label")}
     >
       <div className="panel-search">
-        <button
-          type="button"
-          className="clipboard-icon-button"
-          aria-label={t("clipboard.back")}
-          title={t("clipboard.back")}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={onBack}
-        >
-          <ArrowLeft size={18} aria-hidden />
-        </button>
         <input
           ref={inputRef}
           className="panel-input"
@@ -504,7 +448,6 @@ export function ClipboardView({
                 {(
                   [
                     ["paste", "clipboard.action.paste"],
-                    ["copy", "clipboard.action.copy"],
                     ["delete", "clipboard.action.delete"],
                   ] as const
                 ).map(([action, label]) => (
@@ -559,28 +502,6 @@ export function ClipboardView({
           <p className="panel-error" role="alert">
             {notice.text}
           </p>
-        ) : notice?.kind === "needsPermission" ? (
-          <div className="clipboard-notice" role="alert">
-            <p>{t("clipboard.copiedNeedsPermission", { keys: keys.paste })}</p>
-            <button type="button" onClick={() => void requestPermission()}>
-              {t("clipboard.openAccessibility")}
-            </button>
-          </div>
-        ) : notice?.kind === "windowNeedsPermission" ? (
-          <div className="clipboard-notice" role="alert">
-            <p>{t("panel.windowNeedsPermission")}</p>
-            <button type="button" onClick={() => void requestPermission()}>
-              {t("clipboard.openAccessibility")}
-            </button>
-          </div>
-        ) : notice?.kind === "noTarget" ? (
-          <p className="clipboard-notice" role="alert">
-            {t("clipboard.copiedNoTarget", { keys: keys.paste })}
-          </p>
-        ) : notice?.kind === "missedPaste" ? (
-          <p className="clipboard-notice" role="alert">
-            {t("clipboard.pasteMissed", { keys: keys.paste })}
-          </p>
         ) : (
           <div className="clipboard-hints">
             <p className="panel-hints">
@@ -592,7 +513,6 @@ export function ClipboardView({
                     : t("clipboard.hint.copy")
                 }
               />{" "}
-              <KeyHint keys={[keys.copy]} label={t("clipboard.hint.copy")} />{" "}
               <KeyHint
                 keys={[keys.delete]}
                 label={t("clipboard.hint.delete")}
@@ -601,7 +521,7 @@ export function ClipboardView({
                 keys={[keys.clearAll]}
                 label={t("clipboard.hint.clear")}
               />{" "}
-              <KeyHint keys={["esc"]} label={t("clipboard.hint.back")} />
+              <KeyHint keys={["esc"]} label={t("clipboard.hint.close")} />
             </p>
             {!list.pasteAllowed && (
               <p className="clipboard-permission">

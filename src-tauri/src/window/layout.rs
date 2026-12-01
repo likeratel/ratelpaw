@@ -125,11 +125,22 @@ pub enum WindowCommand {
     Center,
     /// Keeps the position and size relative to the visible area.
     NextDisplay,
+    TopLeftQuarter,
+    TopRightQuarter,
+    BottomLeftQuarter,
+    BottomRightQuarter,
+    /// The first of three columns, or of three rows on a display taller
+    /// than it is wide; likewise for the other thirds.
+    FirstThird,
+    CenterThird,
+    LastThird,
+    FirstTwoThirds,
+    LastTwoThirds,
 }
 
 impl WindowCommand {
     #[cfg(test)]
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 16] = [
         Self::LeftHalf,
         Self::RightHalf,
         Self::TopHalf,
@@ -137,6 +148,15 @@ impl WindowCommand {
         Self::Maximize,
         Self::Center,
         Self::NextDisplay,
+        Self::TopLeftQuarter,
+        Self::TopRightQuarter,
+        Self::BottomLeftQuarter,
+        Self::BottomRightQuarter,
+        Self::FirstThird,
+        Self::CenterThird,
+        Self::LastThird,
+        Self::FirstTwoThirds,
+        Self::LastTwoThirds,
     ];
 
     /// Whether a dialog may be arranged this way: moved, never resized.
@@ -147,6 +167,59 @@ impl WindowCommand {
     /// Whether the preset only makes sense for a window that can be resized.
     fn needs_resizing(self) -> bool {
         !matches!(self, Self::Center | Self::NextDisplay)
+    }
+
+    /// Whether pressing the preset's shortcut again changes its size
+    /// (`Share`): the four halves.
+    pub fn cycles(self) -> bool {
+        matches!(
+            self,
+            Self::LeftHalf | Self::RightHalf | Self::TopHalf | Self::BottomHalf
+        )
+    }
+}
+
+const ONE_THIRD: f64 = 1.0 / 3.0;
+const TWO_THIRDS: f64 = 2.0 / 3.0;
+
+/// How much of the visible area a half preset takes. Pressing the same
+/// half's shortcut again goes 1/2, 2/3, 1/3 and back to 1/2
+/// (see `cycle`). Other presets ignore it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Share {
+    #[default]
+    Half,
+    TwoThirds,
+    OneThird,
+}
+
+impl Share {
+    /// The size after this one when the shortcut is pressed again.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Half => Self::TwoThirds,
+            Self::TwoThirds => Self::OneThird,
+            Self::OneThird => Self::Half,
+        }
+    }
+
+    /// The part of the area's length taken.
+    fn size(self) -> f64 {
+        match self {
+            Self::Half => 0.5,
+            Self::TwoThirds => TWO_THIRDS,
+            Self::OneThird => ONE_THIRD,
+        }
+    }
+
+    /// The part left over (`1 - size`), spelled with the same constants so
+    /// a 1/3 and the 2/3 beside it split the area at the same edge.
+    fn rest(self) -> f64 {
+        match self {
+            Self::Half => 0.5,
+            Self::TwoThirds => ONE_THIRD,
+            Self::OneThird => TWO_THIRDS,
+        }
     }
 }
 
@@ -250,10 +323,40 @@ fn clamp_start(start: f64, length: f64, low: f64, high: f64) -> f64 {
     start.max(low).min(latest)
 }
 
-/// Where `command` puts `window`. `resizable` is false for windows whose
-/// size cannot be set; presets that resize them are refused.
+/// The span of `start..start + length` from the fraction `from` to `to`,
+/// as `(start, length)`. Inner edges are rounded to whole device pixels and
+/// outer ones stay on the area's, so neighbouring spans (a 1/3 and the 2/3
+/// beside it) meet without a gap.
+fn span(display: &Display, start: f64, length: f64, from: f64, to: f64) -> (f64, f64) {
+    let edge = |fraction: f64| {
+        if fraction <= 0.0 {
+            start
+        } else if fraction >= 1.0 {
+            start + length
+        } else {
+            display.snap(start + length * fraction)
+        }
+    };
+    let (first, last) = (edge(from), edge(to));
+    (first, last - first)
+}
+
+/// Where `command` puts `window`, at its first size (`Share::Half` for the
+/// halves). `resizable` is false for windows whose size cannot be set;
+/// presets that resize them are refused.
 pub fn plan(
     command: WindowCommand,
+    window: Rect,
+    displays: &[Display],
+    resizable: bool,
+) -> Result<Placement, LayoutError> {
+    plan_with(command, Share::Half, window, displays, resizable)
+}
+
+/// As `plan`, with the halves taking `share` of the area.
+pub fn plan_with(
+    command: WindowCommand,
+    share: Share,
     window: Rect,
     displays: &[Display],
     resizable: bool,
@@ -264,23 +367,44 @@ pub fn plan(
     let current = display_of(&window, displays).ok_or(LayoutError::NoDisplay)?;
     let display = &displays[current];
     let area = display.visible;
+    let columns = |from: f64, to: f64| {
+        let (x, width) = span(display, area.x, area.width, from, to);
+        Rect::new(x, area.y, width, area.height)
+    };
+    let rows = |from: f64, to: f64| {
+        let (y, height) = span(display, area.y, area.height, from, to);
+        Rect::new(area.x, y, area.width, height)
+    };
+    let quarter = |(left, right): (f64, f64), (top, bottom): (f64, f64)| {
+        let (x, width) = span(display, area.x, area.width, left, right);
+        let (y, height) = span(display, area.y, area.height, top, bottom);
+        Rect::new(x, y, width, height)
+    };
+    // Thirds split the longer side: columns on a landscape (or square)
+    // area, rows on a portrait one.
+    let thirds = |from: f64, to: f64| {
+        if area.width >= area.height {
+            columns(from, to)
+        } else {
+            rows(from, to)
+        }
+    };
+    const FIRST: (f64, f64) = (0.0, 0.5);
+    const SECOND: (f64, f64) = (0.5, 1.0);
     let frame = match command {
-        WindowCommand::LeftHalf => {
-            let split = display.snap(area.x + area.width / 2.0);
-            Rect::new(area.x, area.y, split - area.x, area.height)
-        }
-        WindowCommand::RightHalf => {
-            let split = display.snap(area.x + area.width / 2.0);
-            Rect::new(split, area.y, area.right() - split, area.height)
-        }
-        WindowCommand::TopHalf => {
-            let split = display.snap(area.y + area.height / 2.0);
-            Rect::new(area.x, area.y, area.width, split - area.y)
-        }
-        WindowCommand::BottomHalf => {
-            let split = display.snap(area.y + area.height / 2.0);
-            Rect::new(area.x, split, area.width, area.bottom() - split)
-        }
+        WindowCommand::LeftHalf => columns(0.0, share.size()),
+        WindowCommand::RightHalf => columns(share.rest(), 1.0),
+        WindowCommand::TopHalf => rows(0.0, share.size()),
+        WindowCommand::BottomHalf => rows(share.rest(), 1.0),
+        WindowCommand::TopLeftQuarter => quarter(FIRST, FIRST),
+        WindowCommand::TopRightQuarter => quarter(SECOND, FIRST),
+        WindowCommand::BottomLeftQuarter => quarter(FIRST, SECOND),
+        WindowCommand::BottomRightQuarter => quarter(SECOND, SECOND),
+        WindowCommand::FirstThird => thirds(0.0, ONE_THIRD),
+        WindowCommand::CenterThird => thirds(ONE_THIRD, TWO_THIRDS),
+        WindowCommand::LastThird => thirds(TWO_THIRDS, 1.0),
+        WindowCommand::FirstTwoThirds => thirds(0.0, TWO_THIRDS),
+        WindowCommand::LastTwoThirds => thirds(ONE_THIRD, 1.0),
         WindowCommand::Maximize => area,
         WindowCommand::Center => {
             let width = window.width.min(area.width);
@@ -506,6 +630,202 @@ mod tests {
         };
         let left = placed(WindowCommand::LeftHalf, window, &[retina_odd]);
         assert_eq!(left.width, 500.5);
+    }
+
+    #[test]
+    fn quarters_split_the_visible_area_in_four() {
+        let displays = [retina()];
+        let window = Rect::new(100.0, 100.0, 600.0, 400.0);
+        for (command, expected) in [
+            (
+                WindowCommand::TopLeftQuarter,
+                Rect::new(0.0, 24.0, 756.0, 444.0),
+            ),
+            (
+                WindowCommand::TopRightQuarter,
+                Rect::new(756.0, 24.0, 756.0, 444.0),
+            ),
+            (
+                WindowCommand::BottomLeftQuarter,
+                Rect::new(0.0, 468.0, 756.0, 444.0),
+            ),
+            (
+                WindowCommand::BottomRightQuarter,
+                Rect::new(756.0, 468.0, 756.0, 444.0),
+            ),
+        ] {
+            assert_eq!(placed(command, window, &displays), expected, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn thirds_are_columns_on_a_landscape_display() {
+        let displays = [retina()];
+        let window = Rect::new(100.0, 100.0, 600.0, 400.0);
+        for (command, expected) in [
+            (
+                WindowCommand::FirstThird,
+                Rect::new(0.0, 24.0, 504.0, 888.0),
+            ),
+            (
+                WindowCommand::CenterThird,
+                Rect::new(504.0, 24.0, 504.0, 888.0),
+            ),
+            (
+                WindowCommand::LastThird,
+                Rect::new(1008.0, 24.0, 504.0, 888.0),
+            ),
+            (
+                WindowCommand::FirstTwoThirds,
+                Rect::new(0.0, 24.0, 1008.0, 888.0),
+            ),
+            (
+                WindowCommand::LastTwoThirds,
+                Rect::new(504.0, 24.0, 1008.0, 888.0),
+            ),
+        ] {
+            assert_eq!(placed(command, window, &displays), expected, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn thirds_are_rows_on_a_portrait_display() {
+        // A 1x monitor turned on its side, taskbar at the bottom.
+        let portrait = display(
+            Rect::new(0.0, 0.0, 1080.0, 1920.0),
+            Rect::new(0.0, 0.0, 1080.0, 1872.0),
+            1.0,
+        );
+        let window = Rect::new(100.0, 100.0, 600.0, 400.0);
+        let at = |command| placed(command, window, &[portrait]);
+        assert_eq!(
+            at(WindowCommand::FirstThird),
+            Rect::new(0.0, 0.0, 1080.0, 624.0)
+        );
+        assert_eq!(
+            at(WindowCommand::CenterThird),
+            Rect::new(0.0, 624.0, 1080.0, 624.0)
+        );
+        assert_eq!(
+            at(WindowCommand::LastThird),
+            Rect::new(0.0, 1248.0, 1080.0, 624.0)
+        );
+        assert_eq!(
+            at(WindowCommand::FirstTwoThirds),
+            Rect::new(0.0, 0.0, 1080.0, 1248.0)
+        );
+        assert_eq!(
+            at(WindowCommand::LastTwoThirds),
+            Rect::new(0.0, 624.0, 1080.0, 1248.0)
+        );
+        // Halves and quarters keep their sides whatever the shape.
+        assert_eq!(
+            at(WindowCommand::LeftHalf),
+            Rect::new(0.0, 0.0, 540.0, 1872.0)
+        );
+        assert_eq!(
+            at(WindowCommand::BottomRightQuarter),
+            Rect::new(540.0, 936.0, 540.0, 936.0)
+        );
+        // A square area counts as landscape: columns.
+        let square = display(
+            Rect::new(0.0, 0.0, 900.0, 900.0),
+            Rect::new(0.0, 0.0, 900.0, 900.0),
+            1.0,
+        );
+        assert_eq!(
+            placed(WindowCommand::FirstThird, window, &[square]),
+            Rect::new(0.0, 0.0, 300.0, 900.0)
+        );
+    }
+
+    #[test]
+    fn thirds_of_an_odd_size_tile_without_a_gap() {
+        let odd = display(
+            Rect::new(0.0, 0.0, 1000.0, 700.0),
+            Rect::new(0.0, 0.0, 1000.0, 700.0),
+            1.0,
+        );
+        let window = Rect::new(10.0, 10.0, 100.0, 100.0);
+        let at = |command| placed(command, window, &[odd]);
+        let (first, center, last) = (
+            at(WindowCommand::FirstThird),
+            at(WindowCommand::CenterThird),
+            at(WindowCommand::LastThird),
+        );
+        assert_eq!(first, Rect::new(0.0, 0.0, 333.0, 700.0));
+        assert_eq!(center.x, first.right());
+        assert_eq!(last.x, center.right());
+        assert_eq!(last.right(), 1000.0);
+        // Two thirds meet the third beside them at the same edge.
+        assert_eq!(at(WindowCommand::FirstTwoThirds).right(), last.x);
+        assert_eq!(at(WindowCommand::LastTwoThirds).x, first.right());
+        assert_eq!(at(WindowCommand::LastTwoThirds).right(), 1000.0);
+        for frame in [first, center, last] {
+            assert_eq!(frame.x.fract() + frame.width.fract(), 0.0, "{frame:?}");
+        }
+    }
+
+    #[test]
+    fn halves_take_their_share_of_the_area() {
+        let displays = [retina()];
+        let window = Rect::new(100.0, 100.0, 600.0, 400.0);
+        let at = |command, share| {
+            plan_with(command, share, window, &displays, true)
+                .unwrap()
+                .frame
+        };
+        assert_eq!(
+            at(WindowCommand::LeftHalf, Share::Half),
+            placed(WindowCommand::LeftHalf, window, &displays)
+        );
+        assert_eq!(
+            at(WindowCommand::LeftHalf, Share::TwoThirds),
+            Rect::new(0.0, 24.0, 1008.0, 888.0)
+        );
+        assert_eq!(
+            at(WindowCommand::LeftHalf, Share::OneThird),
+            Rect::new(0.0, 24.0, 504.0, 888.0)
+        );
+        assert_eq!(
+            at(WindowCommand::RightHalf, Share::TwoThirds),
+            Rect::new(504.0, 24.0, 1008.0, 888.0)
+        );
+        assert_eq!(
+            at(WindowCommand::RightHalf, Share::OneThird),
+            Rect::new(1008.0, 24.0, 504.0, 888.0)
+        );
+        assert_eq!(
+            at(WindowCommand::TopHalf, Share::TwoThirds),
+            Rect::new(0.0, 24.0, 1512.0, 592.0)
+        );
+        assert_eq!(
+            at(WindowCommand::BottomHalf, Share::TwoThirds),
+            Rect::new(0.0, 320.0, 1512.0, 592.0)
+        );
+        assert_eq!(
+            at(WindowCommand::BottomHalf, Share::OneThird),
+            Rect::new(0.0, 616.0, 1512.0, 296.0)
+        );
+        // Other presets ignore the share.
+        assert_eq!(
+            at(WindowCommand::FirstThird, Share::TwoThirds),
+            placed(WindowCommand::FirstThird, window, &displays)
+        );
+        assert_eq!(Share::Half.next(), Share::TwoThirds);
+        assert_eq!(Share::TwoThirds.next(), Share::OneThird);
+        assert_eq!(Share::OneThird.next(), Share::Half);
+    }
+
+    #[test]
+    fn every_resizing_preset_is_refused_for_a_fixed_size_window() {
+        let window = Rect::new(100.0, 100.0, 500.0, 300.0);
+        for command in WindowCommand::ALL {
+            let refused =
+                plan(command, window, &[retina()], false) == Err(LayoutError::NotResizable);
+            assert_eq!(refused, command.needs_resizing(), "{command:?}");
+            assert!(!command.cycles() || command.needs_resizing());
+        }
     }
 
     #[test]

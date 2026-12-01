@@ -31,6 +31,7 @@ use windows_sys::Win32::{
 use crate::{
     platform::{self as system, PreviousFocus},
     window::{
+        cycle::{LastArrangement, Repeat},
         layout::{self, Display, Rect},
         NativeWindow, WindowCommand, WindowError,
     },
@@ -119,8 +120,17 @@ fn monitor_rect(handle: HWND) -> Option<Rect> {
     }
 }
 
+/// Tells one window from another across arrangements (`cycle`): its
+/// handle, and its process in case the handle was reused.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WindowId {
+    handle: isize,
+    process: u32,
+}
+
 struct Win32Window {
     handle: HWND,
+    process: u32,
     resizable: bool,
     dialog: bool,
 }
@@ -162,6 +172,7 @@ impl Win32Window {
         }
         let window = Self {
             handle,
+            process: target.process,
             resizable: style & WS_THICKFRAME != 0,
             dialog: class == DIALOG_CLASS,
         };
@@ -249,6 +260,15 @@ impl Win32Window {
 }
 
 impl NativeWindow for Win32Window {
+    type Id = WindowId;
+
+    fn id(&self) -> WindowId {
+        WindowId {
+            handle: self.handle as isize,
+            process: self.process,
+        }
+    }
+
     fn frame(&self) -> Result<Rect, WindowError> {
         self.rects().map(|(_, visible)| visible)
     }
@@ -290,13 +310,15 @@ pub fn arrange(
     target: Target,
     command: WindowCommand,
     displays: &[Display],
-) -> Result<(), WindowError> {
+    last: Option<&LastArrangement<WindowId>>,
+    repeat: Repeat,
+) -> Result<LastArrangement<WindowId>, WindowError> {
     let window = Win32Window::open(&target)?;
     // Checked before restoring, so a preset that is refused leaves a
     // maximized window as it was.
     crate::window::check(&window, command, displays)?;
     window.restore();
-    crate::window::apply(&window, command, displays)
+    crate::window::arrange(&window, command, displays, last, repeat)
 }
 
 unsafe extern "system" fn collect_monitor(

@@ -12,13 +12,14 @@ use std::ptr::NonNull;
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSScreen, NSWorkspace};
-use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CFType};
+use objc2_core_foundation::{CFBoolean, CFHash, CFRetained, CFString, CFType};
 use objc2_foundation::NSRect;
 use tauri::AppHandle;
 
 use crate::{
     platform::{self as system, PreviousFocus},
     window::{
+        cycle::{LastArrangement, Repeat},
         layout::{from_cocoa, Display, Rect},
         NativeWindow, WindowCommand, WindowError,
     },
@@ -240,8 +241,21 @@ fn window_error(code: AXError) -> WindowError {
     }
 }
 
+/// Tells one window from another across arrangements (`cycle`): the app's
+/// process id and the accessibility element's hash. `CFHash` agrees with
+/// `CFEqual`, which compares accessibility elements by what they refer to,
+/// so the same window found again hashes the same. Two windows of one app
+/// whose hashes collide would also need the very same frame to be taken for
+/// each other.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct WindowId {
+    process: i32,
+    element: usize,
+}
+
 /// The focused window of an app, checked to be one that can be arranged.
 struct AxWindow {
+    process: i32,
     app: Element,
     window: Element,
     resizable: bool,
@@ -283,6 +297,7 @@ impl AxWindow {
         }
         let resizable = window.settable(SIZE);
         Ok(Self {
+            process: target.previous.process_id(),
             app,
             window,
             resizable,
@@ -292,6 +307,15 @@ impl AxWindow {
 }
 
 impl NativeWindow for AxWindow {
+    type Id = WindowId;
+
+    fn id(&self) -> WindowId {
+        WindowId {
+            process: self.process,
+            element: CFHash(Some(&self.window.0)),
+        }
+    }
+
     fn frame(&self) -> Result<Rect, WindowError> {
         let origin = self
             .window
@@ -382,11 +406,13 @@ pub fn arrange(
     target: Target,
     command: WindowCommand,
     displays: &[Display],
-) -> Result<(), WindowError> {
+    last: Option<&LastArrangement<WindowId>>,
+    repeat: Repeat,
+) -> Result<LastArrangement<WindowId>, WindowError> {
     objc2::rc::autoreleasepool(|_| {
         let window = AxWindow::open(&target)?;
         let _plain = PlainInterface::new(&window.app);
-        crate::window::apply(&window, command, displays)
+        crate::window::arrange(&window, command, displays, last, repeat)
     })
 }
 

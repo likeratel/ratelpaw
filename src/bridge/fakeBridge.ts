@@ -8,15 +8,19 @@ import {
   FAKE_APPS,
   FAKE_BROWSERS,
   FAKE_CLIPBOARD_COMMAND_ID,
+  FAKE_FILE_SEARCH_COMMAND_ID,
   FAKE_COMMANDS,
   FAKE_DEFAULT_BROWSER,
   FAKE_FILES,
   FAKE_SCRIPT_FOLDER,
   FAKE_SCRIPTS,
+  FAKE_SETTINGS_PANES,
   FAKE_WINDOW_COMMANDS,
   FAKE_WINDOW_KEYWORDS,
   FAKE_WINDOW_SUBTITLES,
+  fakeMatchesWordStart,
   fakeClipboardItems,
+  fakeInputSources,
   fakeIcon,
   fakeMatches,
   fileName,
@@ -33,6 +37,8 @@ import {
 
 /** Control characters (Unicode Cc): a keyword's query may not hold one. */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+/** As the core's `CLIPBOARD_REPEAT_GUARD`. */
+const FAKE_CLIPBOARD_REPEAT_GUARD_MS = 500;
 import {
   argumentSchema,
   clipboardQuerySchema,
@@ -40,6 +46,7 @@ import {
   defaultSettings,
   MAX_CLIPBOARD_ITEMS,
   MAX_RESULTS,
+  MIN_FILE_QUERY_LENGTH,
   resultIdSchema,
   searchRequestSchema,
   settingsSchema,
@@ -53,7 +60,9 @@ import {
   WINDOW_MISSED_CODE,
   type Bootstrap,
   type ClipboardItem,
+  type InputSource,
   type IpcError,
+  type Language,
   type Locale,
   type PanelMode,
   type PanelModePayload,
@@ -64,6 +73,8 @@ import {
   type ScriptOutput,
   type SearchResponse,
   type SearchResult,
+  type SearchScope,
+  type Translator,
   type SearchUpdated,
   type Settings,
   type ShortcutAction,
@@ -81,8 +92,6 @@ export const FAKE_CHOSEN_FOLDER = "/Users/me/Scripts";
 
 /** Shortcuts the fake core pretends another app already owns. */
 export const FAKE_TAKEN_SHORTCUTS: readonly string[] = ["CmdOrCtrl+Q"];
-/** Files are looked up from this many characters on, as in the core. */
-export const FAKE_MIN_FILE_QUERY = 2;
 
 type Channel<T> = Set<Listener<T>>;
 
@@ -92,7 +101,7 @@ export interface FakeSnapshot {
   readonly ran: readonly string[];
   /** Result ids the UI asked to show in Finder/Explorer, oldest first. */
   readonly revealed: readonly string[];
-  /** How many times the UI asked to hide the panel. */
+  /** How many times the UI (or a mode's shortcut) hid the panel. */
   readonly hidden: number;
   /** Queries the UI searched for, oldest first. */
   readonly queries: readonly string[];
@@ -103,8 +112,19 @@ export interface FakeSnapshot {
   readonly clipsDeleted: readonly string[];
   /** How many times the whole history was cleared. */
   readonly clipboardCleared: number;
-  /** How many times the UI asked for the Accessibility permission. */
+  /**
+   * How many times the UI asked for the Accessibility permission (the
+   * clipboard's button, the Accessibility notice's "Open System Settings").
+   */
   readonly permissionRequests: number;
+  /** How many times the core opened the Accessibility notice. */
+  readonly permissionNotices: number;
+  /** How many times the Accessibility notice closed itself. */
+  readonly permissionWindowCloses: number;
+  /** How many times the Accessibility notice asked whether it was granted. */
+  readonly accessibilityChecks: number;
+  /** Search scopes the UI asked for, oldest first (with `queries`). */
+  readonly scopes: readonly SearchScope[];
   /** Clipboard searches, oldest first. */
   readonly clipboardQueries: readonly string[];
   /** How many times the panel came back after a paste or window command failed once hidden. */
@@ -117,6 +137,10 @@ export interface FakeSnapshot {
   readonly scriptRuns: readonly FakeScriptRun[];
   /** Web searches run: the browser (null: the default) and URL, oldest first. */
   readonly webSearches: readonly FakeWebSearch[];
+  /** Translation pages opened in the default browser, oldest first. */
+  readonly translations: readonly string[];
+  /** Settings pane URIs handed to the OS opener, oldest first. */
+  readonly settingsPanesOpened: readonly string[];
   /** How many times the settings window showed the script folder. */
   readonly scriptFolderOpens: number;
 }
@@ -142,9 +166,18 @@ export type FakeWindowFailure = "beforeHide" | "afterHide" | "focusLost";
 export interface FakeBridgeControls {
   /** The panel appeared, in launcher mode unless told otherwise. */
   emitPanelShown(mode?: PanelMode): void;
-  /** The clipboard shortcut was pressed while the panel was in front. */
+  /** The core switched the panel in front to `mode`. */
   emitPanelModeRequested(mode: PanelMode): void;
-  /** Whether Accessibility is granted (macOS): pasting and window commands. */
+  /**
+   * A mode's shortcut was pressed while the panel was in front, as the core
+   * answers it: another mode switches, the same mode hides the panel
+   * (clipboard history not within 500 ms of entering it).
+   */
+  pressModeShortcut(mode: PanelMode): void;
+  /**
+   * Whether Accessibility is granted (macOS): pasting and window commands,
+   * and what the Accessibility notice's check answers.
+   */
   setPasteAllowed(allowed: boolean): void;
   /** Whether an app was in front before the panel opened. */
   setPasteTarget(present: boolean): void;
@@ -152,27 +185,25 @@ export interface FakeBridgeControls {
   failNextWindowCommand(stage: FakeWindowFailure): void;
   /**
    * A window shortcut failed while the panel was closed: the core opens
-   * the panel and sends `window-command-failed`.
+   * the panel and sends `window-command-failed`. Without the Accessibility
+   * permission (`accessibility_required`) it opens the Accessibility notice
+   * instead.
    */
   failWindowShortcut(code: string, message: string): void;
   /**
    * A window shortcut failed while the panel was in front: the core sends
-   * `window-command-failed` without reopening it.
+   * `window-command-failed` without reopening it. Without the Accessibility
+   * permission it hides the panel and opens the notice instead.
    */
   emitWindowCommandFailed(code: string, message: string): void;
-  /** The next paste, copy or delete fails with this error. */
+  /** The next paste or delete fails with this error. */
   failNextClipAction(code: string, message: string): void;
   /**
    * The next paste fails after the panel was hidden for it (the previous
-   * app did not come back, or the keys could not be sent): the core shows
-   * the panel again and answers with the error.
+   * app did not come back, or the keys could not be sent): the item is
+   * only copied (`pasteFailed`) and the panel stays hidden.
    */
   failNextPasteAfterHide(): void;
-  /**
-   * The next paste fails after the panel was hidden, while the user had
-   * moved on to another app: the panel stays hidden (`focusLost`).
-   */
-  loseFocusOnNextPaste(): void;
   /** Makes every later paste answer after `ms` milliseconds (the focus wait). */
   setPasteDelay(ms: number): void;
   /** Makes every later clipboard list answer after `ms` milliseconds. */
@@ -207,11 +238,6 @@ export interface FakeBridgeControls {
    */
   releaseLateFiles(): void;
   /**
-   * Late files rank above the rows answered first, as a file named exactly
-   * like the query would in the core.
-   */
-  setLateFilesFirst(first: boolean): void;
-  /**
    * When `search-updated` for late files is sent: after the answer (the
    * usual case), before it (the event overtook the answer), or never (the
    * announcement was lost; the answer stays incomplete however often the
@@ -240,6 +266,15 @@ export interface FakeBridgeControls {
   failNextChoice(code: string, message: string): void;
   /** The next "clear clipboard history" fails with this error. */
   failNextClear(code: string, message: string): void;
+  /**
+   * The language is saved in the settings window (another page): the
+   * settings change and `settings-changed` is sent, as the core does.
+   */
+  setLanguage(language: Language): void;
+  /** The translation site is saved in the settings window. */
+  setTranslator(translator: Translator): void;
+  /** What `listInputSources` answers from now on. */
+  setInputSources(sources: readonly InputSource[]): void;
   snapshot(): FakeSnapshot;
 }
 
@@ -266,6 +301,10 @@ export interface FakeBridgeOptions {
   readonly scriptsLeftOut?: Bootstrap["scriptsLeftOut"];
   /** How many were refused in all; defaults to those listed. */
   readonly scriptsLeftOutTotal?: number;
+  /** `Settings.inputSource` as stored (it may name a source that is gone). */
+  readonly inputSource?: string | null;
+  /** Whether Accessibility starts granted (the default). */
+  readonly accessibilityGranted?: boolean;
 }
 
 function emit<T>(channel: Channel<T>, payload: T): void {
@@ -348,6 +387,130 @@ function commandResults(query: string, locale: Locale): SearchResult[] {
       revealable: false,
       argument: null,
     }),
+  );
+}
+
+function settingResults(query: string, locale: Locale): SearchResult[] {
+  if (query === "") return [];
+  return FAKE_SETTINGS_PANES.filter((pane) =>
+    [pane.titles.en, pane.titles.ko, ...pane.keywords].some((text) =>
+      fakeMatches(query, text),
+    ),
+  ).map((pane) => ({
+    id: `setting:${pane.key}`,
+    title: pane.titles[locale],
+    subtitle: null,
+    kind: "setting",
+    icon: null,
+    revealable: false,
+    argument: null,
+  }));
+}
+
+/** The keywords before a text to translate, as in the core. */
+const FAKE_TRANSLATE_KEYWORDS = ["tr", "번역", "ㅅㄱ"];
+
+/** The text after a translation keyword, as the core reads it. */
+export function fakeTextToTranslate(raw: string): string | null {
+  const match = /^(\S+)\s+([\s\S]*)$/.exec(raw.trim());
+  if (match === null) return null;
+  const text = match[2].trim();
+  if (text === "" || CONTROL.test(text)) return null;
+  return FAKE_TRANSLATE_KEYWORDS.includes(match[1].toLowerCase()) ? text : null;
+}
+
+const HANGUL = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/;
+
+/** The site's URL for `text`, as the core builds it. */
+export function fakeTranslateUrl(translator: Translator, text: string): string {
+  const korean = HANGUL.test(text);
+  const target = korean ? "en" : "ko";
+  const encoded = encodeURIComponent(text);
+  switch (translator) {
+    case "google":
+      return `https://translate.google.com/?sl=auto&tl=${target}&text=${encoded}&op=translate`;
+    case "papago":
+      return `https://papago.naver.com/?sk=auto&tk=${target}&st=${encoded}`;
+    case "deepl":
+      return `https://www.deepl.com/translator#${korean ? "ko" : "en"}/${target}/${encoded}`;
+  }
+}
+
+const TRANSLATOR_NAMES: Readonly<Record<Translator, Record<Locale, string>>> = {
+  google: { en: "Google Translate", ko: "Google 번역" },
+  papago: { en: "Papago", ko: "Papago" },
+  deepl: { en: "DeepL", ko: "DeepL" },
+};
+
+const LANGUAGE_NAMES = {
+  detect: { en: "Detect language", ko: "언어 감지" },
+  en: { en: "English", ko: "영어" },
+  ko: { en: "Korean", ko: "한국어" },
+} as const;
+
+/** "Google 번역 · 한국어 → 영어", as the core words it. */
+export function fakeTranslateSubtitle(
+  translator: Translator,
+  text: string,
+  locale: Locale,
+): string {
+  const korean = HANGUL.test(text);
+  const source = korean ? "ko" : translator === "deepl" ? "en" : "detect";
+  const target = korean ? "en" : "ko";
+  return `${TRANSLATOR_NAMES[translator][locale]} · ${LANGUAGE_NAMES[source][locale]} → ${LANGUAGE_NAMES[target][locale]}`;
+}
+
+/**
+ * The names and keywords each command, window command and script is found
+ * by, to tell a row named exactly what was typed (it leads with the apps).
+ */
+const FAKE_NAMES: ReadonlyMap<string, readonly string[]> = new Map([
+  ...FAKE_COMMANDS.map(
+    (command) =>
+      [
+        `builtin:${command.key}`,
+        [command.titles.en, command.titles.ko, ...command.keywords],
+      ] as const,
+  ),
+  ...FAKE_SETTINGS_PANES.map(
+    (pane) =>
+      [
+        `setting:${pane.key}`,
+        [pane.titles.en, pane.titles.ko, ...pane.keywords],
+      ] as const,
+  ),
+  ...FAKE_WINDOW_COMMANDS.map(
+    (command) =>
+      [
+        `window:${command.key}`,
+        [command.titles.en, command.titles.ko, ...command.keywords],
+      ] as const,
+  ),
+  ...FAKE_SCRIPTS.map(
+    (script) =>
+      [
+        `script:${script.file}`,
+        [script.title, script.file, ...script.keywords],
+      ] as const,
+  ),
+]);
+
+/** Whether a row's title, or a name or keyword it is found by, is `query`. */
+function namedExactly(result: SearchResult, query: string): boolean {
+  const names = [result.title, ...(FAKE_NAMES.get(result.id) ?? [])];
+  return names.some((name) => name.toLowerCase() === query);
+}
+
+/**
+ * Whether an app matches well enough to lead: the start of its name or of
+ * a word in it, like the core's `WORD_PREFIX` (`saf` → Safari, not `fari`).
+ */
+function appLeads(result: SearchResult, query: string): boolean {
+  const app = FAKE_APPS.find(
+    (candidate) => `app:${candidate.path}` === result.id,
+  );
+  return [result.title, ...(app?.aliases ?? [])].some((name) =>
+    fakeMatchesWordStart(query, name),
   );
 }
 
@@ -499,7 +662,7 @@ function webTitle(
 }
 
 function fileResults(query: string): SearchResult[] {
-  if (Array.from(query).length < FAKE_MIN_FILE_QUERY) return [];
+  if (Array.from(query).length < MIN_FILE_QUERY_LENGTH) return [];
   return FAKE_FILES.filter((file) =>
     fakeMatches(query, fileName(file.path)),
   ).map((file) => ({
@@ -520,12 +683,28 @@ export function createFakeBridge(
   let settings: Settings = {
     ...defaultSettings(platform),
     quicklinks: [...(options.quicklinks ?? [])],
+    inputSource: options.inputSource ?? null,
   };
+  let inputSources: InputSource[] = fakeInputSources(platform);
   let unavailable: ShortcutAction[] = [...(options.unavailable ?? [])];
   let ran: string[] = [];
   let revealed: string[] = [];
   let queries: string[] = [];
+  let scopes: SearchScope[] = [];
   let hidden = 0;
+  /** The mode the core thinks the panel shows, and since when. */
+  let panelMode: PanelMode = "launcher";
+  let modeSince = 0;
+  const enterMode = (mode: PanelMode) => {
+    panelMode = mode;
+    modeSince = performance.now();
+  };
+  /** As the core's `request_mode`: switches, never hides. */
+  const requestMode = (mode: PanelMode) => {
+    if (panelMode === mode) return;
+    enterMode(mode);
+    emit(modeChannel, { mode });
+  };
   let nextRunError: BridgeError | null = null;
   let searchDelayMs = 0;
   let searchError: string | null = null;
@@ -534,7 +713,6 @@ export function createFakeBridge(
   let fileGate: "off" | "held" | "open" = "off";
   let heldAnnouncements: (() => void)[] = [];
   let searchGate: { promise: Promise<void>; release: () => void } | null = null;
-  let lateFilesFirst = false;
   let lateTiming: FakeLateTiming = "after";
   /** The largest request sequence seen, as the core tracks it. */
   let newestSequence = 0;
@@ -545,6 +723,10 @@ export function createFakeBridge(
   /** What each web search item opens, bound when it was shown. */
   const webTargets = new Map<string, FakeWebSearch>();
   let webSearches: FakeWebSearch[] = [];
+  /** What each translation row opens, bound when it was shown. */
+  const translateTargets = new Map<string, string>();
+  let translations: string[] = [];
+  let settingsPanesOpened: string[] = [];
   let defaultBrowser: string | null = FAKE_DEFAULT_BROWSER;
   /** When each browser was last used through web search (a counter). */
   const browserUses = new Map<string, number>();
@@ -552,17 +734,19 @@ export function createFakeBridge(
   let clips: ClipboardItem[] = fakeClipboardItems(Date.now());
   /** Clipboard ids returned by lists; only these are accepted. */
   const issuedClips = new Set<string>();
-  let pasteAllowed = true;
+  let pasteAllowed = options.accessibilityGranted ?? true;
   let pasteTarget = true;
   let clipsCopied: string[] = [];
   let clipsPasted: string[] = [];
   let clipsDeleted: string[] = [];
   let clipboardCleared = 0;
   let permissionRequests = 0;
+  let permissionNotices = 0;
+  let permissionWindowCloses = 0;
+  let accessibilityChecks = 0;
   let clipboardQueries: string[] = [];
   let nextClipError: BridgeError | null = null;
   let failPasteAfterHide = false;
-  let loseFocusOnPaste = false;
   let clipboardListDelayMs = 0;
   let pasteDelayMs = 0;
   let settingsUnreadable = options.settingsUnreadable ?? false;
@@ -590,10 +774,23 @@ export function createFakeBridge(
   const controls: FakeBridgeControls = {
     emitPanelShown: (mode = "launcher") => {
       newestSequence = 0;
+      enterMode(mode);
       emit(panelChannel, { mode });
     },
     emitPanelModeRequested: (mode) => {
+      enterMode(mode);
       emit(modeChannel, { mode });
+    },
+    pressModeShortcut: (mode) => {
+      if (panelMode !== mode) {
+        enterMode(mode);
+        emit(modeChannel, { mode });
+        return;
+      }
+      const repeated =
+        mode === "clipboard" &&
+        performance.now() - modeSince < FAKE_CLIPBOARD_REPEAT_GUARD_MS;
+      if (!repeated) hidden += 1;
     },
     setPasteAllowed: (allowed) => {
       pasteAllowed = allowed;
@@ -605,11 +802,19 @@ export function createFakeBridge(
       nextWindowFailure = stage;
     },
     failWindowShortcut: (code, message) => {
+      if (code === ACCESSIBILITY_REQUIRED_CODE) {
+        permissionNotices += 1;
+        return;
+      }
       newestSequence = 0;
       emit(panelChannel, { mode: "launcher" });
       emit(windowFailedChannel, { code, message });
     },
     emitWindowCommandFailed: (code, message) => {
+      if (code === ACCESSIBILITY_REQUIRED_CODE) {
+        openPermissionNotice();
+        return;
+      }
       emit(windowFailedChannel, { code, message });
     },
     failNextClipAction: (code, message) => {
@@ -617,9 +822,6 @@ export function createFakeBridge(
     },
     failNextPasteAfterHide: () => {
       failPasteAfterHide = true;
-    },
-    loseFocusOnNextPaste: () => {
-      loseFocusOnPaste = true;
     },
     setPasteDelay: (ms) => {
       pasteDelayMs = ms;
@@ -666,9 +868,6 @@ export function createFakeBridge(
       searchGate = null;
       gate?.release();
     },
-    setLateFilesFirst: (first) => {
-      lateFilesFirst = first;
-    },
     setLateTiming: (timing) => {
       lateTiming = timing;
     },
@@ -697,23 +896,40 @@ export function createFakeBridge(
     failNextClear: (code, message) => {
       nextClearError = new BridgeError(code, message);
     },
+    setLanguage: (language) => {
+      settings = { ...settings, language };
+      emit(settingsChannel, settings);
+    },
+    setTranslator: (translator) => {
+      settings = { ...settings, translator };
+      emit(settingsChannel, settings);
+    },
+    setInputSources: (sources) => {
+      inputSources = [...sources];
+    },
     snapshot: () => ({
       settings,
       ran,
       revealed,
       hidden,
       queries,
+      scopes,
       clipsCopied,
       clipsPasted,
       clipsDeleted,
       clipboardCleared,
       permissionRequests,
+      permissionNotices,
+      permissionWindowCloses,
+      accessibilityChecks,
       clipboardQueries,
       reshown,
       windowsArranged,
       opened,
       scriptRuns,
       webSearches,
+      translations,
+      settingsPanesOpened,
       scriptFolderOpens,
     }),
   };
@@ -794,40 +1010,114 @@ export function createFakeBridge(
     });
   }
 
-  function respond(raw: string, locale: Locale, late: boolean): SearchResponse {
+  /**
+   * File mode: the files only (none while they are late), as the core's
+   * file scope answers.
+   */
+  function respondWithFiles(raw: string, late: boolean): SearchResponse {
+    const results = late
+      ? []
+      : fileResults(raw.trim().toLowerCase()).slice(0, MAX_RESULTS);
+    results.forEach((result) => issued.set(result.id, result));
+    return { results, complete: !late };
+  }
+
+  /** The launcher: everything but files, so never late. */
+  function respond(raw: string, locale: Locale): SearchResponse {
     const query = raw.trim().toLowerCase();
-    const files = fileResults(query);
     const links = quicklinkResults(settings.quicklinks, raw.trim(), locale);
+    const apps = appResults(query);
+    const translation = translateResults(raw, locale);
     const matched = [
-      ...appResults(query),
+      ...settingResults(query, locale),
       ...scriptResults(query, locale),
       ...links.others,
       ...windowResults(query, locale),
       ...commandResults(query, locale),
     ];
-    // Like the core: a link filled in by its keyword ranks just below an
-    // exact title.
-    const exact = matched.filter(
-      (result) => result.title.toLowerCase() === query,
-    );
-    const others = [
-      ...exact,
-      ...links.prefixed,
-      ...matched.filter((result) => !exact.includes(result)),
-    ];
-    const shownFiles = late ? [] : files;
-    const filesFirst = lateFilesFirst && filesComeLate();
+    const isExact = (result: SearchResult) => namedExactly(result, query);
+    const strongApps = apps.filter((result) => appLeads(result, query));
+    const weakApps = apps.filter((result) => !strongApps.includes(result));
+    // Like the core: rows named exactly what was typed come first, then a
+    // link filled in by its keyword. When an app matches the start of its
+    // name or of a word, those rows and the apps lead together, before
+    // everything else. An app matching only inside a word (`creen` in
+    // Screenshot) ranks with the other rows; the fake puts it after them.
+    const exact = [...apps, ...matched].filter(isExact);
+    const ordered =
+      strongApps.length > 0
+        ? {
+            leading: [
+              ...exact,
+              ...links.prefixed,
+              ...translation,
+              ...strongApps.filter((result) => !isExact(result)),
+            ],
+            following: [
+              ...matched.filter((result) => !isExact(result)),
+              ...weakApps.filter((result) => !isExact(result)),
+            ],
+          }
+        : {
+            leading: [],
+            following: [
+              ...exact,
+              ...links.prefixed,
+              ...translation,
+              ...matched.filter((result) => !isExact(result)),
+              ...weakApps.filter((result) => !isExact(result)),
+            ],
+          };
     // Like the core: the web search items follow every other row.
     const web = webResults(raw, locale);
     const results = [
-      ...(filesFirst
-        ? [...shownFiles, ...others]
-        : [...others, ...shownFiles]
-      ).slice(0, MAX_RESULTS - web.length),
+      ...[...ordered.leading, ...ordered.following].slice(
+        0,
+        MAX_RESULTS - web.length,
+      ),
       ...web,
     ];
     results.forEach((result) => issued.set(result.id, result));
-    return { results, complete: !late };
+    return { results, complete: true };
+  }
+
+  /** The translation row for `raw`, bound to its URL like the core's. */
+  /** Whether a user's quicklink with {query} answers to the keyword. */
+  function quicklinkClaims(keyword: string): boolean {
+    return settings.quicklinks.some(
+      (link) =>
+        needsQuery(link.url) &&
+        link.keyword !== undefined &&
+        foldKeyword(link.keyword) === foldKeyword(keyword),
+    );
+  }
+
+  function translateResults(raw: string, locale: Locale): SearchResult[] {
+    const text = fakeTextToTranslate(raw.normalize("NFC"));
+    if (text === null) return [];
+    // A user's quicklink keeps the keyword as typed (not `ㅅㄱ` for `tr`).
+    const typed = raw.normalize("NFC").trim().split(/\s/u)[0];
+    if (quicklinkClaims(typed)) return [];
+    const url = fakeTranslateUrl(settings.translator, text);
+    const id = `translate:${fakeHash(url)}`;
+    translateTargets.set(id, url);
+    return [
+      {
+        id,
+        title: locale === "ko" ? `번역: ${text}` : `Translate: ${text}`,
+        subtitle: fakeTranslateSubtitle(settings.translator, text, locale),
+        kind: "translate",
+        icon: null,
+        revealable: false,
+        argument: null,
+      },
+    ];
+  }
+
+  /** What the core does without Accessibility: the panel hides for the notice. */
+  function openPermissionNotice(): void {
+    permissionNotices += 1;
+    hidden += 1;
   }
 
   function issuedResult(id: string): SearchResult {
@@ -867,11 +1157,13 @@ export function createFakeBridge(
 
   /** A window command, as `window::run_from_panel` runs it. */
   function arrangeWindow(id: string): void {
-    if (!pasteAllowed)
+    if (!pasteAllowed) {
+      openPermissionNotice();
       throw new BridgeError(
         ACCESSIBILITY_REQUIRED_CODE,
         "ratelpaw needs the Accessibility permission to move windows.",
       );
+    }
     if (!pasteTarget)
       throw new BridgeError(
         WINDOW_COMMAND_FAILED_CODE,
@@ -1003,10 +1295,12 @@ export function createFakeBridge(
     search: async (request) => {
       const parsed = searchRequestSchema.safeParse(request);
       if (!parsed.success) throw invalid("Invalid search");
-      const { query, locale, sequence } = parsed.data;
+      const { query, locale, sequence, scope } = parsed.data;
       queries = [...queries, query];
+      scopes = [...scopes, scope];
       newestSequence = Math.max(newestSequence, sequence);
-      const late = filesAreLate(query);
+      // Only file mode asks for files, so only its answers come late.
+      const late = scope === "files" && filesAreLate(query);
       if (late && lateTiming === "before") {
         // The files are in and announced before this answer is delivered.
         filesReadyFor = query;
@@ -1017,7 +1311,9 @@ export function createFakeBridge(
       if (searchDelayMs > 0)
         await new Promise((resolve) => setTimeout(resolve, searchDelayMs));
       if (searchError !== null) throw new BridgeError("unknown", searchError);
-      return respond(query, locale, late);
+      return scope === "files"
+        ? respondWithFiles(query, late)
+        : respond(query, locale);
     },
     runResult: async (id, rawArgument = null) => {
       const result = issuedResult(id);
@@ -1031,6 +1327,27 @@ export function createFakeBridge(
       }
       if (result.kind === "quicklink") {
         openQuicklink(result, argument);
+        return null;
+      }
+      if (result.kind === "translate" || result.kind === "setting") {
+        if (argument !== null) throw invalid("This result takes no argument.");
+        if (result.kind === "translate") {
+          const url = translateTargets.get(result.id);
+          if (url === undefined) throw unknownResult();
+          // Not counted for ranking, as in the core.
+          translations = [...translations, url];
+        } else {
+          const pane = FAKE_SETTINGS_PANES.find(
+            (candidate) => `setting:${candidate.key}` === result.id,
+          );
+          if (!pane) throw unknownResult();
+          settingsPanesOpened = [
+            ...settingsPanesOpened,
+            pane.targets[platform === "windows" ? "windows" : "macos"],
+          ];
+          ran = [...ran, result.id];
+        }
+        hidden += 1;
         return null;
       }
       if (result.kind === "web") {
@@ -1057,9 +1374,13 @@ export function createFakeBridge(
         return null;
       }
       ran = [...ran, result.id];
-      // As in the core: the panel stays open and switches to clipboard history.
+      // As in the core: the panel stays open and switches modes.
       if (result.id === FAKE_CLIPBOARD_COMMAND_ID) {
-        emit(modeChannel, { mode: "clipboard" });
+        requestMode("clipboard");
+        return null;
+      }
+      if (result.id === FAKE_FILE_SEARCH_COMMAND_ID) {
+        requestMode("files");
         return null;
       }
       hidden += 1;
@@ -1144,32 +1465,22 @@ export function createFakeBridge(
         pasteAllowed,
       };
     },
+    // As in the core: once the item is copied the panel closes whatever happens.
     pasteClip: async (id): Promise<PasteOutcome> => {
+      // Nothing copied: the panel stays open to show the error.
       const clip = issuedClip(id);
       putBack(clip);
+      hidden += 1;
       if (!pasteAllowed) return { pasted: false, reason: "accessibility" };
       if (!pasteTarget) return { pasted: false, reason: "noTarget" };
-      hidden += 1;
       if (pasteDelayMs > 0)
         await new Promise((resolve) => setTimeout(resolve, pasteDelayMs));
-      if (loseFocusOnPaste) {
-        loseFocusOnPaste = false;
-        return { pasted: false, reason: "focusLost" };
-      }
       if (failPasteAfterHide) {
         failPasteAfterHide = false;
-        reshown += 1;
-        throw new BridgeError(
-          "clipboard_failed",
-          "The item was copied but could not be pasted; paste it yourself.",
-        );
+        return { pasted: false, reason: "pasteFailed" };
       }
       clipsPasted = [...clipsPasted, clip.id];
       return { pasted: true, reason: null };
-    },
-    copyClip: async (id) => {
-      putBack(issuedClip(id));
-      hidden += 1;
     },
     deleteClip: async (id) => {
       const clip = issuedClip(id);
@@ -1198,6 +1509,17 @@ export function createFakeBridge(
     openScriptFolder: async () => {
       throwChoiceError();
       scriptFolderOpens += 1;
+    },
+    listInputSources: async () => [...inputSources],
+    accessibilityStatus: async () => {
+      accessibilityChecks += 1;
+      return pasteAllowed;
+    },
+    openAccessibilitySettings: async () => {
+      permissionRequests += 1;
+    },
+    closePermissionWindow: async () => {
+      permissionWindowCloses += 1;
     },
     onSettingsChanged: async (listener) => listenTo(settingsChannel, listener),
     onPanelShown: async (listener) => listenTo(panelChannel, listener),

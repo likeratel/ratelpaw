@@ -15,7 +15,10 @@ import {
   pasteOutcomeSchema,
   panelModePayloadSchema,
   defaultSettings,
+  inputSourceListSchema,
   MAX_ARGUMENT_LENGTH,
+  MAX_INPUT_SOURCE_ID,
+  MAX_INPUT_SOURCES,
   MAX_QUERY_LENGTH,
   MAX_RESULT_ID_BYTES,
   MAX_RESULTS,
@@ -27,6 +30,7 @@ import {
   searchResultSchema,
   searchUpdatedSchema,
   settingsSchema,
+  scopeOf,
   SHORTCUT_ACTIONS,
   WINDOW_SHORTCUT_ACTIONS,
 } from "./types";
@@ -42,11 +46,19 @@ describe("bridge schemas", () => {
 
   it("defaults the window shortcuts like the core, without Win+ keys", () => {
     expect(macDefaults.shortcuts).toMatchObject({
-      windowLeftHalf: "Ctrl+Alt+Left",
-      windowMaximize: "Ctrl+Alt+Enter",
-      windowCenter: "Ctrl+Alt+C",
+      windowLeftHalf: "CmdOrCtrl+Alt+Left",
+      windowMaximize: "CmdOrCtrl+Alt+Enter",
+      windowCenter: "CmdOrCtrl+Alt+C",
       windowNextDisplay: "CmdOrCtrl+Ctrl+Alt+Right",
     });
+    for (const action of WINDOW_SHORTCUT_ACTIONS) {
+      if (action === "windowNextDisplay") continue;
+      expect(macDefaults.shortcuts[action]).toMatch(
+        /^CmdOrCtrl\+Alt\+[A-Za-z]+$/,
+      );
+    }
+    const mac = SHORTCUT_ACTIONS.map((action) => macDefaults.shortcuts[action]);
+    expect(new Set(mac).size).toBe(mac.length);
     const windows = defaultSettings("windows").shortcuts;
     for (const action of WINDOW_SHORTCUT_ACTIONS) {
       expect(windows[action]).toMatch(/^Ctrl\+Alt\+Shift\+/);
@@ -131,6 +143,7 @@ describe("bridge schemas", () => {
       query: "a".repeat(MAX_QUERY_LENGTH),
       locale: "ko",
       sequence: 1,
+      scope: "apps",
     };
     expect(searchRequestSchema.safeParse(ok).success).toBe(true);
     const long = { ...ok, query: "a".repeat(MAX_QUERY_LENGTH + 1) };
@@ -141,6 +154,30 @@ describe("bridge schemas", () => {
       expect(searchRequestSchema.safeParse({ ...ok, sequence }).success).toBe(
         false,
       );
+    expect(
+      searchRequestSchema.safeParse({ ...ok, scope: "files" }).success,
+    ).toBe(true);
+    for (const scope of ["all", "Files", null, undefined])
+      expect(searchRequestSchema.safeParse({ ...ok, scope }).success).toBe(
+        false,
+      );
+  });
+
+  it("searches files only in file mode", () => {
+    expect(scopeOf("launcher")).toBe("apps");
+    expect(scopeOf("clipboard")).toBe("apps");
+    expect(scopeOf("files")).toBe("files");
+  });
+
+  it("defaults the file search shortcut like the core", () => {
+    expect(macDefaults.shortcuts.fileSearch).toBe("CmdOrCtrl+Alt+Space");
+    expect(defaultSettings("windows").shortcuts.fileSearch).toBe(
+      "Alt+Shift+Space",
+    );
+    const { fileSearch: _dropped, ...older } = macDefaults.shortcuts;
+    expect(
+      settingsSchema.safeParse({ ...macDefaults, shortcuts: older }).success,
+    ).toBe(false);
   });
 
   it("validates search results", () => {
@@ -336,9 +373,11 @@ describe("tauri bridge helpers", () => {
     expect(
       pasteOutcomeSchema.safeParse({ pasted: false, reason: "nope" }).success,
     ).toBe(false);
-    expect(
-      panelModePayloadSchema.safeParse({ mode: "clipboard" }).success,
-    ).toBe(true);
+    for (const mode of ["launcher", "files", "clipboard"])
+      expect(panelModePayloadSchema.safeParse({ mode }).success).toBe(true);
+    expect(panelModePayloadSchema.safeParse({ mode: "apps" }).success).toBe(
+      false,
+    );
     expect(panelModePayloadSchema.safeParse(null).success).toBe(false);
   });
 });
@@ -518,5 +557,73 @@ describe("web search settings", () => {
         argument: null,
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("language and input source settings", () => {
+  const macDefaults = defaultSettings("macos");
+  const parse = (change: Record<string, unknown>) =>
+    settingsSchema.safeParse({ ...macDefaults, ...change }).success;
+
+  it("default to English and leaving the input source alone", () => {
+    expect(macDefaults.language).toBe("en");
+    expect(macDefaults.inputSource).toBeNull();
+    expect(defaultSettings("windows").language).toBe("en");
+  });
+
+  it("accept the three languages only", () => {
+    for (const language of ["system", "en", "ko"])
+      expect(parse({ language }), language).toBe(true);
+    for (const language of ["ja", "", "EN", null])
+      expect(parse({ language }), String(language)).toBe(false);
+    const { language: _omitted, ...withoutLanguage } = macDefaults;
+    expect(settingsSchema.safeParse(withoutLanguage).success).toBe(false);
+  });
+
+  it("hold an input source id of printable ASCII without surrounding spaces", () => {
+    for (const inputSource of [
+      null,
+      "com.apple.keylayout.ABC",
+      "hkl:04120412:hangul",
+      "org.unknown.keylayout.My Layout",
+      "a".repeat(MAX_INPUT_SOURCE_ID),
+    ])
+      expect(parse({ inputSource }), String(inputSource)).toBe(true);
+    for (const inputSource of [
+      "",
+      " abc",
+      "abc ",
+      "a\nb",
+      "한글",
+      "a".repeat(MAX_INPUT_SOURCE_ID + 1),
+      5,
+    ])
+      expect(parse({ inputSource }), String(inputSource)).toBe(false);
+  });
+
+  it("check the listed input sources", () => {
+    const korean = {
+      id: "com.apple.inputmethod.Korean.2SetKorean",
+      name: "2-Set Korean",
+    };
+    expect(inputSourceListSchema.safeParse([korean]).success).toBe(true);
+    expect(inputSourceListSchema.safeParse([]).success).toBe(true);
+    expect(inputSourceListSchema.safeParse([korean, korean]).success).toBe(
+      false,
+    );
+    expect(
+      inputSourceListSchema.safeParse([{ ...korean, name: "" }]).success,
+    ).toBe(false);
+    expect(
+      inputSourceListSchema.safeParse([{ ...korean, name: "a\u0007" }]).success,
+    ).toBe(false);
+    expect(
+      inputSourceListSchema.safeParse([{ ...korean, id: "bad\tid" }]).success,
+    ).toBe(false);
+    const many = Array.from({ length: MAX_INPUT_SOURCES + 1 }, (_, index) => ({
+      id: `s${index}`,
+      name: "S",
+    }));
+    expect(inputSourceListSchema.safeParse(many).success).toBe(false);
   });
 });

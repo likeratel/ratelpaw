@@ -134,6 +134,26 @@ const COMMAND_ALIASES: ReadonlySet<string> = new Set([
   "meta",
 ]);
 
+const OPTION_ALIASES: ReadonlySet<string> = new Set(["alt", "option"]);
+
+/**
+ * Whether `accelerator` is exactly Option+Command+Space (either order),
+ * which Finder's search window may own.
+ */
+export function isFinderSearchShortcut(
+  accelerator: string,
+  platform: Platform,
+): boolean {
+  if (platform !== "macos") return false;
+  const parts = accelerator.split("+").map((part) => part.trim().toLowerCase());
+  if (parts.length !== 3 || parts[2] !== "space") return false;
+  const [first, second] = parts;
+  return (
+    (COMMAND_ALIASES.has(first) && OPTION_ALIASES.has(second)) ||
+    (OPTION_ALIASES.has(first) && COMMAND_ALIASES.has(second))
+  );
+}
+
 /** Whether `accelerator` is exactly Command+Space, which Spotlight owns. */
 export function isSpotlightShortcut(
   accelerator: string,

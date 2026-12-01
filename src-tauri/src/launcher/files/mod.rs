@@ -1,4 +1,5 @@
-//! Files as a provider (`file:<path>`).
+//! Files as a provider (`file:<path>`), asked only by the panel's file
+//! mode (`SearchScope::Files`).
 //!
 //! Files are looked up only once the query has `MIN_QUERY_CHARS`
 //! characters, and score half of what the same match of an app or command
@@ -19,7 +20,8 @@ use std::{
 use unicode_normalization::UnicodeNormalization;
 
 use super::{
-    action::Action, matcher::Score, Candidate, Provider, Query, ResultKind, MAX_RESULT_ID_BYTES,
+    action::Action, matcher::Score, Candidate, Provider, Query, ResultKind, SearchScope,
+    MAX_RESULT_ID_BYTES,
 };
 
 pub const PROVIDER_ID: &str = "file";
@@ -124,6 +126,11 @@ impl Provider for Files {
         PROVIDER_ID
     }
 
+    /// Files have a mode of their own: the default panel lists none.
+    fn scope(&self) -> SearchScope {
+        SearchScope::Files
+    }
+
     fn search(&self, query: &Query) -> Vec<Candidate> {
         if query.text.chars().count() < MIN_QUERY_CHARS || query.cancel.is_cancelled() {
             return Vec::new();
@@ -199,6 +206,11 @@ mod tests {
 
     fn files(paths: Vec<&'static str>) -> Files {
         Files::new(Box::new(Fixed(paths)), Some(PathBuf::from("/Users/me")))
+    }
+
+    #[test]
+    fn files_belong_to_the_file_mode() {
+        assert_eq!(files(Vec::new()).scope(), SearchScope::Files);
     }
 
     #[test]

@@ -6,7 +6,12 @@ import {
 } from "./fakeBridge";
 import { fakeMatches } from "./fakeData";
 import type { Bridge } from "./bridge";
-import type { Locale, SearchResponse, SearchResult } from "./types";
+import type {
+  Locale,
+  SearchResponse,
+  SearchResult,
+  SearchScope,
+} from "./types";
 
 let sequence = 0;
 
@@ -20,9 +25,15 @@ function find(
   bridge: Bridge,
   query: string,
   locale: Locale,
+  scope: SearchScope = "apps",
 ): Promise<SearchResponse> {
   sequence += 1;
-  return bridge.search({ query, locale, sequence });
+  return bridge.search({ query, locale, sequence, scope });
+}
+
+/** A search as the panel's file mode sends it. */
+function findFiles(bridge: Bridge, query: string): Promise<SearchResponse> {
+  return find(bridge, query, "en", "files");
 }
 import {
   bootstrapSchema,
@@ -41,6 +52,7 @@ describe("fake bridge", () => {
       "builtin:restart",
       "builtin:quit",
       "builtin:clipboard-history",
+      "builtin:file-search",
       "builtin:screen-saver",
     ]);
   });
@@ -70,6 +82,7 @@ describe("fake bridge", () => {
       ["builtin:restart", "Quit and start again"],
       ["builtin:quit", "Stop ratelpaw until you open it again"],
       ["builtin:clipboard-history", "Search what you copied"],
+      ["builtin:file-search", "Find files by name"],
       ["builtin:screen-saver", "Show the screen saver now"],
     ]);
     expect(await subtitles("ko")).toEqual([
@@ -77,32 +90,62 @@ describe("fake bridge", () => {
       ["builtin:restart", "종료한 뒤 다시 실행"],
       ["builtin:quit", "다시 열 때까지 ratelpaw 끄기"],
       ["builtin:clipboard-history", "복사한 내용 검색"],
+      ["builtin:file-search", "이름으로 파일 찾기"],
       ["builtin:screen-saver", "지금 화면 보호기 켜기"],
     ]);
   });
 
-  it("finds apps with icons and files with their folders", async () => {
+  it("finds apps with icons in the launcher and files in file mode", async () => {
     const bridge = createFakeBridge();
     const results = found((await find(bridge, "safari", "en")).results);
     expect(results.map((result) => [result.kind, result.title])).toEqual([
       ["app", "Safari"],
-      ["file", "safari-bookmarks.html"],
     ]);
     expect(results[0].icon).toMatch(/^data:image\/svg\+xml,/);
-    expect(results[1].subtitle).toBe("~/Desktop");
-    expect(results.every((result) => result.revealable)).toBe(true);
+    expect(results[0].revealable).toBe(true);
+    const files = (await findFiles(bridge, "safari")).results;
+    // File mode: files only, without web search items.
+    expect(files.map((result) => [result.kind, result.title])).toEqual([
+      ["file", "safari-bookmarks.html"],
+    ]);
+    expect(files[0].subtitle).toBe("~/Desktop");
+    expect(files[0].revealable).toBe(true);
+    expect(bridge.controls.snapshot().scopes).toEqual(["apps", "files"]);
     const initials = await find(bridge, "ㄱㅅㄱ", "ko");
     expect(found(initials.results).map((result) => result.title)).toEqual([
       "계산기",
     ]);
   });
 
-  it("looks for files only from two characters on", async () => {
+  it("looks for files only from two characters on, in file mode only", async () => {
     const bridge = createFakeBridge();
-    const one = await find(bridge, "r", "en");
-    expect(one.results.some((result) => result.kind === "file")).toBe(false);
-    const two = await find(bridge, "re", "en");
+    expect((await findFiles(bridge, "")).results).toEqual([]);
+    expect((await findFiles(bridge, "r")).results).toEqual([]);
+    const two = await findFiles(bridge, "re");
     expect(two.results.some((result) => result.kind === "file")).toBe(true);
+    const launcher = await find(bridge, "report", "en");
+    expect(launcher.results.some((result) => result.kind === "file")).toBe(
+      false,
+    );
+  });
+
+  it("never answers the launcher late, even while files are slow", async () => {
+    const bridge = createFakeBridge();
+    bridge.controls.setFileDelay(100);
+    expect((await find(bridge, "report", "en")).complete).toBe(true);
+    expect((await findFiles(bridge, "report")).complete).toBe(false);
+  });
+
+  it("refuses a search without a known scope", async () => {
+    const bridge = createFakeBridge();
+    await expect(
+      bridge.search({
+        query: "x",
+        locale: "en",
+        sequence: 1,
+        scope: "everything" as SearchScope,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_argument" });
   });
 
   it("announces late files and returns them when asked again", async () => {
@@ -112,19 +155,16 @@ describe("fake bridge", () => {
       bridge.controls.setFileDelay(100);
       const updates: string[] = [];
       await bridge.onSearchUpdated(({ query }) => updates.push(query));
-      const first = await find(bridge, "report", "en");
+      const first = await findFiles(bridge, "report");
       expect(first.complete).toBe(false);
-      expect(found(first.results)).toEqual([]);
+      expect(first.results).toEqual([]);
       await vi.advanceTimersByTimeAsync(100);
       expect(updates).toEqual(["report"]);
-      const second = await find(bridge, "report", "en");
+      const second = await findFiles(bridge, "report");
       expect(second.complete).toBe(true);
       expect(second.results.map((result) => result.kind)).toEqual([
         "file",
         "file",
-        "web",
-        "web",
-        "web",
       ]);
     } finally {
       vi.useRealTimers();
@@ -138,20 +178,20 @@ describe("fake bridge", () => {
       bridge.controls.holdLateFiles();
       const updates: string[] = [];
       await bridge.onSearchUpdated(({ query }) => updates.push(query));
-      expect((await find(bridge, "re", "en")).complete).toBe(false);
-      expect((await find(bridge, "report", "en")).complete).toBe(false);
+      expect((await findFiles(bridge, "re")).complete).toBe(false);
+      expect((await findFiles(bridge, "report")).complete).toBe(false);
       await vi.advanceTimersByTimeAsync(10_000);
       expect(updates).toEqual([]);
       bridge.controls.releaseLateFiles();
       expect(updates).toEqual(["report"]);
-      expect((await find(bridge, "report", "en")).complete).toBe(true);
+      expect((await findFiles(bridge, "report")).complete).toBe(true);
       // Once released, later queries are late at first and follow at once.
-      expect((await find(bridge, "repor", "en")).complete).toBe(false);
+      expect((await findFiles(bridge, "repor")).complete).toBe(false);
       await vi.advanceTimersByTimeAsync(0);
       expect(updates).toEqual(["report", "repor"]);
       // A delay replaces the gate.
       bridge.controls.setFileDelay(0);
-      expect((await find(bridge, "rep", "en")).complete).toBe(true);
+      expect((await findFiles(bridge, "rep")).complete).toBe(true);
     } finally {
       vi.useRealTimers();
     }
@@ -179,8 +219,8 @@ describe("fake bridge", () => {
       bridge.controls.setFileDelay(100);
       const updates: string[] = [];
       await bridge.onSearchUpdated(({ query }) => updates.push(query));
-      await find(bridge, "report", "en");
-      await find(bridge, "reports", "en");
+      await findFiles(bridge, "report");
+      await findFiles(bridge, "reports");
       await vi.advanceTimersByTimeAsync(200);
       expect(updates).toEqual([]);
     } finally {
@@ -194,13 +234,13 @@ describe("fake bridge", () => {
     bridge.controls.setLateTiming("before");
     const events: string[] = [];
     await bridge.onSearchUpdated(({ query }) => events.push(`event:${query}`));
-    const answer = find(bridge, "report", "en").then((response) => {
+    const answer = findFiles(bridge, "report").then((response) => {
       events.push(`answer:${response.complete}`);
       return response;
     });
     await answer;
     expect(events).toEqual(["event:report", "answer:false"]);
-    expect((await find(bridge, "report", "en")).complete).toBe(true);
+    expect((await findFiles(bridge, "report")).complete).toBe(true);
   });
 
   it("can lose the announcement, leaving the answer incomplete", async () => {
@@ -211,10 +251,10 @@ describe("fake bridge", () => {
       bridge.controls.setLateTiming("never");
       const updates: string[] = [];
       await bridge.onSearchUpdated(({ query }) => updates.push(query));
-      expect((await find(bridge, "report", "en")).complete).toBe(false);
+      expect((await findFiles(bridge, "report")).complete).toBe(false);
       await vi.advanceTimersByTimeAsync(500);
       expect(updates).toEqual([]);
-      expect((await find(bridge, "report", "en")).complete).toBe(false);
+      expect((await findFiles(bridge, "report")).complete).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -227,9 +267,19 @@ describe("fake bridge", () => {
       bridge.controls.setFileDelay(100);
       const updates: string[] = [];
       await bridge.onSearchUpdated(({ query }) => updates.push(query));
-      await bridge.search({ query: "report", locale: "en", sequence: 9 });
+      await bridge.search({
+        query: "report",
+        locale: "en",
+        sequence: 9,
+        scope: "files",
+      });
       // An older request arriving late does not cancel the newer one.
-      await bridge.search({ query: "repo", locale: "en", sequence: 8 });
+      await bridge.search({
+        query: "repo",
+        locale: "en",
+        sequence: 8,
+        scope: "files",
+      });
       await vi.advanceTimersByTimeAsync(200);
       expect(updates).toEqual(["report"]);
     } finally {
@@ -348,6 +398,48 @@ describe("fake bridge", () => {
   });
 });
 
+describe("fake ranking", () => {
+  it("puts apps first when the query finds one", async () => {
+    const bridge = createFakeBridge();
+    const { results } = await find(bridge, "sc", "en");
+    const ids = found(results).map((r) => r.id);
+    expect(ids[0]).toBe("app:/System/Applications/Utilities/Screenshot.app");
+    expect(ids).toContain("builtin:screen-saver");
+    // Without an app, a command named exactly comes first as before.
+    const quit = await find(bridge, "quit ratelpaw", "en");
+    expect(found(quit.results)[0].id).toBe("builtin:quit");
+  });
+
+  it("lets only apps matching a word's start lead", async () => {
+    const bridge = createFakeBridge();
+    // "creen" is inside Screenshot's name: the app does not lead.
+    const inside = await find(bridge, "creen", "en");
+    expect(found(inside.results).map((r) => r.id)).toEqual([
+      "builtin:screen-saver",
+      "app:/System/Applications/Utilities/Screenshot.app",
+    ]);
+    // "center": Center Window by its keyword, then Print Center by a word.
+    const center = await find(bridge, "center", "en");
+    const ids = found(center.results).map((r) => r.id);
+    expect(ids.slice(0, 2)).toEqual([
+      "window:center",
+      "app:/System/Library/CoreServices/Applications/Print Center.app",
+    ]);
+    expect(ids).toContain("window:center-third");
+    expect(ids.indexOf("window:center-third")).toBeGreaterThan(1);
+  });
+
+  it("puts apps before scripts, windows and commands", async () => {
+    const bridge = createFakeBridge();
+    // "g": Google Chrome, then the scripts and commands with a g.
+    const { results } = await find(bridge, "g", "en");
+    const kinds = found(results).map((r) => r.kind);
+    expect(kinds[0]).toBe("app");
+    expect(kinds.slice(1)).not.toContain("app");
+    expect(kinds).toContain("command");
+  });
+});
+
 describe("fake window commands", () => {
   it("finds them by typing, in either language", async () => {
     const bridge = createFakeBridge();
@@ -361,7 +453,24 @@ describe("fake window commands", () => {
     expect(found(korean.results).map((r) => r.title)).toEqual([
       "Maximize Window",
     ]);
-    expect(found((await find(bridge, "window", "en")).results)).toHaveLength(7);
+    expect(found((await find(bridge, "window", "en")).results)).toHaveLength(
+      16,
+    );
+    const quarters = await find(bridge, "quarter", "ko");
+    const windowRows = quarters.results.filter((r) =>
+      r.id.startsWith("window:"),
+    );
+    expect(windowRows.map((r) => r.title)).toEqual([
+      "왼쪽 위 1/4",
+      "오른쪽 위 1/4",
+      "왼쪽 아래 1/4",
+      "오른쪽 아래 1/4",
+    ]);
+    const thirds = await find(bridge, "two thirds", "en");
+    expect(found(thirds.results).map((r) => r.id)).toEqual([
+      "window:first-two-thirds",
+      "window:last-two-thirds",
+    ]);
   });
 
   it("arranges, or fails the way the core does", async () => {
@@ -389,9 +498,11 @@ describe("fake window commands", () => {
     await expect(bridge.runResult("window:maximize")).rejects.toMatchObject({
       code: "accessibility_required",
     });
-    expect(bridge.controls.snapshot().windowsArranged).toEqual([
-      "window:center",
-    ]);
+    // As the core: the panel hid for the Accessibility notice.
+    const after = bridge.controls.snapshot();
+    expect(after.windowsArranged).toEqual(["window:center"]);
+    expect(after.permissionNotices).toBe(1);
+    expect(after.hidden).toBe(3);
   });
 
   it("reports a failed window shortcut after showing the panel", async () => {
@@ -405,6 +516,166 @@ describe("fake window commands", () => {
     });
     bridge.controls.failWindowShortcut("window_command_failed", "No window.");
     expect(events).toEqual(["shown:launcher", "window_command_failed"]);
+  });
+
+  it("opens the Accessibility notice instead of the panel without the permission", async () => {
+    const bridge = createFakeBridge();
+    const events: string[] = [];
+    await bridge.onPanelShown(({ mode }) => {
+      events.push(`shown:${mode}`);
+    });
+    await bridge.onWindowCommandFailed(({ code }) => {
+      events.push(code);
+    });
+    bridge.controls.failWindowShortcut(
+      "accessibility_required",
+      "ratelpaw needs the Accessibility permission to move windows.",
+    );
+    bridge.controls.emitWindowCommandFailed(
+      "accessibility_required",
+      "ratelpaw needs the Accessibility permission to move windows.",
+    );
+    expect(events).toEqual([]);
+    const after = bridge.controls.snapshot();
+    expect(after.permissionNotices).toBe(2);
+    // Only the panel that was in front hid.
+    expect(after.hidden).toBe(1);
+  });
+
+  it("answers mode shortcuts as the core does", async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createFakeBridge();
+      const requested: string[] = [];
+      await bridge.onPanelModeRequested(({ mode }) => {
+        requested.push(mode);
+      });
+      bridge.controls.emitPanelShown("launcher");
+      bridge.controls.pressModeShortcut("files");
+      expect(requested).toEqual(["files"]);
+      // The shortcut of the mode on screen hides the panel.
+      bridge.controls.pressModeShortcut("files");
+      expect(bridge.controls.snapshot().hidden).toBe(1);
+      // Clipboard history ignores a second press right after it opened.
+      bridge.controls.emitPanelShown("clipboard");
+      bridge.controls.pressModeShortcut("clipboard");
+      expect(bridge.controls.snapshot().hidden).toBe(1);
+      vi.advanceTimersByTime(600);
+      bridge.controls.pressModeShortcut("clipboard");
+      expect(bridge.controls.snapshot().hidden).toBe(2);
+      // Another mode's shortcut switches out of clipboard history.
+      bridge.controls.emitPanelShown("clipboard");
+      bridge.controls.pressModeShortcut("launcher");
+      expect(requested).toEqual(["files", "launcher"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("switches to file mode by the launcher's command, never hiding", async () => {
+    const bridge = createFakeBridge();
+    const requested: string[] = [];
+    await bridge.onPanelModeRequested(({ mode }) => {
+      requested.push(mode);
+    });
+    bridge.controls.emitPanelShown("launcher");
+    const command = (await find(bridge, "search files", "en")).results.find(
+      (result) => result.id === "builtin:file-search",
+    );
+    expect(command?.title).toBe("Search files");
+    expect(await bridge.runResult("builtin:file-search")).toBeNull();
+    expect(await bridge.runResult("builtin:file-search")).toBeNull();
+    expect(requested).toEqual(["files"]);
+    expect(bridge.controls.snapshot().hidden).toBe(0);
+  });
+
+  it("answers the Accessibility notice's check and buttons", async () => {
+    const bridge = createFakeBridge("macos", { accessibilityGranted: false });
+    expect(await bridge.accessibilityStatus()).toBe(false);
+    await bridge.openAccessibilitySettings();
+    bridge.controls.setPasteAllowed(true);
+    expect(await bridge.accessibilityStatus()).toBe(true);
+    await bridge.closePermissionWindow();
+    const after = bridge.controls.snapshot();
+    expect(after.permissionRequests).toBe(1);
+    expect(after.permissionWindowCloses).toBe(1);
+    expect(after.hidden).toBe(0);
+  });
+});
+
+describe("fake translation and settings panes", () => {
+  it("offers one translation row by keyword and opens the chosen site", async () => {
+    const bridge = createFakeBridge();
+    const { results } = await find(bridge, "tr good morning", "ko");
+    const row = results.find((result) => result.kind === "translate");
+    expect(row?.title).toBe("번역: good morning");
+    expect(row?.subtitle).toBe("Google 번역 · 언어 감지 → 한국어");
+    expect(results[0]).toBe(row);
+    await bridge.runResult(row?.id ?? "");
+    bridge.controls.setTranslator("deepl");
+    const korean = await find(bridge, "번역 안녕 / 친구", "en");
+    const deepl = korean.results.find((result) => result.kind === "translate");
+    expect(deepl?.subtitle).toBe("DeepL · Korean → English");
+    await bridge.runResult(deepl?.id ?? "");
+    const after = bridge.controls.snapshot();
+    expect(after.translations).toEqual([
+      "https://translate.google.com/?sl=auto&tl=ko&text=good%20morning&op=translate",
+      "https://www.deepl.com/translator#ko/en/%EC%95%88%EB%85%95%20%2F%20%EC%B9%9C%EA%B5%AC",
+    ]);
+    expect(after.ran).toEqual([]);
+    for (const nothing of ["tr", "tr ", "translate hi"])
+      expect(
+        (await find(bridge, nothing, "en")).results.some(
+          (result) => result.kind === "translate",
+        ),
+      ).toBe(false);
+  });
+
+  it("leaves a keyword to the user's quicklink that takes it", async () => {
+    const bridge = createFakeBridge("macos", {
+      quicklinks: [
+        {
+          id: "mine",
+          name: "Mine",
+          url: "https://example.com/?q={query}",
+          keyword: "TR",
+        },
+        // Without {query} the keyword fills nothing in: no conflict.
+        {
+          id: "plain",
+          name: "Plain",
+          url: "https://example.com/",
+          keyword: "번역",
+        },
+      ],
+    });
+    const { results: taken } = await find(bridge, "tr hello", "en");
+    expect(taken.some((result) => result.kind === "translate")).toBe(false);
+    const layout = await find(bridge, "ㅅㄱ hello", "en");
+    expect(layout.results[0]?.kind).toBe("translate");
+    expect((await find(bridge, "tr hello", "en")).results[0]).toMatchObject({
+      id: "quicklink:mine",
+      argument: { value: "hello" },
+    });
+    const free = await find(bridge, "번역 hello", "en");
+    expect(free.results[0]?.kind).toBe("translate");
+  });
+
+  it("finds settings panes and opens their fixed target", async () => {
+    const bridge = createFakeBridge();
+    const { results } = await find(bridge, "와이파이", "en");
+    const wifi = results.find((result) => result.id === "setting:wifi");
+    expect(wifi).toMatchObject({ kind: "setting", title: "Wi-Fi" });
+    await bridge.runResult("setting:wifi");
+    const windows = createFakeBridge("windows");
+    await find(windows, "monitor", "ko");
+    await windows.runResult("setting:displays");
+    expect(bridge.controls.snapshot().settingsPanesOpened).toEqual([
+      "x-apple.systempreferences:com.apple.wifi-settings-extension",
+    ]);
+    expect(windows.controls.snapshot().settingsPanesOpened).toEqual([
+      "ms-settings:display",
+    ]);
   });
 });
 
@@ -426,18 +697,20 @@ describe("fake clipboard history", () => {
 
   it("accepts only ids a list returned", async () => {
     const bridge = createFakeBridge();
-    await expect(bridge.copyClip("1")).rejects.toMatchObject({
+    await expect(bridge.pasteClip("1")).rejects.toMatchObject({
       code: "unknown_result",
     });
+    // Nothing was copied: the panel stays open to show the error.
+    expect(bridge.controls.snapshot().hidden).toBe(0);
     await expect(bridge.deleteClip("../1")).rejects.toMatchObject({
       code: "invalid_argument",
     });
     const [first] = (await bridge.listClipboard("")).items;
-    await bridge.copyClip(first.id);
+    await bridge.pasteClip(first.id);
     expect(bridge.controls.snapshot().clipsCopied).toEqual([first.id]);
   });
 
-  it("pastes, or says why it only copied", async () => {
+  it("pastes, or says why it only copied, and always closes the panel", async () => {
     const bridge = createFakeBridge();
     const items = (await bridge.listClipboard("")).items;
     const second = items[1];
@@ -458,7 +731,15 @@ describe("fake clipboard history", () => {
       pasted: false,
       reason: "noTarget",
     });
-    expect(bridge.controls.snapshot().clipsPasted).toEqual([second.id]);
+    bridge.controls.setPasteTarget(true);
+    bridge.controls.failNextPasteAfterHide();
+    expect(await bridge.pasteClip(second.id)).toEqual({
+      pasted: false,
+      reason: "pasteFailed",
+    });
+    const after = bridge.controls.snapshot();
+    expect(after.clipsPasted).toEqual([second.id]);
+    expect(after.hidden).toBe(4);
   });
 
   it("deletes one item or clears everything", async () => {
@@ -750,5 +1031,48 @@ describe("fake web search", () => {
     expect(bridge.controls.snapshot().webSearches[0].url).toBe(
       "https://example.com/?q=a%20b",
     );
+  });
+});
+
+describe("fake bridge input sources and language", () => {
+  it("lists the platform's sample input sources", async () => {
+    const mac = await createFakeBridge("macos").listInputSources();
+    expect(mac.map((source) => source.id)).toContain(
+      "com.apple.inputmethod.Korean.2SetKorean",
+    );
+    const windows = await createFakeBridge("windows").listInputSources();
+    expect(windows.map((source) => source.id)).toEqual([
+      "hkl:04090409",
+      "hkl:04120412:hangul",
+      "hkl:04120412:alpha",
+    ]);
+  });
+
+  it("saves a language and an input source, but refuses a malformed id", async () => {
+    const bridge = createFakeBridge("macos");
+    const saved = await bridge.saveSettings({
+      ...defaultSettings("macos"),
+      language: "ko",
+      inputSource: "com.apple.keylayout.ABC",
+    });
+    expect(saved).toMatchObject({
+      language: "ko",
+      inputSource: "com.apple.keylayout.ABC",
+    });
+    await expect(
+      bridge.saveSettings({
+        ...defaultSettings("macos"),
+        inputSource: " padded",
+      }),
+    ).rejects.toMatchObject({ code: "invalid_settings" });
+  });
+
+  it("announces a language saved elsewhere", async () => {
+    const bridge = createFakeBridge("macos");
+    const seen: string[] = [];
+    await bridge.onSettingsChanged((settings) => seen.push(settings.language));
+    bridge.controls.setLanguage("ko");
+    expect(seen).toEqual(["ko"]);
+    expect((await bridge.getBootstrap()).settings.language).toBe("ko");
   });
 });

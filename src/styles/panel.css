@@ -93,6 +93,18 @@
   white-space: nowrap;
 }
 
+/* File mode's marker before the input. */
+.panel-mode-chip {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 /* Results, grouped under quiet headings by kind. */
 
 .panel-results {
@@ -307,28 +319,22 @@
   margin-top: 4px;
 }
 
-/* A notice with an action (the Accessibility settings). */
-.panel-notice,
-.clipboard-confirm,
-.clipboard-notice {
+/* The clear-all confirmation. */
+.clipboard-confirm {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.panel-notice p,
-.clipboard-confirm p,
-.clipboard-notice p {
+.clipboard-confirm p {
   flex: 1 1 260px;
 }
 
-.panel-notice button,
 .panel-output-copy,
 .clipboard-recording,
 .clipboard-actions button,
-.clipboard-confirm button,
-.clipboard-notice button {
+.clipboard-confirm button {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
@@ -427,22 +433,6 @@
 }
 
 /* Clipboard history: list on the left, preview of the selection on the right. */
-
-.clipboard-icon-button {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-left: -6px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
 
 .clipboard-recording {
   color: var(--text-muted);

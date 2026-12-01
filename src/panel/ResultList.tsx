@@ -3,7 +3,9 @@ import {
   FileCode,
   FileText,
   Globe,
+  Languages,
   Link,
+  Settings2,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
@@ -20,6 +22,8 @@ const KIND_ICONS: Readonly<Record<ResultKind, LucideIcon>> = {
   file: FileText,
   script: FileCode,
   quicklink: Link,
+  setting: Settings2,
+  translate: Languages,
   web: Globe,
 };
 
@@ -29,6 +33,8 @@ const KIND_LABELS: Readonly<Record<ResultKind, MessageKey>> = {
   file: "panel.kind.file",
   script: "panel.kind.script",
   quicklink: "panel.kind.quicklink",
+  setting: "panel.kind.setting",
+  translate: "panel.kind.translate",
   web: "panel.kind.web",
 };
 
@@ -38,8 +44,17 @@ const KIND_SECTIONS: Readonly<Record<ResultKind, MessageKey>> = {
   file: "panel.section.file",
   script: "panel.section.script",
   quicklink: "panel.section.quicklink",
+  setting: "panel.section.setting",
+  translate: "panel.section.translate",
   web: "panel.section.web",
 };
+
+/** The heading of a kind's rows; the settings app is named per platform. */
+function sectionOf(kind: ResultKind, platform: Platform): MessageKey {
+  return kind === "setting" && platform === "macos"
+    ? "panel.section.settingMac"
+    : KIND_SECTIONS[kind];
+}
 
 const ICON_SIZE = 28;
 /** The kind's line icon sits inside the 28 px slot. */
@@ -162,7 +177,7 @@ export function ResultList({
                   aria-hidden
                   data-kind={result.kind}
                 >
-                  {t(KIND_SECTIONS[result.kind])}
+                  {t(sectionOf(result.kind, platform))}
                 </li>
               )}
               <li

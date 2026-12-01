@@ -1,6 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { en } from "./en";
-import { resolveLocale, translate } from "./index";
+import {
+  currentLocale,
+  localeFor,
+  resolveLocale,
+  setLanguage,
+  subscribeLocale,
+  t,
+  translate,
+} from "./index";
 import { ko } from "./ko";
 
 describe("i18n", () => {
@@ -44,5 +52,39 @@ describe("i18n", () => {
     expect(ko["settings.shortcut.spotlight"]).toContain(
       "시스템 설정 › 키보드 › 키보드 단축키 › Spotlight",
     );
+  });
+});
+
+describe("the chosen language", () => {
+  afterEach(() => setLanguage("en"));
+
+  it("starts in English, the setting's default", () => {
+    expect(currentLocale()).toBe("en");
+    expect(t("settings.general")).toBe("General");
+  });
+
+  it("follows the system only when asked to", () => {
+    expect(localeFor("system", ["ko-KR", "en-US"])).toBe("ko");
+    expect(localeFor("system", ["ja-JP"])).toBe("en");
+    expect(localeFor("en", ["ko-KR"])).toBe("en");
+    expect(localeFor("ko", ["en-US"])).toBe("ko");
+  });
+
+  it("switches the text at once and tells subscribers once per change", () => {
+    let calls = 0;
+    const stop = subscribeLocale(() => {
+      calls += 1;
+    });
+    setLanguage("ko");
+    expect(currentLocale()).toBe("ko");
+    expect(t("settings.general")).toBe("일반");
+    setLanguage("ko");
+    expect(calls).toBe(1);
+    setLanguage("en");
+    expect(t("settings.general")).toBe("General");
+    expect(calls).toBe(2);
+    stop();
+    setLanguage("ko");
+    expect(calls).toBe(2);
   });
 });

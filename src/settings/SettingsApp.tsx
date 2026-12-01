@@ -18,6 +18,7 @@ import {
 import { t, type MessageKey } from "../i18n";
 import { AboutSection } from "./AboutSection";
 import { ClipboardSection } from "./ClipboardSection";
+import { GeneralSection } from "./GeneralSection";
 import { QuicklinksSection } from "./QuicklinksSection";
 import { ScriptsSection } from "./ScriptsSection";
 import { refusedShortcut, shortcutHelp } from "./shortcutHelp";
@@ -186,24 +187,7 @@ export function SettingsApp() {
           </p>
         )}
         <form onSubmit={onSubmit} noValidate>
-          <section
-            id="general"
-            className="settings-section"
-            aria-labelledby="general-heading"
-          >
-            <h2 id="general-heading">{t("settings.general")}</h2>
-            <label className="checkbox-field">
-              <input
-                type="checkbox"
-                checked={draft.launchAtLogin}
-                onChange={(event) => {
-                  const launchAtLogin = event.target.checked;
-                  update((current) => ({ ...current, launchAtLogin }));
-                }}
-              />
-              <span>{t("settings.launchAtLogin")}</span>
-            </label>
-          </section>
+          <GeneralSection draft={draft} onChange={update} />
           <ShortcutsSection
             draft={draft}
             saved={saved}
@@ -256,6 +240,10 @@ export function SettingsApp() {
             webSearch={draft.webSearch}
             onChange={(webSearch) =>
               update((current) => ({ ...current, webSearch }))
+            }
+            translator={draft.translator}
+            onTranslatorChange={(translator) =>
+              update((current) => ({ ...current, translator }))
             }
             onFieldValidity={setFieldValid}
           />

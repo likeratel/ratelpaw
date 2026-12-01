@@ -17,14 +17,20 @@ import {
 
 export const PLATFORMS = ["macos", "windows", "linux"] as const;
 export const LOCALES = ["en", "ko"] as const;
+/** `Settings.language`: "system" follows the system's preferred languages. */
+export const LANGUAGES = ["system", "en", "ko"] as const;
 export const RESULT_KINDS = [
   "command",
   "app",
   "file",
   "script",
   "quicklink",
+  "setting",
+  "translate",
   "web",
 ] as const;
+/** `Settings.translator`: the site `tr <text>` opens. */
+export const TRANSLATORS = ["google", "papago", "deepl"] as const;
 /** Search engines of the web search items; "off" shows none. */
 export const SEARCH_ENGINES = [
   "google",
@@ -43,22 +49,40 @@ export const WINDOW_SHORTCUT_ACTIONS = [
   "windowMaximize",
   "windowCenter",
   "windowNextDisplay",
+  "windowTopLeftQuarter",
+  "windowTopRightQuarter",
+  "windowBottomLeftQuarter",
+  "windowBottomRightQuarter",
+  "windowFirstThird",
+  "windowCenterThird",
+  "windowLastThird",
+  "windowFirstTwoThirds",
+  "windowLastTwoThirds",
 ] as const;
 export const SHORTCUT_ACTIONS = [
   "togglePanel",
   "clipboardHistory",
+  "fileSearch",
   ...WINDOW_SHORTCUT_ACTIONS,
 ] as const;
-export const PANEL_MODES = ["launcher", "clipboard"] as const;
+/** What the panel shows: the launcher, file search or clipboard history. */
+export const PANEL_MODES = ["launcher", "files", "clipboard"] as const;
+/**
+ * Which providers a search asks: "apps" (the launcher: everything but
+ * files) or "files" (file mode: files only).
+ */
+export const SEARCH_SCOPES = ["apps", "files"] as const;
 export const CLIP_KINDS = ["text", "image"] as const;
 export const NOT_PASTED_REASONS = [
   "accessibility",
   "noTarget",
-  "focusLost",
+  "pasteFailed",
 ] as const;
 
 /** Mirrors the core's limits; the core rejects anything longer. */
 export const MAX_QUERY_LENGTH = 256;
+/** Files are looked up from this many characters on, as in the core. */
+export const MIN_FILE_QUERY_LENGTH = 2;
 export const MAX_RESULT_ID_BYTES = 512;
 export const MAX_RESULTS = 50;
 export const MAX_ICON_URL_LENGTH = 64 * 1024;
@@ -95,6 +119,16 @@ export const MAX_LEFT_OUT = 50;
 /** A file name, as long as file systems allow. */
 const MAX_LEFT_OUT_NAME = 1024;
 
+/** Input source limits, as the core validates them. */
+export const MAX_INPUT_SOURCE_ID = 256;
+export const MAX_INPUT_SOURCE_NAME = 100;
+export const MAX_INPUT_SOURCES = 200;
+/**
+ * An input source id: printable ASCII (space included) without surrounding
+ * spaces, as the core's `is_valid_id`.
+ */
+const INPUT_SOURCE_ID = /^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/;
+
 /** Clipboard limits, as the core validates them. */
 export const MAX_ITEMS_RANGE = { min: 1, max: 5000 } as const;
 export const MAX_DAYS_RANGE = { min: 1, max: 365 } as const;
@@ -128,10 +162,12 @@ export const localeSchema = z.enum(LOCALES);
 export const resultKindSchema = z.enum(RESULT_KINDS);
 
 export const panelModeSchema = z.enum(PANEL_MODES);
+export const searchScopeSchema = z.enum(SEARCH_SCOPES);
 
 export const shortcutsSchema = z.object({
   togglePanel: z.string(),
   clipboardHistory: z.string(),
+  fileSearch: z.string(),
   windowLeftHalf: z.string(),
   windowRightHalf: z.string(),
   windowTopHalf: z.string(),
@@ -139,6 +175,15 @@ export const shortcutsSchema = z.object({
   windowMaximize: z.string(),
   windowCenter: z.string(),
   windowNextDisplay: z.string(),
+  windowTopLeftQuarter: z.string(),
+  windowTopRightQuarter: z.string(),
+  windowBottomLeftQuarter: z.string(),
+  windowBottomRightQuarter: z.string(),
+  windowFirstThird: z.string(),
+  windowCenterThird: z.string(),
+  windowLastThird: z.string(),
+  windowFirstTwoThirds: z.string(),
+  windowLastTwoThirds: z.string(),
 });
 
 /** An entry of `excludedApps`: a bundle id (macOS) or executable name (Windows). */
@@ -245,6 +290,31 @@ export const webSearchSettingsSchema = z
     { message: "Enter a valid search URL with {query}" },
   );
 
+export const languageSchema = z.enum(LANGUAGES);
+export const translatorSchema = z.enum(TRANSLATORS);
+
+export const inputSourceIdSchema = z
+  .string()
+  .max(MAX_INPUT_SOURCE_ID)
+  .regex(INPUT_SOURCE_ID, { message: "Not an input source id" });
+
+/** One entry of `list_input_sources`. */
+export const inputSourceSchema = z.object({
+  id: inputSourceIdSchema,
+  name: chars(MAX_INPUT_SOURCE_NAME)
+    .refine((name) => name !== "", { message: "Required" })
+    .refine(noControl, { message: "No control characters" }),
+});
+
+export const inputSourceListSchema = z
+  .array(inputSourceSchema)
+  .max(MAX_INPUT_SOURCES)
+  .refine(
+    (sources) =>
+      new Set(sources.map((source) => source.id)).size === sources.length,
+    { message: "Input source ids must be unique" },
+  );
+
 export const settingsSchema = z.object({
   version: z.literal(SETTINGS_VERSION),
   shortcuts: shortcutsSchema,
@@ -253,6 +323,12 @@ export const settingsSchema = z.object({
   scripts: scriptSettingsSchema,
   quicklinks: quicklinksSchema,
   webSearch: webSearchSettingsSchema,
+  /** The language of ratelpaw's own text. */
+  language: languageSchema,
+  /** The input source selected while the panel is open, or null. */
+  inputSource: inputSourceIdSchema.nullable(),
+  /** The site `tr <text>` opens. */
+  translator: translatorSchema,
 });
 
 export const bootstrapSchema = z
@@ -297,6 +373,8 @@ export const searchRequestSchema = z.object({
   locale: localeSchema,
   /** Grows with every search the panel sends; the core cancels older ones. */
   sequence: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  /** The panel's mode: the launcher searches "apps", file mode "files". */
+  scope: searchScopeSchema,
 });
 
 export const resultIdSchema = z.string().min(1).max(MAX_RESULT_ID_BYTES);
@@ -360,6 +438,9 @@ export const searchUpdatedSchema = z.object({
 /** Payload of `panel-shown` and `panel-mode-requested`. */
 export const panelModePayloadSchema = z.object({ mode: panelModeSchema });
 
+/** `accessibility_status`: whether ratelpaw has the permission now. */
+export const accessibilityStatusSchema = z.boolean();
+
 export const clipboardQuerySchema = z.object({
   query: chars(MAX_QUERY_LENGTH),
 });
@@ -411,11 +492,14 @@ export const ipcErrorSchema = z.object({
 
 export type Platform = z.infer<typeof platformSchema>;
 export type Locale = z.infer<typeof localeSchema>;
+export type Language = z.infer<typeof languageSchema>;
+export type InputSource = z.infer<typeof inputSourceSchema>;
 export type ResultKind = z.infer<typeof resultKindSchema>;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 export type Shortcuts = z.infer<typeof shortcutsSchema>;
 export type ClipboardSettings = z.infer<typeof clipboardSettingsSchema>;
 export type PanelMode = z.infer<typeof panelModeSchema>;
+export type SearchScope = z.infer<typeof searchScopeSchema>;
 export type PanelModePayload = z.infer<typeof panelModePayloadSchema>;
 export type ClipboardItem = z.infer<typeof clipboardItemSchema>;
 export type ClipboardPage = z.infer<typeof clipboardPageSchema>;
@@ -433,6 +517,7 @@ export type ScriptSettings = z.infer<typeof scriptSettingsSchema>;
 export type Quicklink = z.infer<typeof quicklinkSchema>;
 export type WebSearchSettings = z.infer<typeof webSearchSettingsSchema>;
 export type SearchEngine = (typeof SEARCH_ENGINES)[number];
+export type Translator = z.infer<typeof translatorSchema>;
 export type LeftOutReason = (typeof LEFT_OUT_REASONS)[number];
 
 /** Error codes from CONTRACT.md that the UI treats specially. */
@@ -460,26 +545,50 @@ export function defaultClipboardHistory(platform: Platform): string {
   return platform === "macos" ? "CmdOrCtrl+Shift+C" : "Alt+Shift+V";
 }
 
+/**
+ * Default file search shortcut, next to the panel's: ⌥⌘Space on macOS,
+ * Alt+Shift+Space elsewhere (`DEFAULT_FILE_SEARCH` in the core).
+ */
+export function defaultFileSearch(platform: Platform): string {
+  return platform === "macos" ? "CmdOrCtrl+Alt+Space" : "Alt+Shift+Space";
+}
+
+/** The scope the panel searches with in `mode` (clipboard history has none). */
+export function scopeOf(mode: PanelMode): SearchScope {
+  return mode === "files" ? "files" : "apps";
+}
+
 export type WindowShortcutAction = (typeof WINDOW_SHORTCUT_ACTIONS)[number];
 
 /**
  * Default window shortcuts, as `DEFAULT_WINDOW_SHORTCUTS` in
- * `src-tauri/src/settings.rs`: ⌃⌥ with the arrows, Return, C and ⌃⌥⌘→ on
- * macOS; Ctrl+Alt+Shift with the arrows, Enter, Home and PageDown elsewhere
- * (Win+arrows are Snap, and Ctrl+Alt alone is AltGr).
+ * `src-tauri/src/settings.rs`. macOS: ⌥⌘ with the arrows,
+ * Return, C and ⌃⌥⌘→, and ⌥⌘ with U I J K (quarters), D F G (thirds) and
+ * E T (two thirds). Elsewhere: Ctrl+Alt+Shift with the arrows, Enter,
+ * Home, PageDown and F1 to F9, keys AltGr (Ctrl+Alt) cannot type with
+ * (Win+arrows are Snap).
  */
 export function defaultWindowShortcuts(
   platform: Platform,
 ): Record<WindowShortcutAction, string> {
   return platform === "macos"
     ? {
-        windowLeftHalf: "Ctrl+Alt+Left",
-        windowRightHalf: "Ctrl+Alt+Right",
-        windowTopHalf: "Ctrl+Alt+Up",
-        windowBottomHalf: "Ctrl+Alt+Down",
-        windowMaximize: "Ctrl+Alt+Enter",
-        windowCenter: "Ctrl+Alt+C",
+        windowLeftHalf: "CmdOrCtrl+Alt+Left",
+        windowRightHalf: "CmdOrCtrl+Alt+Right",
+        windowTopHalf: "CmdOrCtrl+Alt+Up",
+        windowBottomHalf: "CmdOrCtrl+Alt+Down",
+        windowMaximize: "CmdOrCtrl+Alt+Enter",
+        windowCenter: "CmdOrCtrl+Alt+C",
         windowNextDisplay: "CmdOrCtrl+Ctrl+Alt+Right",
+        windowTopLeftQuarter: "CmdOrCtrl+Alt+U",
+        windowTopRightQuarter: "CmdOrCtrl+Alt+I",
+        windowBottomLeftQuarter: "CmdOrCtrl+Alt+J",
+        windowBottomRightQuarter: "CmdOrCtrl+Alt+K",
+        windowFirstThird: "CmdOrCtrl+Alt+D",
+        windowCenterThird: "CmdOrCtrl+Alt+F",
+        windowLastThird: "CmdOrCtrl+Alt+G",
+        windowFirstTwoThirds: "CmdOrCtrl+Alt+E",
+        windowLastTwoThirds: "CmdOrCtrl+Alt+T",
       }
     : {
         windowLeftHalf: "Ctrl+Alt+Shift+Left",
@@ -489,6 +598,15 @@ export function defaultWindowShortcuts(
         windowMaximize: "Ctrl+Alt+Shift+Enter",
         windowCenter: "Ctrl+Alt+Shift+Home",
         windowNextDisplay: "Ctrl+Alt+Shift+PageDown",
+        windowTopLeftQuarter: "Ctrl+Alt+Shift+F1",
+        windowTopRightQuarter: "Ctrl+Alt+Shift+F2",
+        windowBottomLeftQuarter: "Ctrl+Alt+Shift+F3",
+        windowBottomRightQuarter: "Ctrl+Alt+Shift+F4",
+        windowFirstThird: "Ctrl+Alt+Shift+F5",
+        windowCenterThird: "Ctrl+Alt+Shift+F6",
+        windowLastThird: "Ctrl+Alt+Shift+F7",
+        windowFirstTwoThirds: "Ctrl+Alt+Shift+F8",
+        windowLastTwoThirds: "Ctrl+Alt+Shift+F9",
       };
 }
 
@@ -536,6 +654,7 @@ export function defaultSettings(platform: Platform): Settings {
     shortcuts: {
       togglePanel: defaultTogglePanel(platform),
       clipboardHistory: defaultClipboardHistory(platform),
+      fileSearch: defaultFileSearch(platform),
       ...defaultWindowShortcuts(platform),
     },
     launchAtLogin: false,
@@ -550,5 +669,10 @@ export function defaultSettings(platform: Platform): Settings {
     quicklinks: [],
     // Web search items are offered, and sent nowhere until one is run.
     webSearch: { engine: "google", customUrl: "" },
+    language: "en",
+    // Leaving the input source alone unless the user picks one.
+    inputSource: null,
+    // Sent nowhere until the user runs a translation row.
+    translator: "google",
   };
 }

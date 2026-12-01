@@ -16,6 +16,12 @@ describe("shortcut help", () => {
     );
   });
 
+  it("points at Finder for Option+Command+Space on macOS", () => {
+    expect(shortcutHelp("CmdOrCtrl+Alt+Space", "macos")).toBe(
+      "settings.shortcut.finderSearch",
+    );
+  });
+
   it("gives general advice otherwise", () => {
     expect(shortcutHelp("Alt+Space", "windows")).toBe(
       "settings.shortcut.otherApp",
@@ -30,6 +36,8 @@ describe("views", () => {
   it("opens settings only when asked and the panel otherwise", () => {
     expect(viewFromSearch("?view=settings")).toBe("settings");
     expect(viewFromSearch("?view=panel")).toBe("panel");
+    expect(viewFromSearch("?view=permission")).toBe("permission");
+    expect(viewFromSearch("?view=other")).toBe("panel");
     expect(viewFromSearch("")).toBe("panel");
   });
 });

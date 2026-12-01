@@ -5,9 +5,11 @@ mod clipboard;
 mod commands;
 mod error;
 mod geometry;
+mod input_source;
 mod launcher;
 mod locale;
 mod panel;
+mod permission_window;
 mod platform;
 mod preferences;
 mod quicklink;
@@ -19,6 +21,7 @@ mod shortcuts;
 mod state;
 mod store;
 mod task;
+mod translator;
 mod tray;
 mod web_search;
 mod window;
@@ -39,6 +42,8 @@ use crate::{
         icons::{self, IconCache},
         quicklinks::Quicklinks,
         scripts::Scripts,
+        system_settings::SystemSettings,
+        translate::Translate,
         usage::Usage,
         web::WebSearch,
         window_commands::WindowCommands,
@@ -119,9 +124,12 @@ pub fn run() {
             commands::save_settings,
             commands::open_settings,
             commands::quit_app,
+            commands::list_input_sources,
+            commands::accessibility_status,
+            commands::open_accessibility_settings,
+            commands::close_permission_window,
             clipboard::commands::clipboard_list,
             clipboard::commands::clipboard_paste,
-            clipboard::commands::clipboard_copy,
             clipboard::commands::clipboard_delete,
             clipboard::commands::clipboard_clear,
             clipboard::commands::set_clipboard_recording,
@@ -143,12 +151,14 @@ pub fn run() {
 /// Closing the settings window must not quit a tray app. An explicit quit
 /// carries an exit code and passes. On macOS, opening the running app again
 /// from Finder or Spotlight arrives as `Reopen`, not as a second instance.
-#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
 fn keep_running_without_windows(app: &AppHandle, event: RunEvent) {
     match event {
         RunEvent::ExitRequested {
             code: None, api, ..
         } => api.prevent_exit(),
+        // Quit, restart and the tray's Quit all end here, on the main
+        // thread, before the process exits or restarts.
+        RunEvent::Exit => input_source::restore_before_exit(app),
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => on_second_instance(app),
         _ => {}
@@ -180,7 +190,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     history.watch();
     app.manage(history);
     app.manage(ShortcutRegistry::default());
+    app.manage(window::WindowMemory::default());
     app.manage(RunningScripts::default());
+    app.manage(input_source::InputSourceState::default());
     // The app index is built in the background; searches work meanwhile.
     registry.refresh_in_background(true);
     app.manage(registry);
@@ -221,6 +233,8 @@ fn build_launcher(
             .with_shared_roots(shared_roots),
     );
     let quicklinks = Arc::new(Quicklinks::new(settings.quicklinks.clone()));
+    let translate =
+        Arc::new(Translate::new(settings.translator).yielding_to(Arc::clone(&quicklinks)));
     let usage = Arc::new(Usage::load(&paths.app_data_dir()?));
     let web = Arc::new(WebSearch::for_platform(
         settings.web_search.clone(),
@@ -230,11 +244,14 @@ fn build_launcher(
         Arc::new(BuiltinCommands),
         Arc::new(WindowCommands),
         Arc::new(Apps::for_platform(Arc::clone(&app_index), home.clone())),
+        Arc::new(SystemSettings::for_platform()),
         Arc::clone(&script_provider) as Arc<dyn Provider>,
         Arc::clone(&quicklinks) as Arc<dyn Provider>,
+        Arc::clone(&translate) as Arc<dyn Provider>,
     ];
     app.manage(script_provider);
     app.manage(quicklinks);
+    app.manage(translate);
     if let Some(files) = Files::for_platform(home, user_folders) {
         providers.push(Arc::new(files));
     }

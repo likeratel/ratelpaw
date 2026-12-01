@@ -46,6 +46,20 @@ impl Quicklinks {
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Arc::new(links);
     }
 
+    /// Whether a link with `{query}` answers to `keyword` (compared like
+    /// the typed keyword: `matcher::normalize`), so `keyword <text>` fills
+    /// it in.
+    pub fn claims_keyword(&self, keyword: &str) -> bool {
+        let keyword = matcher::normalize(keyword);
+        self.snapshot().iter().any(|link| {
+            link.needs_query()
+                && link
+                    .keyword
+                    .as_deref()
+                    .is_some_and(|own| matcher::normalize(own) == keyword)
+        })
+    }
+
     fn snapshot(&self) -> Arc<Vec<Quicklink>> {
         Arc::clone(
             &self

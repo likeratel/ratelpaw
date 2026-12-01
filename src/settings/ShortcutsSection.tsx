@@ -13,6 +13,7 @@ import { ShortcutField } from "./ShortcutField";
 const PROBLEM_IDS: Readonly<Record<ShortcutAction, string>> = {
   togglePanel: "toggle-panel-problem",
   clipboardHistory: "clipboard-history-problem",
+  fileSearch: "file-search-problem",
   windowLeftHalf: "window-left-half-problem",
   windowRightHalf: "window-right-half-problem",
   windowTopHalf: "window-top-half-problem",
@@ -20,11 +21,21 @@ const PROBLEM_IDS: Readonly<Record<ShortcutAction, string>> = {
   windowMaximize: "window-maximize-problem",
   windowCenter: "window-center-problem",
   windowNextDisplay: "window-next-display-problem",
+  windowTopLeftQuarter: "window-top-left-quarter-problem",
+  windowTopRightQuarter: "window-top-right-quarter-problem",
+  windowBottomLeftQuarter: "window-bottom-left-quarter-problem",
+  windowBottomRightQuarter: "window-bottom-right-quarter-problem",
+  windowFirstThird: "window-first-third-problem",
+  windowCenterThird: "window-center-third-problem",
+  windowLastThird: "window-last-third-problem",
+  windowFirstTwoThirds: "window-first-two-thirds-problem",
+  windowLastTwoThirds: "window-last-two-thirds-problem",
 };
 
 const UNAVAILABLE_MESSAGES: Readonly<Record<ShortcutAction, MessageKey>> = {
   togglePanel: "settings.shortcut.unavailable",
   clipboardHistory: "settings.shortcut.unavailableClipboard",
+  fileSearch: "settings.shortcut.unavailableFileSearch",
   windowLeftHalf: "settings.shortcut.unavailableWindow",
   windowRightHalf: "settings.shortcut.unavailableWindow",
   windowTopHalf: "settings.shortcut.unavailableWindow",
@@ -32,11 +43,21 @@ const UNAVAILABLE_MESSAGES: Readonly<Record<ShortcutAction, MessageKey>> = {
   windowMaximize: "settings.shortcut.unavailableWindow",
   windowCenter: "settings.shortcut.unavailableWindow",
   windowNextDisplay: "settings.shortcut.unavailableWindow",
+  windowTopLeftQuarter: "settings.shortcut.unavailableWindow",
+  windowTopRightQuarter: "settings.shortcut.unavailableWindow",
+  windowBottomLeftQuarter: "settings.shortcut.unavailableWindow",
+  windowBottomRightQuarter: "settings.shortcut.unavailableWindow",
+  windowFirstThird: "settings.shortcut.unavailableWindow",
+  windowCenterThird: "settings.shortcut.unavailableWindow",
+  windowLastThird: "settings.shortcut.unavailableWindow",
+  windowFirstTwoThirds: "settings.shortcut.unavailableWindow",
+  windowLastTwoThirds: "settings.shortcut.unavailableWindow",
 };
 
 const SHORTCUT_LABELS: Readonly<Record<ShortcutAction, MessageKey>> = {
   togglePanel: "settings.shortcut.togglePanel",
   clipboardHistory: "settings.shortcut.clipboardHistory",
+  fileSearch: "settings.shortcut.fileSearch",
   windowLeftHalf: "settings.shortcut.windowLeftHalf",
   windowRightHalf: "settings.shortcut.windowRightHalf",
   windowTopHalf: "settings.shortcut.windowTopHalf",
@@ -44,6 +65,15 @@ const SHORTCUT_LABELS: Readonly<Record<ShortcutAction, MessageKey>> = {
   windowMaximize: "settings.shortcut.windowMaximize",
   windowCenter: "settings.shortcut.windowCenter",
   windowNextDisplay: "settings.shortcut.windowNextDisplay",
+  windowTopLeftQuarter: "settings.shortcut.windowTopLeftQuarter",
+  windowTopRightQuarter: "settings.shortcut.windowTopRightQuarter",
+  windowBottomLeftQuarter: "settings.shortcut.windowBottomLeftQuarter",
+  windowBottomRightQuarter: "settings.shortcut.windowBottomRightQuarter",
+  windowFirstThird: "settings.shortcut.windowFirstThird",
+  windowCenterThird: "settings.shortcut.windowCenterThird",
+  windowLastThird: "settings.shortcut.windowLastThird",
+  windowFirstTwoThirds: "settings.shortcut.windowFirstTwoThirds",
+  windowLastTwoThirds: "settings.shortcut.windowLastTwoThirds",
 };
 
 /** Shown while the saved shortcut is not registered, until a save fixes it. */
@@ -80,7 +110,7 @@ interface ShortcutsSectionProps {
   readonly onChange: (action: ShortcutAction, accelerator: string) => void;
 }
 
-/** The nine global shortcuts: record, clear, or reset each one. */
+/** The global shortcuts: record, clear, or reset each one. */
 export function ShortcutsSection({
   draft,
   saved,

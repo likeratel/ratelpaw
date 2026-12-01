@@ -1,6 +1,7 @@
 import type {
   Bootstrap,
   ClipboardPage,
+  InputSource,
   IpcError,
   PanelModePayload,
   PasteOutcome,
@@ -32,8 +33,6 @@ export interface Bridge {
   listClipboard(query: string): Promise<ClipboardPage>;
   /** Puts the item on the clipboard and pastes it into the previous app. */
   pasteClip(id: string): Promise<PasteOutcome>;
-  /** Puts the item on the clipboard and hides the panel. */
-  copyClip(id: string): Promise<void>;
   deleteClip(id: string): Promise<void>;
   clearClipboard(): Promise<void>;
   setClipboardRecording(enabled: boolean): Promise<Settings>;
@@ -54,6 +53,20 @@ export interface Bridge {
   chooseExcludedApp(): Promise<string | null>;
   /** Settings window: shows the script folder in use in Finder/Explorer. */
   openScriptFolder(): Promise<void>;
+  /**
+   * Settings window: the input sources the panel can switch to
+   * (`Settings.inputSource`); empty where switching is not supported.
+   */
+  listInputSources(): Promise<InputSource[]>;
+  /** Accessibility notice: whether ratelpaw has the permission now (macOS). */
+  accessibilityStatus(): Promise<boolean>;
+  /**
+   * Accessibility notice, at the user's request: opens System Settings at
+   * Privacy & Security › Accessibility (macOS).
+   */
+  openAccessibilitySettings(): Promise<void>;
+  /** Accessibility notice: closes its own window. */
+  closePermissionWindow(): Promise<void>;
   onSettingsChanged(listener: Listener<Settings>): Promise<Unlisten>;
   onPanelShown(listener: Listener<PanelModePayload>): Promise<Unlisten>;
   onPanelModeRequested(listener: Listener<PanelModePayload>): Promise<Unlisten>;

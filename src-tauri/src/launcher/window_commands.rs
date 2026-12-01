@@ -1,4 +1,5 @@
-//! Window management commands (left half, maximize, …) as a provider.
+//! Window management commands (left half, quarters, thirds, maximize, …)
+//! as a provider.
 
 use super::{action::Action, matcher, Candidate, Locale, Provider, Query, ResultKind};
 use crate::window::WindowCommand;
@@ -74,7 +75,74 @@ const ENTRIES: &[Entry] = &[
             "화면",
         ],
     },
+    Entry {
+        key: "top-left-quarter",
+        command: WindowCommand::TopLeftQuarter,
+        title_en: "Top Left Quarter",
+        title_ko: "왼쪽 위 1/4",
+        keywords: QUARTER_KEYWORDS,
+    },
+    Entry {
+        key: "top-right-quarter",
+        command: WindowCommand::TopRightQuarter,
+        title_en: "Top Right Quarter",
+        title_ko: "오른쪽 위 1/4",
+        keywords: QUARTER_KEYWORDS,
+    },
+    Entry {
+        key: "bottom-left-quarter",
+        command: WindowCommand::BottomLeftQuarter,
+        title_en: "Bottom Left Quarter",
+        title_ko: "왼쪽 아래 1/4",
+        keywords: QUARTER_KEYWORDS,
+    },
+    Entry {
+        key: "bottom-right-quarter",
+        command: WindowCommand::BottomRightQuarter,
+        title_en: "Bottom Right Quarter",
+        title_ko: "오른쪽 아래 1/4",
+        keywords: QUARTER_KEYWORDS,
+    },
+    Entry {
+        key: "first-third",
+        command: WindowCommand::FirstThird,
+        title_en: "First Third",
+        title_ko: "첫 1/3",
+        keywords: THIRD_KEYWORDS,
+    },
+    Entry {
+        key: "center-third",
+        command: WindowCommand::CenterThird,
+        title_en: "Center Third",
+        title_ko: "가운데 1/3",
+        keywords: THIRD_KEYWORDS,
+    },
+    Entry {
+        key: "last-third",
+        command: WindowCommand::LastThird,
+        title_en: "Last Third",
+        title_ko: "마지막 1/3",
+        keywords: THIRD_KEYWORDS,
+    },
+    Entry {
+        key: "first-two-thirds",
+        command: WindowCommand::FirstTwoThirds,
+        title_en: "First Two Thirds",
+        title_ko: "첫 2/3",
+        keywords: TWO_THIRDS_KEYWORDS,
+    },
+    Entry {
+        key: "last-two-thirds",
+        command: WindowCommand::LastTwoThirds,
+        title_en: "Last Two Thirds",
+        title_ko: "마지막 2/3",
+        keywords: TWO_THIRDS_KEYWORDS,
+    },
 ];
+
+const QUARTER_KEYWORDS: &[&str] = &["quarter", "corner", "1/4", "모서리", "4분할"];
+const THIRD_KEYWORDS: &[&str] = &["third", "1/3", "3분할"];
+const TWO_THIRDS_KEYWORDS: &[&str] = &["two thirds", "2/3", "3분할"];
 
 const SUBTITLE_EN: &str = "Window management";
 const SUBTITLE_KO: &str = "창 관리";
@@ -181,6 +249,24 @@ mod tests {
         ] {
             assert_eq!(best(query, locale).as_deref(), Some(expected), "{query}");
         }
+        for (query, locale, expected) in [
+            ("top left", Locale::En, "top-left-quarter"),
+            ("bottom right quarter", Locale::En, "bottom-right-quarter"),
+            ("오른쪽 위", Locale::Ko, "top-right-quarter"),
+            ("왼쪽 아래 1/4", Locale::Ko, "bottom-left-quarter"),
+            ("first third", Locale::En, "first-third"),
+            ("center third", Locale::En, "center-third"),
+            ("가운데 1/3", Locale::Ko, "center-third"),
+            ("마지막 1/3", Locale::Ko, "last-third"),
+            ("first two thirds", Locale::En, "first-two-thirds"),
+            ("last two", Locale::En, "last-two-thirds"),
+            ("첫 2/3", Locale::Ko, "first-two-thirds"),
+        ] {
+            assert_eq!(best(query, locale).as_deref(), Some(expected), "{query}");
+        }
+        assert_eq!(keys("quarter", Locale::En).len(), 4);
+        assert_eq!(keys("1/3", Locale::En).len(), 3);
+        assert_eq!(keys("2/3", Locale::En).len(), 2);
         assert_eq!(keys("최대화", Locale::En), ["maximize"]);
         assert!(keys("zzz", Locale::En).is_empty());
     }

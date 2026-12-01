@@ -1,8 +1,9 @@
-//! Window management: snapping the front window to halves, maximizing,
-//! centring and moving it to the next display (`CONTRACT.md`, _Window
-//! management_).
+//! Window management: snapping the front window to halves, quarters and
+//! thirds, maximizing, centring and moving it to the next display
+//! (`CONTRACT.md`, _Window management_).
 //!
-//! `layout` computes frames (pure, tested). `platform` finds the target
+//! `layout` computes frames and `cycle` decides when a half's shortcut
+//! pressed again changes its size (both pure, tested). `platform` finds the target
 //! window and reads or sets its frame through the Accessibility API (macOS)
 //! or Win32 (Windows). `apply` drives the native window through the same
 //! steps on both, so the handling of minimum sizes and size steps is tested
@@ -19,17 +20,29 @@
 //! - From a global shortcut (`run_from_shortcut`): the focused window of the
 //!   frontmost app. A failure opens the panel with the error, since there is
 //!   nowhere else to show it.
+//!
+//! Either way, a missing Accessibility permission (macOS) hides the panel
+//! and opens the Accessibility notice instead (`permission_window`), which
+//! explains how to grant it.
+//!
+//! Arrangements run one at a time (`WindowMemory::turn`), and the last one
+//! is remembered for `cycle`.
 
+pub mod cycle;
 pub mod layout;
 mod platform;
 
-use tauri::{AppHandle, Emitter, Manager};
+use std::sync::{Mutex, MutexGuard};
 
+use tauri::{async_runtime::Mutex as AsyncMutex, AppHandle, Emitter, Manager};
+
+use self::cycle::{LastArrangement, Repeat};
 pub use self::layout::WindowCommand;
-use self::layout::{Display, LayoutError, Rect};
+use self::layout::{Display, LayoutError, Rect, Share};
 use crate::{
     error::{IpcError, IpcResult, ACCESSIBILITY_REQUIRED, WINDOW_COMMAND_FAILED, WINDOW_MISSED},
-    panel::{self, PANEL_LABEL},
+    panel::{self, FocusReturn, PANEL_LABEL},
+    permission_window,
     platform::{self as system, PreviousFocus},
     state::AppState,
 };
@@ -119,6 +132,10 @@ impl WindowError {
 
 /// A window as the platform exposes it, in global top-left coordinates.
 pub(crate) trait NativeWindow {
+    /// Tells this window from others, to recognize a repeated shortcut
+    /// (`cycle`).
+    type Id: Copy + PartialEq;
+    fn id(&self) -> Self::Id;
     /// The visible frame.
     fn frame(&self) -> Result<Rect, WindowError>;
     fn resizable(&self) -> bool;
@@ -165,7 +182,39 @@ fn allowed(window: &impl NativeWindow, command: WindowCommand) -> Result<(), Win
     Ok(())
 }
 
-/// Applies `command` to `window`.
+/// The window's frame now, and the size `command` gives it after `last`
+/// (`cycle::share_for`). Then applies it and returns what to remember.
+pub(crate) fn arrange<W: NativeWindow>(
+    window: &W,
+    command: WindowCommand,
+    displays: &[Display],
+    last: Option<&LastArrangement<W::Id>>,
+    repeat: Repeat,
+) -> Result<LastArrangement<W::Id>, WindowError> {
+    let id = window.id();
+    let frame = usable_frame(window)?;
+    let share = cycle::share_for(last, &id, command, &frame, repeat);
+    let placed = apply_with(window, command, share, displays)?;
+    Ok(LastArrangement {
+        window: id,
+        command,
+        share,
+        frame: placed,
+    })
+}
+
+/// `apply_with` at the first size.
+#[cfg(test)]
+pub(crate) fn apply(
+    window: &impl NativeWindow,
+    command: WindowCommand,
+    displays: &[Display],
+) -> Result<(), WindowError> {
+    apply_with(window, command, Share::Half, displays).map(drop)
+}
+
+/// Applies `command`, the halves at `share`, to `window`, and returns the
+/// frame the window ended up with.
 ///
 /// Position, then size, then position again: moving first puts the window
 /// on the target display, so a size that only fits there is accepted, and
@@ -173,15 +222,16 @@ fn allowed(window: &impl NativeWindow, command: WindowCommand) -> Result<(), Win
 /// keep a minimum size or round the size to whole steps (terminals), so the
 /// real frame is read back and the window kept to the edge it was meant for
 /// (`layout::settle`).
-pub(crate) fn apply(
+pub(crate) fn apply_with(
     window: &impl NativeWindow,
     command: WindowCommand,
+    share: Share,
     displays: &[Display],
-) -> Result<(), WindowError> {
+) -> Result<Rect, WindowError> {
     allowed(window, command)?;
     let original = usable_frame(window)?;
     let resizable = window.resizable();
-    let placement = layout::plan(command, original, displays, resizable)?;
+    let placement = layout::plan_with(command, share, original, displays, resizable)?;
     let target = placement.frame;
     window.set_position(target.x, target.y)?;
     if resizable {
@@ -203,7 +253,66 @@ pub(crate) fn apply(
         log::warn!("The window stayed where it was after being arranged.");
         return Err(WindowError::Failed);
     }
-    Ok(())
+    Ok(result)
+}
+
+/// The last arrangement (for `cycle`), and the turn arrangements take.
+#[derive(Default)]
+pub struct WindowMemory {
+    /// Held only to copy or assign (see `state`).
+    last: Mutex<Option<LastArrangement<platform::WindowId>>>,
+    /// Taken around reading `last`, arranging and remembering, so two
+    /// shortcuts pressed quickly are applied in turn and the second sees
+    /// what the first left. Only taken from async tasks.
+    turn: AsyncMutex<()>,
+}
+
+impl WindowMemory {
+    fn lock(&self) -> MutexGuard<'_, Option<LastArrangement<platform::WindowId>>> {
+        self.last
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn last(&self) -> Option<LastArrangement<platform::WindowId>> {
+        *self.lock()
+    }
+
+    /// Remembers a finished arrangement; a failed one forgets the last, as
+    /// the window may have been left anywhere.
+    fn remember(&self, outcome: &Result<LastArrangement<platform::WindowId>, WindowError>) {
+        *self.lock() = outcome.as_ref().ok().copied();
+    }
+}
+
+/// Arranges `target` with `platform::arrange` during the caller's turn
+/// (`_turn`, from `WindowMemory::turn`), remembering the outcome. `before`
+/// runs first on the blocking thread (waiting for the app to come back to
+/// the front).
+async fn arrange_in_turn(
+    memory: &WindowMemory,
+    _turn: &tokio::sync::MutexGuard<'_, ()>,
+    target: platform::Target,
+    command: WindowCommand,
+    displays: Vec<Display>,
+    repeat: Repeat,
+    before: impl FnOnce() + Send + 'static,
+) -> Result<(), WindowError> {
+    let last = memory.last();
+    let outcome = blocking(move || {
+        before();
+        platform::arrange(target, command, &displays, last.as_ref(), repeat)
+    })
+    .await;
+    memory.remember(&outcome);
+    if let Ok(arranged) = &outcome {
+        log::info!(
+            "Arranged a window: {:?} at {:?}.",
+            arranged.command,
+            arranged.share
+        );
+    }
+    outcome.map(drop)
 }
 
 /// Window management apps that may hold the same shortcuts, by bundle id.
@@ -271,7 +380,55 @@ fn wait_for_front(previous: PreviousFocus) {
 }
 
 /// A launcher command, run while the panel is open (see the module docs).
+/// Without the Accessibility permission the answer is still
+/// `accessibility_required`, after the panel hid for the notice.
 pub async fn run_from_panel(app: &AppHandle, command: WindowCommand) -> IpcResult<()> {
+    match run_over_panel(app, command, Repeat::FirstSize).await {
+        Err(error) if needs_permission(&error) => Err(ask_for_permission(app, error).await),
+        outcome => outcome,
+    }
+}
+
+fn needs_permission(error: &IpcError) -> bool {
+    error.code == ACCESSIBILITY_REQUIRED
+}
+
+/// macOS refused although ratelpaw is trusted: typically a stale entry in
+/// the Accessibility list after a new build was installed.
+const REFUSED_WHILE_TRUSTED: &str = "macOS refused although ratelpaw is allowed under Accessibility. Remove ratelpaw from System Settings › Privacy & Security › Accessibility with − and add it again with +.";
+
+/// The Accessibility permission is missing: opens the notice that explains
+/// how to grant it, and hides the panel (the notice has the focus). Returns
+/// what to report: `error` once the notice is up, so the UI adds nothing;
+/// if the notice could not be opened, the same reason as an ordinary
+/// failure, for the panel to show.
+///
+/// When macOS says ratelpaw is trusted after all, the notice would only say
+/// "Allowed" and close, so this reports an ordinary failure instead.
+async fn ask_for_permission(app: &AppHandle, error: IpcError) -> IpcError {
+    if system::accessibility_granted() {
+        log::warn!("A window command was refused while Accessibility is granted.");
+        return IpcError::new(WINDOW_COMMAND_FAILED, REFUSED_WHILE_TRUSTED);
+    }
+    if let Err(failure) = permission_window::open(app).await {
+        log::error!(
+            "The Accessibility notice could not be opened: {}",
+            failure.message
+        );
+        return IpcError::new(WINDOW_COMMAND_FAILED, error.message);
+    }
+    if let Err(failure) = panel::hide(app, FocusReturn::Keep).await {
+        log::error!(
+            "The panel could not be hidden for the Accessibility notice: {}",
+            failure.message
+        );
+    }
+    error
+}
+
+/// Arranges the window the panel was opened over: a launcher command, or a
+/// shortcut pressed while the panel is in front.
+async fn run_over_panel(app: &AppHandle, command: WindowCommand, repeat: Repeat) -> IpcResult<()> {
     if !system::accessibility_granted() {
         return Err(WindowError::NotPermitted.to_ipc());
     }
@@ -300,11 +457,19 @@ pub async fn run_from_panel(app: &AppHandle, command: WindowCommand) -> IpcResul
         log::warn!("The app to arrange changed while the panel closed.");
         return Err(failed_after_hiding(app, hidden, WindowError::NoWindow).await);
     }
-    let applied = blocking(move || {
-        wait_for_front(hidden);
-        platform::arrange(target, command, &displays)
-    })
+    let memory = app.state::<WindowMemory>();
+    let turn = memory.turn.lock().await;
+    let applied = arrange_in_turn(
+        &memory,
+        &turn,
+        target,
+        command,
+        displays,
+        repeat,
+        move || wait_for_front(hidden),
+    )
     .await;
+    drop(turn);
     match applied {
         Ok(()) => Ok(()),
         Err(error) => Err(failed_after_hiding(app, hidden, logged(error)).await),
@@ -338,16 +503,29 @@ pub async fn run_from_shortcut(app: &AppHandle, command: WindowCommand) -> IpcRe
     if panel::is_in_front(app) {
         // The user is in the panel: arrange the window it was opened over,
         // as the launcher command would.
-        if let Err(error) = run_from_panel(app, command).await {
+        let error = match run_over_panel(app, command, Repeat::Cycle).await {
+            Ok(()) => return Ok(()),
+            Err(error) if needs_permission(&error) => ask_for_permission(app, error).await,
+            Err(error) => error,
+        };
+        if !needs_permission(&error) {
             notify_panel(app, &error);
         }
         return Ok(());
     }
     let outcome = arrange_frontmost(app, command).await;
     let Err(error) = outcome else {
+        log::info!("Arranged the front window: {command:?}");
         return Ok(());
     };
-    let error = logged(error).to_ipc();
+    let mut error = logged(error).to_ipc();
+    if needs_permission(&error) {
+        error = ask_for_permission(app, error).await;
+        if needs_permission(&error) {
+            // The notice is up and says what to do.
+            return Ok(());
+        }
+    }
     panel::show(app).await?;
     notify_panel(app, &error);
     Ok(())
@@ -358,8 +536,21 @@ async fn arrange_frontmost(app: &AppHandle, command: WindowCommand) -> Result<()
         return Err(WindowError::NotPermitted);
     }
     let target = platform::frontmost_target().ok_or(WindowError::NoWindow)?;
+    // The turn is taken before anything is awaited, so shortcuts pressed
+    // in quick succession are applied in the order they were pressed.
+    let memory = app.state::<WindowMemory>();
+    let turn = memory.turn.lock().await;
     let displays = platform::displays(app).await?;
-    blocking(move || platform::arrange(target, command, &displays)).await
+    arrange_in_turn(
+        &memory,
+        &turn,
+        target,
+        command,
+        displays,
+        Repeat::Cycle,
+        || {},
+    )
+    .await
 }
 
 /// Sends `window-command-failed` (an `IpcError`) to the panel.
@@ -387,6 +578,7 @@ mod tests {
     /// size, round its size down to whole cells, refuse to resize, ignore
     /// moves, or fail when set.
     struct FakeWindow {
+        id: u32,
         frame: Cell<Rect>,
         min_size: (f64, f64),
         /// Size step (a terminal's character cell); 1 for none.
@@ -401,6 +593,7 @@ mod tests {
     impl FakeWindow {
         fn at(frame: Rect) -> Self {
             Self {
+                id: 1,
                 frame: Cell::new(frame),
                 min_size: (0.0, 0.0),
                 step: (1.0, 1.0),
@@ -414,6 +607,12 @@ mod tests {
     }
 
     impl NativeWindow for FakeWindow {
+        type Id = u32;
+
+        fn id(&self) -> u32 {
+            self.id
+        }
+
         fn frame(&self) -> Result<Rect, WindowError> {
             Ok(self.frame.get())
         }
@@ -454,6 +653,90 @@ mod tests {
             ));
             Ok(())
         }
+    }
+
+    /// Presses a shortcut: arranges and remembers, as `arrange_in_turn`.
+    fn press(
+        window: &FakeWindow,
+        command: WindowCommand,
+        last: &mut Option<LastArrangement<u32>>,
+    ) -> Result<Rect, WindowError> {
+        let outcome = arrange(window, command, &[retina()], last.as_ref(), Repeat::Cycle);
+        *last = outcome.as_ref().ok().copied();
+        outcome.map(|_| window.frame.get())
+    }
+
+    #[test]
+    fn pressing_a_half_again_cycles_its_size() {
+        let window = FakeWindow::at(Rect::new(300.0, 200.0, 500.0, 400.0));
+        let mut last = None;
+        let left = WindowCommand::LeftHalf;
+        let widths: Vec<f64> = (0..4)
+            .map(|_| press(&window, left, &mut last).unwrap().width)
+            .collect();
+        assert_eq!(widths, [756.0, 1008.0, 504.0, 756.0]);
+        // The right half starts over at 1/2, against the right edge.
+        let right = press(&window, WindowCommand::RightHalf, &mut last).unwrap();
+        assert_eq!(right, Rect::new(756.0, 24.0, 756.0, 888.0));
+        let right = press(&window, WindowCommand::RightHalf, &mut last).unwrap();
+        assert_eq!(right, Rect::new(504.0, 24.0, 1008.0, 888.0));
+    }
+
+    #[test]
+    fn a_window_moved_by_hand_or_another_window_starts_over() {
+        let window = FakeWindow::at(Rect::new(300.0, 200.0, 500.0, 400.0));
+        let mut last = None;
+        press(&window, WindowCommand::TopHalf, &mut last).unwrap();
+        window.frame.set(Rect::new(0.0, 60.0, 1512.0, 444.0));
+        let again = press(&window, WindowCommand::TopHalf, &mut last).unwrap();
+        assert_eq!(again.height, 444.0);
+        let other = FakeWindow {
+            id: 2,
+            ..FakeWindow::at(again)
+        };
+        let other_again = press(&other, WindowCommand::TopHalf, &mut last).unwrap();
+        assert_eq!(other_again.height, 444.0);
+    }
+
+    #[test]
+    fn a_window_with_a_minimum_size_still_cycles_from_where_it_stayed() {
+        // 1/3 of 1512 is 504; the app keeps 600.
+        let window = FakeWindow {
+            min_size: (600.0, 0.0),
+            ..FakeWindow::at(Rect::new(300.0, 200.0, 650.0, 400.0))
+        };
+        let mut last = None;
+        let left = WindowCommand::LeftHalf;
+        let widths: Vec<f64> = (0..4)
+            .map(|_| press(&window, left, &mut last).unwrap().width)
+            .collect();
+        assert_eq!(widths, [756.0, 1008.0, 600.0, 756.0]);
+    }
+
+    #[test]
+    fn a_failed_arrangement_is_not_remembered_and_a_launcher_command_does_not_cycle() {
+        let window = FakeWindow::at(Rect::new(300.0, 200.0, 500.0, 400.0));
+        let mut last = None;
+        press(&window, WindowCommand::LeftHalf, &mut last).unwrap();
+        let from_panel = arrange(
+            &window,
+            WindowCommand::LeftHalf,
+            &[retina()],
+            last.as_ref(),
+            Repeat::FirstSize,
+        )
+        .unwrap();
+        assert_eq!(from_panel.share, Share::Half);
+        assert_eq!(window.frame.get().width, 756.0);
+        let broken = FakeWindow {
+            fail_set: true,
+            ..FakeWindow::at(window.frame.get())
+        };
+        assert_eq!(
+            press(&broken, WindowCommand::LeftHalf, &mut last),
+            Err(WindowError::Failed)
+        );
+        assert_eq!(last, None);
     }
 
     #[test]

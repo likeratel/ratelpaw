@@ -2,6 +2,8 @@
 //! monitor under the cursor. It is created hidden at launch so it opens
 //! instantly, and hides when it loses focus or the user presses Esc.
 
+use std::time::{Duration, Instant};
+
 use serde::Serialize;
 use tauri::{
     App, AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition,
@@ -11,6 +13,7 @@ use tauri::{
 use crate::{
     error::{window_error, IpcResult},
     geometry::{monitor_under, DesktopRect, DesktopSpace, MonitorFrame},
+    input_source,
     launcher::Registry,
     platform::{self, PreviousFocus},
     state::AppState,
@@ -18,8 +21,7 @@ use crate::{
 
 pub const PANEL_LABEL: &str = "panel";
 pub const PANEL_SHOWN: &str = "panel-shown";
-/// The panel is in front and should switch to a mode (or hide if it is in
-/// that mode already).
+/// The panel is in front and switches to another mode.
 pub const PANEL_MODE_REQUESTED: &str = "panel-mode-requested";
 /// Late results for a query are ready; the panel searches it again.
 pub const SEARCH_UPDATED: &str = "search-updated";
@@ -33,12 +35,45 @@ const DEFAULT_SCALE: f64 = 1.0;
 #[cfg(target_os = "macos")]
 const PANEL_CORNER_RADIUS: f64 = 14.0;
 
-/// What the panel shows.
+/// What the panel shows. The panel searches with the scope of its mode
+/// (`SearchScope`): the launcher everything but files, file mode files.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PanelMode {
     Launcher,
+    Files,
     Clipboard,
+}
+
+/// The mode the panel shows, and since when.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ShownMode {
+    pub mode: PanelMode,
+    pub since: Instant,
+}
+
+/// The clipboard shortcut pressed again this soon after clipboard history
+/// opened is the same press arriving twice, not a request to close it.
+const CLIPBOARD_REPEAT_GUARD: Duration = Duration::from_millis(500);
+
+/// What a mode's shortcut does to the panel in front.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ShortcutOutcome {
+    Switch,
+    Hide,
+    Stay,
+}
+
+fn shortcut_outcome(shown: ShownMode, wanted: PanelMode, now: Instant) -> ShortcutOutcome {
+    if shown.mode != wanted {
+        ShortcutOutcome::Switch
+    } else if wanted == PanelMode::Clipboard
+        && now.saturating_duration_since(shown.since) < CLIPBOARD_REPEAT_GUARD
+    {
+        ShortcutOutcome::Stay
+    } else {
+        ShortcutOutcome::Hide
+    }
 }
 
 /// Payload of `panel-shown` and `panel-mode-requested`.
@@ -112,40 +147,45 @@ pub fn is_in_front(app: &AppHandle) -> bool {
     })
 }
 
-/// Shows the panel, or hides it when it is already in front.
-pub async fn toggle(app: &AppHandle) -> IpcResult<()> {
+/// A mode's shortcut (the panel's, file search's or clipboard history's):
+/// shows the panel in `mode`. When the panel is already in front, it
+/// switches to `mode`, or hides if it shows `mode` already.
+pub async fn toggle_mode(app: &AppHandle, mode: PanelMode) -> IpcResult<()> {
     let state = app.state::<AppState>();
     let _panel = state.panel.lock().await;
     let window = window(app)?;
     let in_front = window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false);
-    if in_front {
-        hide_window(app, &window, FocusReturn::Restore)
-    } else {
-        show_window(app, &window, PanelMode::Launcher)
+    if !in_front {
+        return show_window(app, &window, mode);
+    }
+    match shortcut_outcome(state.shown_mode(), mode, Instant::now()) {
+        ShortcutOutcome::Switch => {
+            switch_mode(app, mode);
+            Ok(())
+        }
+        ShortcutOutcome::Hide => hide_window(app, &window, FocusReturn::Restore),
+        ShortcutOutcome::Stay => Ok(()),
     }
 }
 
-/// The clipboard history shortcut: shows the panel in clipboard mode. When
-/// the panel is already in front, the UI decides: it switches to clipboard
-/// history, or hides if it shows it already.
-pub async fn toggle_clipboard(app: &AppHandle) -> IpcResult<()> {
+/// Switches the panel on screen to `mode` (the launcher's "Clipboard
+/// history" and "Search files" commands). Never hides it: Enter pressed
+/// twice on the command asks for the mode twice. Serialized with the
+/// shortcuts (`AppState::panel`), so the mode they read is current.
+pub async fn request_mode(app: &AppHandle, mode: PanelMode) {
     let state = app.state::<AppState>();
     let _panel = state.panel.lock().await;
-    let window = window(app)?;
-    let in_front = window.is_visible().unwrap_or(false) && window.is_focused().unwrap_or(false);
-    if in_front {
-        request_mode(app, PanelMode::Clipboard);
-        Ok(())
-    } else {
-        show_window(app, &window, PanelMode::Clipboard)
+    if state.shown_mode().mode != mode {
+        switch_mode(app, mode);
     }
 }
 
-/// Asks the panel on screen to switch to `mode` (the launcher's "Clipboard
-/// History" command).
-pub fn request_mode(app: &AppHandle, mode: PanelMode) {
-    if let Err(error) = app.emit_to(PANEL_LABEL, PANEL_MODE_REQUESTED, PanelModePayload { mode }) {
-        log::error!("The panel could not be asked to switch modes: {error}");
+/// Asks the panel to show `mode`; the core takes the panel to be in it
+/// only once the request was sent. The caller holds `AppState::panel`.
+fn switch_mode(app: &AppHandle, mode: PanelMode) {
+    match app.emit_to(PANEL_LABEL, PANEL_MODE_REQUESTED, PanelModePayload { mode }) {
+        Ok(()) => app.state::<AppState>().enter_panel_mode(mode),
+        Err(error) => log::error!("The panel could not be asked to switch modes: {error}"),
     }
 }
 
@@ -171,6 +211,7 @@ pub async fn hide_returning_focus(app: &AppHandle) -> IpcResult<Option<PreviousF
     window
         .hide()
         .map_err(|error| window_error("The panel could not be hidden", error))?;
+    input_source::panel_hidden(app);
     let previous = state.take_focus();
     if let Some(previous) = previous {
         platform::restore_focus(app, previous);
@@ -190,7 +231,8 @@ pub async fn reshow_after_failure(app: &AppHandle, previous: PreviousFocus) -> I
         return Ok(false);
     }
     let window = window(app)?;
-    if !window.is_visible().unwrap_or(false) {
+    let appearing = !window.is_visible().unwrap_or(false);
+    if appearing {
         state.remember_focus(Some(previous));
         place_on_cursor_monitor(app, &window)?;
     }
@@ -198,6 +240,9 @@ pub async fn reshow_after_failure(app: &AppHandle, previous: PreviousFocus) -> I
         .show()
         .and_then(|()| window.set_focus())
         .map_err(|error| window_error("The panel could not be shown", error))?;
+    if appearing {
+        input_source::panel_shown(app);
+    }
     Ok(true)
 }
 
@@ -242,11 +287,14 @@ pub fn hide_after_blur(app: &AppHandle, window: &tauri::Window) {
     app.state::<AppState>().take_focus();
     if let Err(error) = window.hide() {
         log::error!("The panel could not be hidden after losing focus: {error}");
+        return;
     }
+    input_source::panel_hidden(app);
 }
 
 fn show_window(app: &AppHandle, window: &WebviewWindow, mode: PanelMode) -> IpcResult<()> {
-    if !window.is_visible().unwrap_or(false) {
+    let appearing = !window.is_visible().unwrap_or(false);
+    if appearing {
         let state = app.state::<AppState>();
         state.count_panel_opening();
         state.remember_focus(platform::capture_focus());
@@ -257,6 +305,7 @@ fn show_window(app: &AppHandle, window: &WebviewWindow, mode: PanelMode) -> IpcR
         }
         place_on_cursor_monitor(app, window)?;
     }
+    app.state::<AppState>().enter_panel_mode(mode);
     // Sent first so the UI clears the previous query before it is visible.
     if let Err(error) = app.emit_to(PANEL_LABEL, PANEL_SHOWN, PanelModePayload { mode }) {
         log::error!("The panel could not be told it was shown: {error}");
@@ -264,13 +313,20 @@ fn show_window(app: &AppHandle, window: &WebviewWindow, mode: PanelMode) -> IpcR
     window
         .show()
         .and_then(|()| window.set_focus())
-        .map_err(|error| window_error("The panel could not be shown", error))
+        .map_err(|error| window_error("The panel could not be shown", error))?;
+    if appearing {
+        // After the panel has the focus, so the source applies to it.
+        input_source::panel_shown(app);
+    }
+    Ok(())
 }
 
 fn hide_window(app: &AppHandle, window: &WebviewWindow, focus: FocusReturn) -> IpcResult<()> {
     window
         .hide()
         .map_err(|error| window_error("The panel could not be hidden", error))?;
+    // Scheduled on the main thread before the focus goes back.
+    input_source::panel_hidden(app);
     let previous = app.state::<AppState>().take_focus();
     if let (Some(previous), FocusReturn::Restore) = (previous, focus) {
         platform::restore_focus(app, previous);
@@ -339,4 +395,67 @@ fn place(window: &WebviewWindow, placed: &DesktopRect) -> IpcResult<()> {
             .and_then(|()| window.set_position(position))
     };
     result.map_err(|error| window_error("The panel could not be placed on the display", error))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shown(mode: PanelMode, now: Instant, ago_ms: u64) -> ShownMode {
+        ShownMode {
+            mode,
+            since: now - Duration::from_millis(ago_ms),
+        }
+    }
+
+    #[test]
+    fn another_modes_shortcut_switches() {
+        let now = Instant::now();
+        for (from, to) in [
+            (PanelMode::Launcher, PanelMode::Files),
+            (PanelMode::Files, PanelMode::Launcher),
+            (PanelMode::Files, PanelMode::Clipboard),
+            (PanelMode::Clipboard, PanelMode::Files),
+            (PanelMode::Clipboard, PanelMode::Launcher),
+        ] {
+            assert_eq!(
+                shortcut_outcome(shown(from, now, 0), to, now),
+                ShortcutOutcome::Switch,
+                "{from:?} -> {to:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_same_modes_shortcut_hides() {
+        let now = Instant::now();
+        for mode in [PanelMode::Launcher, PanelMode::Files] {
+            assert_eq!(
+                shortcut_outcome(shown(mode, now, 0), mode, now),
+                ShortcutOutcome::Hide,
+                "{mode:?}"
+            );
+        }
+        assert_eq!(
+            shortcut_outcome(
+                shown(PanelMode::Clipboard, now, 600),
+                PanelMode::Clipboard,
+                now
+            ),
+            ShortcutOutcome::Hide
+        );
+    }
+
+    #[test]
+    fn clipboard_history_ignores_a_press_right_after_it_opened() {
+        let now = Instant::now();
+        assert_eq!(
+            shortcut_outcome(
+                shown(PanelMode::Clipboard, now, 100),
+                PanelMode::Clipboard,
+                now
+            ),
+            ShortcutOutcome::Stay
+        );
+    }
 }

@@ -1,0 +1,68 @@
+/*
+ * The Accessibility notice: a small normal window following the system
+ * light/dark theme, with the settings window's buttons (settings.css).
+ */
+
+:root[data-view="permission"] {
+  --field-bg: var(--surface-raised);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.permission {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 100vh;
+  padding: 22px 24px 20px;
+}
+
+.permission-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.permission-glyph {
+  color: var(--honey-ink);
+}
+
+.permission h1 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.permission p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.permission-note {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.permission-granted {
+  color: var(--success);
+  font-weight: 600;
+}
+
+.permission-error {
+  color: var(--error);
+  font-size: 13px;
+}
+
+.permission-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.permission :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

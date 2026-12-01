@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+import type { Language } from "../bridge/types";
 import { en, type MessageKey } from "./en";
 import { ko } from "./ko";
 
@@ -43,6 +45,46 @@ function systemLanguages(): readonly string[] {
     : [navigator.language];
 }
 
-export const locale: Locale = resolveLocale(systemLanguages());
+export type { Language };
 
-export const t: Translate = (key, values) => translate(locale, key, values);
+/** The locale `language` shows text in. */
+export function localeFor(
+  language: Language,
+  languages: readonly string[] = systemLanguages(),
+): Locale {
+  return language === "system" ? resolveLocale(languages) : language;
+}
+
+/** English (the setting's default) until the settings arrive. */
+let current: Locale = "en";
+const listeners = new Set<() => void>();
+
+/** The locale text is shown in now. */
+export function currentLocale(): Locale {
+  return current;
+}
+
+/**
+ * Shows text in `language` from now on; components using `useLocale`
+ * render again when the locale changes.
+ */
+export function setLanguage(language: Language): void {
+  const next = localeFor(language);
+  if (next === current) return;
+  current = next;
+  listeners.forEach((listener) => listener());
+}
+
+export function subscribeLocale(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The current locale; the component renders again when it changes. */
+export function useLocale(): Locale {
+  return useSyncExternalStore(subscribeLocale, currentLocale);
+}
+
+export const t: Translate = (key, values) => translate(current, key, values);

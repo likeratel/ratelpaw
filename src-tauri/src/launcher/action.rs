@@ -28,6 +28,8 @@ pub enum Action {
     Reveal(PathBuf),
     /// Switches the panel to clipboard history; the panel stays open.
     ShowClipboardHistory,
+    /// Switches the panel to file mode; the panel stays open.
+    ShowFileSearch,
     /// Arranges the focused window of the app that was in front before the
     /// panel opened. Hides the panel itself (see `window::run_from_panel`).
     Window(WindowCommand),
@@ -48,6 +50,10 @@ pub enum Action {
         url: String,
         browser: Option<Browser>,
     },
+    /// Opens a system settings pane: one of the fixed URIs of
+    /// `system_settings` (`x-apple.systempreferences:` or `ms-settings:`),
+    /// handed to the OS opener, never to a browser.
+    OpenSystemSettings(&'static str),
     /// Starts the screen saver shortly after the panel hides (see
     /// `SCREEN_SAVER_DELAY`).
     StartScreenSaver,
@@ -65,6 +71,7 @@ impl Action {
             | Self::Reveal(_)
             | Self::Quicklink { .. }
             | Self::OpenUrl(_)
+            | Self::OpenSystemSettings(_)
             | Self::WebSearch { .. } => FocusReturn::Keep,
             // The screen saver is not a window to type into: the previous
             // app gets the keys back, under the screen saver and after it.
@@ -72,6 +79,7 @@ impl Action {
             | Self::Restart
             | Self::Quit
             | Self::ShowClipboardHistory
+            | Self::ShowFileSearch
             | Self::Window(_)
             | Self::Script(_) => FocusReturn::Restore,
         }
@@ -79,7 +87,7 @@ impl Action {
 
     /// Whether the panel stays open after running this action.
     pub fn keeps_panel_open(&self) -> bool {
-        matches!(self, Self::ShowClipboardHistory)
+        matches!(self, Self::ShowClipboardHistory | Self::ShowFileSearch)
     }
 
     /// Whether `execute` hides the panel itself (and gives the previous app
@@ -152,7 +160,11 @@ pub async fn execute(app: &AppHandle, action: &Action) -> IpcResult<Option<Scrip
             .await
         }
         Action::ShowClipboardHistory => {
-            panel::request_mode(app, PanelMode::Clipboard);
+            panel::request_mode(app, PanelMode::Clipboard).await;
+            Ok(())
+        }
+        Action::ShowFileSearch => {
+            panel::request_mode(app, PanelMode::Files).await;
             Ok(())
         }
         Action::Window(command) => window::run_from_panel(app, *command).await,
@@ -164,6 +176,13 @@ pub async fn execute(app: &AppHandle, action: &Action) -> IpcResult<Option<Scrip
             .await
         }
         Action::OpenUrl(url) => open_url(url).await,
+        Action::OpenSystemSettings(target) => {
+            let target = *target;
+            run_blocking("The settings could not be opened", move || {
+                platform::open_url(target)
+            })
+            .await
+        }
         Action::WebSearch { url, browser } => open_web_search(url, browser.as_ref()).await,
         Action::StartScreenSaver => {
             // Checked while the panel can still say what is missing.
@@ -206,7 +225,7 @@ fn start_screen_saver_later() {
 /// so no other kind of URL can reach the OS from here.
 async fn open_url(url: &str) -> IpcResult<()> {
     let url = quicklink::checked_url(url).map_err(|reason| {
-        log::error!("A quicklink URL was refused: {reason}");
+        log::error!("A URL was refused: {reason}");
         IpcError::new(OPEN_FAILED, "The link could not be opened.")
     })?;
     run_blocking("The link could not be opened", move || {
@@ -267,9 +286,12 @@ mod tests {
     }
 
     #[test]
-    fn only_clipboard_history_keeps_the_panel_open() {
-        assert!(Action::ShowClipboardHistory.keeps_panel_open());
-        assert_eq!(Action::ShowClipboardHistory.reveal(), None);
+    fn only_mode_switches_keep_the_panel_open() {
+        for switch in [Action::ShowClipboardHistory, Action::ShowFileSearch] {
+            assert!(switch.keeps_panel_open(), "{switch:?}");
+            assert!(!switch.hides_panel_itself(), "{switch:?}");
+            assert_eq!(switch.reveal(), None);
+        }
         let window = Action::Window(WindowCommand::LeftHalf);
         assert!(!window.keeps_panel_open());
         assert!(window.hides_panel_itself());

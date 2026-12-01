@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   acceleratorFromEvent,
   formatAccelerator,
+  isFinderSearchShortcut,
   isSpotlightShortcut,
   keyNameForCode,
   type AcceleratorInput,
@@ -111,6 +112,17 @@ describe("Spotlight detection", () => {
     expect(isSpotlightShortcut("CmdOrCtrl+Shift+Space", "macos")).toBe(false);
     expect(isSpotlightShortcut("Alt+Space", "macos")).toBe(false);
     expect(isSpotlightShortcut("", "macos")).toBe(false);
+  });
+
+  it("recognizes Finder's search window shortcut on macOS only", () => {
+    expect(isFinderSearchShortcut("CmdOrCtrl+Alt+Space", "macos")).toBe(true);
+    expect(isFinderSearchShortcut("Alt+Super+Space", "macos")).toBe(true);
+    expect(isFinderSearchShortcut("CmdOrCtrl+Alt+Space", "windows")).toBe(
+      false,
+    );
+    expect(isFinderSearchShortcut("CmdOrCtrl+Space", "macos")).toBe(false);
+    expect(isFinderSearchShortcut("CmdOrCtrl+Alt+K", "macos")).toBe(false);
+    expect(isFinderSearchShortcut("Ctrl+Alt+Space", "macos")).toBe(false);
   });
 });
 

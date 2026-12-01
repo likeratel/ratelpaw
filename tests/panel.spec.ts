@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   found,
   isMac,
@@ -15,6 +15,14 @@ const INPUT = "input[role=combobox]";
  */
 const QUEUED_SETTLE_MS = 1300;
 
+/** File search's shortcut was pressed: the panel opens in file mode. */
+async function openFileSearch(page: Page): Promise<void> {
+  await page.evaluate(() => window.__ratelpawFake?.emitPanelShown("files"));
+  await expect(
+    page.getByRole("combobox", { name: "Search files" }),
+  ).toBeFocused();
+}
+
 test.beforeEach(async ({ page }) => {
   await openPanel(page);
 });
@@ -27,6 +35,7 @@ test("lists the built-in commands and filters as you type", async ({
     /Restart ratelpaw/,
     /Quit ratelpaw/,
     /Clipboard history/,
+    /Search files/,
     /Start screen saver/,
   ]);
   await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
@@ -40,6 +49,24 @@ test("lists the built-in commands and filters as you type", async ({
   await expect(webRows(page)).toHaveCount(3);
 });
 
+test("apps come first when the query finds one", async ({ page }) => {
+  // "sc" also matches the screen saver command (as well as Screenshot in
+  // the core, or better once it is used more), but the app leads; the web
+  // search items stay last.
+  await page.keyboard.type("sc");
+  await expect(found(page).first()).toContainText("Screenshot");
+  await expect(found(page).first()).toHaveAttribute("data-kind", "app");
+  await expect(found(page)).toContainText([/Screenshot/, /Start screen saver/]);
+  await expect(page.getByRole("option").last()).toHaveAttribute(
+    "data-kind",
+    "web",
+  );
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(async () => (await snapshot(page)).ran)
+    .toEqual(["app:/System/Applications/Utilities/Screenshot.app"]);
+});
+
 test("moves with the arrow keys and runs with Enter", async ({ page }) => {
   const options = found(page);
   await expect(options.nth(0)).toHaveAttribute("aria-selected", "true");
@@ -47,7 +74,8 @@ test("moves with the arrow keys and runs with Enter", async ({ page }) => {
   await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
-  await expect(options.nth(4)).toHaveAttribute("aria-selected", "true");
+  await expect(options.nth(5)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await expect(options.nth(2)).toHaveAttribute("aria-selected", "true");
@@ -109,7 +137,7 @@ test("starts fresh each time the panel opens", async ({ page }) => {
   await expect(found(page)).toHaveCount(1);
   await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
   await expect(page.getByRole("combobox")).toHaveValue("");
-  await expect(found(page)).toHaveCount(5);
+  await expect(found(page)).toHaveCount(6);
 });
 
 test("updates results while Hangul is still being composed", async ({
@@ -191,7 +219,7 @@ test("reopening clears the previous rows before the new ones arrive", async ({
   await expect(found(page)).toHaveCount(0);
   await expect(page.getByRole("status")).toHaveText("Searching…");
   await page.keyboard.press("Enter");
-  await expect(found(page)).toHaveCount(5);
+  await expect(found(page)).toHaveCount(6);
   await expect
     .poll(async () => (await snapshot(page)).ran)
     .toEqual(["builtin:open-settings"]);
@@ -335,21 +363,21 @@ test("only one Enter is swallowed after a composition run", async ({
     .toEqual(["builtin:open-settings"]);
 });
 
-test("shows apps with icons, files with their folders and kind labels", async ({
+test("shows apps with icons and kind labels, and no files", async ({
   page,
 }) => {
   await page.keyboard.type("safari");
   const options = found(page);
-  await expect(options).toHaveCount(2);
+  await expect(options).toHaveCount(1);
   await expect(options.nth(0)).toContainText("Safari");
   await expect(options.nth(0)).toContainText("App");
   await expect(options.nth(0).locator("img")).toHaveAttribute(
     "src",
     /^data:image\/svg\+xml,/,
   );
-  await expect(options.nth(1)).toContainText("safari-bookmarks.html");
-  await expect(options.nth(1)).toContainText("~/Desktop");
-  await expect(options.nth(1)).toContainText("File");
+  // safari-bookmarks.html is found in file mode only.
+  await expect(page.locator('[data-kind="file"]')).toHaveCount(0);
+  expect((await snapshot(page)).scopes).not.toContain("files");
 });
 
 test("finds an app by its initial consonants", async ({ page }) => {
@@ -383,103 +411,62 @@ test("commands have no folder to reveal", async ({ page }) => {
   expect(after.ran).toEqual([]);
 });
 
-test("late file results join the rows of the same query", async ({ page }) => {
+test("late files join the rows of the same query in file mode", async ({
+  page,
+}) => {
+  await openFileSearch(page);
   await page.evaluate(() => window.__ratelpawFake?.holdLateFiles());
   await page.keyboard.type("report");
-  // No app or command matches; the files are still being looked up, and
-  // only the web search items are on screen meanwhile.
-  await expect(webRows(page)).toHaveCount(3);
-  await expect(found(page)).toHaveCount(0);
-  await expect(page.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
+  // The files are still being looked up.
+  await expect(page.getByRole("status")).toHaveText("Searching…");
+  await expect(page.getByRole("option")).toHaveCount(0);
   await page.evaluate(() => window.__ratelpawFake?.releaseLateFiles());
-  await expect(found(page)).toHaveText([
+  await expect(page.getByRole("option")).toHaveText([
     /Quarterly Report\.pdf/,
     /report-draft\.docx/,
   ]);
-  // The files come above the web search items.
-  await expect(page.getByRole("option").nth(2)).toHaveAttribute(
-    "data-kind",
-    "web",
-  );
   await page.keyboard.press("Enter");
   await expect
     .poll(async () => (await snapshot(page)).ran)
     .toEqual(["file:/Users/me/Documents/Quarterly Report.pdf"]);
 });
 
-test("Enter runs the rows on screen while files are still coming", async ({
-  page,
-}) => {
+test("slow files never hold the launcher's answer", async ({ page }) => {
   await page.evaluate(() => window.__ratelpawFake?.setFileDelay(1000));
   await page.keyboard.type("safari");
   await expect(found(page)).toHaveText([/Safari/]);
+  await expect(page.getByRole("listbox")).toHaveAttribute("aria-busy", "false");
   await page.keyboard.press("Enter");
   await expect
     .poll(async () => (await snapshot(page)).ran)
     .toEqual(["app:/Applications/Safari.app"]);
 });
 
-test("Enter before any rows waits for late files that rank first", async ({
+test("in file mode, Enter before any rows waits for the late files", async ({
   page,
 }) => {
-  await page.evaluate(() => {
-    window.__ratelpawFake?.setSearchDelay(150);
-    window.__ratelpawFake?.setFileDelay(300);
-    window.__ratelpawFake?.setLateFilesFirst(true);
-  });
-  await page.keyboard.type("safari");
-  // Pressed before any row of "safari" was on screen.
-  await page.keyboard.press("Enter");
-  await expect(found(page)).toHaveText([/safari-bookmarks\.html/, /Safari/]);
-  await expect
-    .poll(async () => (await snapshot(page)).ran)
-    .toEqual(["file:/Users/me/Desktop/safari-bookmarks.html"]);
-  await page.waitForTimeout(300);
-  expect((await snapshot(page)).ran).toHaveLength(1);
-});
-
-test("Enter before the rows waits through a web-only answer for the files", async ({
-  page,
-}) => {
+  await openFileSearch(page);
   await page.evaluate(() => {
     window.__ratelpawFake?.setSearchDelay(150);
     window.__ratelpawFake?.setFileDelay(400);
   });
   await page.keyboard.type("report");
   // Pressed before any row of "report" was on screen. The first answer has
-  // only the web search items: the request waits for the files.
+  // no rows yet: the request waits for the files.
   await page.keyboard.press("Enter");
-  await expect(webRows(page)).toHaveCount(3);
+  await expect(page.getByRole("status")).toHaveText("Searching…");
   expect((await snapshot(page)).ran).toEqual([]);
   await expect
     .poll(async () => (await snapshot(page)).ran)
     .toEqual(["file:/Users/me/Documents/Quarterly Report.pdf"]);
-  expect((await snapshot(page)).webSearches).toEqual([]);
-});
-
-test("the selected row stays selected when late rows move it", async ({
-  page,
-}) => {
-  await page.evaluate(() => {
-    window.__ratelpawFake?.setFileDelay(400);
-    window.__ratelpawFake?.setLateFilesFirst(true);
-  });
-  await page.keyboard.type("safari");
-  await expect(found(page)).toHaveText([/Safari/]);
-  await expect(found(page).first()).toHaveAttribute("aria-selected", "true");
-  await expect(found(page)).toHaveCount(2);
-  const app = found(page).nth(1);
-  await expect(app).toContainText("App");
-  await expect(app).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("Enter");
-  await expect
-    .poll(async () => (await snapshot(page)).ran)
-    .toEqual(["app:/Applications/Safari.app"]);
+  await page.waitForTimeout(300);
+  expect((await snapshot(page)).ran).toHaveLength(1);
 });
 
 test("an announcement that overtakes its answer still brings the files", async ({
   page,
 }) => {
+  await openFileSearch(page);
   await page.evaluate(() => {
     window.__ratelpawFake?.setSearchDelay(150);
     window.__ratelpawFake?.setFileDelay(300);
@@ -488,7 +475,7 @@ test("an announcement that overtakes its answer still brings the files", async (
   await page.keyboard.type("report");
   // Pressed before the rows of "report" were on screen.
   await page.keyboard.press("Enter");
-  await expect(found(page)).toHaveText([
+  await expect(page.getByRole("option")).toHaveText([
     /Quarterly Report\.pdf/,
     /report-draft\.docx/,
   ]);
@@ -497,53 +484,11 @@ test("an announcement that overtakes its answer still brings the files", async (
     .toEqual(["file:/Users/me/Documents/Quarterly Report.pdf"]);
 });
 
-test("a lost announcement does not leave Enter on no rows pending", async ({
+test("a lost announcement settles on no files with nothing run", async ({
   page,
 }) => {
+  await openFileSearch(page);
   await page.evaluate(() => {
-    window.__ratelpawFake?.setFileDelay(300);
-    window.__ratelpawFake?.setLateTiming("never");
-  });
-  await page.evaluate(() => window.__ratelpawFake?.setSearchDelay(150));
-  await page.keyboard.type("report");
-  // Pressed before the rows of "report" were on screen.
-  await page.keyboard.press("Enter");
-  await expect(webRows(page)).toHaveCount(3);
-  // Searched once more, then settled as complete: only web search items
-  // are left, and a request the user made without seeing them never
-  // searches the web. It is dropped with the default browser's item
-  // selected, so the next Enter searches.
-  await expect
-    .poll(
-      async () =>
-        (await snapshot(page)).queries.filter((query) => query === "report")
-          .length,
-      { timeout: 5000 },
-    )
-    .toBe(2);
-  await page.waitForTimeout(QUEUED_SETTLE_MS);
-  let after = await snapshot(page);
-  expect(after.ran).toEqual([]);
-  expect(after.webSearches).toEqual([]);
-  await expect(webRows(page).first()).toHaveAttribute("aria-selected", "true");
-  await page.keyboard.press("Enter");
-  await expect
-    .poll(async () => (await snapshot(page)).webSearches)
-    .toEqual([
-      {
-        browser: "com.apple.Safari",
-        url: "https://www.google.com/search?q=report",
-      },
-    ]);
-  after = await snapshot(page);
-  expect(after.ran).toHaveLength(1);
-});
-
-test("with web search off, a lost announcement settles on no results", async ({
-  page,
-}) => {
-  await page.evaluate(() => {
-    window.__ratelpawFake?.setWebSearchEngine("off");
     window.__ratelpawFake?.setFileDelay(300);
     window.__ratelpawFake?.setLateTiming("never");
   });
@@ -557,33 +502,19 @@ test("with web search off, a lost announcement settles on no results", async ({
       timeout: 5000,
     },
   );
+  await page.waitForTimeout(QUEUED_SETTLE_MS);
   const after = await snapshot(page);
   expect(after.ran).toEqual([]);
+  expect(after.webSearches).toEqual([]);
   expect(after.queries.filter((query) => query === "report")).toHaveLength(2);
-});
-
-test("a lost announcement still runs the rows that are in", async ({
-  page,
-}) => {
-  await page.evaluate(() => {
-    window.__ratelpawFake?.setSearchDelay(150);
-    window.__ratelpawFake?.setFileDelay(300);
-    window.__ratelpawFake?.setLateTiming("never");
-  });
-  await page.keyboard.type("safari");
-  await page.keyboard.press("Enter");
-  await expect(found(page)).toHaveText([/Safari/]);
-  expect((await snapshot(page)).ran).toEqual([]);
-  await expect
-    .poll(async () => (await snapshot(page)).ran, { timeout: 5000 })
-    .toEqual(["app:/Applications/Safari.app"]);
 });
 
 test("a mousemove where the pointer already was does not select a row", async ({
   page,
 }) => {
   await page.keyboard.type("safari");
-  await expect(found(page)).toHaveCount(2);
+  await expect(found(page)).toHaveCount(1);
+  await expect(webRows(page)).toHaveCount(3);
   const options = page.getByRole("option");
   const moveOver = (index: number, x: number, y: number) =>
     options.nth(index).evaluate(
@@ -641,7 +572,6 @@ test("groups the rows under a heading per kind and marks the selected row's key"
   await page.keyboard.type("safari");
   await expect(page.locator(".panel-section")).toHaveText([
     "Apps",
-    "Files",
     "Web search",
   ]);
   const keys = page.locator(".panel-result-key");

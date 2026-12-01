@@ -8,7 +8,10 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use tauri_plugin_global_shortcut::{Modifiers, Shortcut};
 
-use crate::{quicklink::Quicklink, web_search::WebSearchSettings, window::WindowCommand};
+use crate::{
+    input_source, launcher::Locale, quicklink::Quicklink, translator::Translator,
+    web_search::WebSearchSettings, window::WindowCommand,
+};
 
 pub const SETTINGS_VERSION: u32 = 1;
 
@@ -35,25 +38,65 @@ pub const DEFAULT_CLIPBOARD_HISTORY: &str = "CmdOrCtrl+Shift+C";
 #[cfg(not(target_os = "macos"))]
 pub const DEFAULT_CLIPBOARD_HISTORY: &str = "Alt+Shift+V";
 
-/// Window management shortcuts, in `ShortcutAction::WINDOW` order.
-///
-/// macOS: ⌃⌥ with the arrows, Return and C, and ⌃⌥⌘→. Windows: Ctrl+Alt+Shift with the arrows,
-/// Enter, Home and PageDown. Win+arrows are the system's own Snap keys, and
-/// Ctrl+Alt is AltGr on many layouts; with only non-character keys AltGr
-/// cannot type anything with these, and Shift keeps them clear of the
-/// Ctrl+Alt+arrow keys that some graphics drivers use to rotate the screen.
+/// Opens the panel in file mode. ⌥⌘Space on macOS, next to the panel's
+/// ⌘Space (macOS may give it to Finder's search window; registration then
+/// fails, Settings says so, and the launcher's "Search files" command still
+/// opens file mode). Alt+Shift+Space on Windows, next to the panel's
+/// Alt+Space.
 #[cfg(target_os = "macos")]
-pub const DEFAULT_WINDOW_SHORTCUTS: [&str; 7] = [
-    "Ctrl+Alt+Left",
-    "Ctrl+Alt+Right",
-    "Ctrl+Alt+Up",
-    "Ctrl+Alt+Down",
-    "Ctrl+Alt+Enter",
-    "Ctrl+Alt+C",
+pub const DEFAULT_FILE_SEARCH: &str = "CmdOrCtrl+Alt+Space";
+#[cfg(not(target_os = "macos"))]
+pub const DEFAULT_FILE_SEARCH: &str = "Alt+Shift+Space";
+
+/// How many window management shortcuts there are.
+pub const WINDOW_SHORTCUT_COUNT: usize = 16;
+
+/// Window management shortcuts, in the order of the window actions in
+/// `ShortcutAction::ALL`: the halves, maximize, center, next display, then
+/// the quarters (top left, top right, bottom left, bottom right), the
+/// thirds (first, center, last) and two thirds (first, last).
+///
+/// macOS: ⌥⌘ (the user's choice) with the arrows,
+/// Return and C, ⌃⌥⌘→ for the next display, and U I J K (quarters, laid
+/// out like the corners on the keyboard), D F G (thirds) and E T (two
+/// thirds). Being global, they take these keys from other apps while
+/// ratelpaw runs: ⌥⌘←/→ switches tabs in Chrome and VS Code, ⌥⌘I/J and ⌥⌘C
+/// open Chrome's developer tools, ⌥⌘U its page source, ⌥⌘F is find and
+/// replace in many editors. ⌥⌘D is also the system's Dock show/hide shortcut;
+/// macOS registers it anyway, so it is not reported as unavailable. Each can
+/// be changed in Settings.
+///
+/// Windows: Ctrl+Alt+Shift with non-character keys only. Win+arrows are
+/// the system's own Snap keys, and Ctrl+Alt is AltGr on many layouts:
+/// AltGr+Shift+letter types a character on some of them (letter
+/// keys would swallow it), while with these keys AltGr cannot type
+/// anything. Shift keeps them clear of the Ctrl+Alt+arrow keys that some
+/// graphics drivers use to rotate the screen. The arrows, Enter, Home and
+/// PageDown were taken first; the quarters and thirds use F1 to F9 in the
+/// same order as on macOS (F1-F4 quarters, F5-F7 thirds, F8-F9 two
+/// thirds). The numeric keypad is avoided: with Num Lock on, Shift turns
+/// its 7 into Home, which would collide with Center.
+#[cfg(target_os = "macos")]
+pub const DEFAULT_WINDOW_SHORTCUTS: [&str; WINDOW_SHORTCUT_COUNT] = [
+    "CmdOrCtrl+Alt+Left",
+    "CmdOrCtrl+Alt+Right",
+    "CmdOrCtrl+Alt+Up",
+    "CmdOrCtrl+Alt+Down",
+    "CmdOrCtrl+Alt+Enter",
+    "CmdOrCtrl+Alt+C",
     "CmdOrCtrl+Ctrl+Alt+Right",
+    "CmdOrCtrl+Alt+U",
+    "CmdOrCtrl+Alt+I",
+    "CmdOrCtrl+Alt+J",
+    "CmdOrCtrl+Alt+K",
+    "CmdOrCtrl+Alt+D",
+    "CmdOrCtrl+Alt+F",
+    "CmdOrCtrl+Alt+G",
+    "CmdOrCtrl+Alt+E",
+    "CmdOrCtrl+Alt+T",
 ];
 #[cfg(not(target_os = "macos"))]
-pub const DEFAULT_WINDOW_SHORTCUTS: [&str; 7] = [
+pub const DEFAULT_WINDOW_SHORTCUTS: [&str; WINDOW_SHORTCUT_COUNT] = [
     "Ctrl+Alt+Shift+Left",
     "Ctrl+Alt+Shift+Right",
     "Ctrl+Alt+Shift+Up",
@@ -61,6 +104,15 @@ pub const DEFAULT_WINDOW_SHORTCUTS: [&str; 7] = [
     "Ctrl+Alt+Shift+Enter",
     "Ctrl+Alt+Shift+Home",
     "Ctrl+Alt+Shift+PageDown",
+    "Ctrl+Alt+Shift+F1",
+    "Ctrl+Alt+Shift+F2",
+    "Ctrl+Alt+Shift+F3",
+    "Ctrl+Alt+Shift+F4",
+    "Ctrl+Alt+Shift+F5",
+    "Ctrl+Alt+Shift+F6",
+    "Ctrl+Alt+Shift+F7",
+    "Ctrl+Alt+Shift+F8",
+    "Ctrl+Alt+Shift+F9",
 ];
 
 /// Whitespace as JavaScript's `\s` and `String.prototype.trim` see it:
@@ -136,6 +188,9 @@ pub struct Shortcuts {
     pub toggle_panel: String,
     /// Added in unit 3; files written before it get the default.
     pub clipboard_history: String,
+    /// The panel's file mode, added after 0.1.0; files written before it
+    /// get the default.
+    pub file_search: String,
     /// Window management, added in unit 4; files written before them get
     /// the defaults.
     pub window_left_half: String,
@@ -145,15 +200,29 @@ pub struct Shortcuts {
     pub window_maximize: String,
     pub window_center: String,
     pub window_next_display: String,
+    /// Quarters and thirds, added after 0.1.0; files written before them
+    /// get the defaults.
+    pub window_top_left_quarter: String,
+    pub window_top_right_quarter: String,
+    pub window_bottom_left_quarter: String,
+    pub window_bottom_right_quarter: String,
+    pub window_first_third: String,
+    pub window_center_third: String,
+    pub window_last_third: String,
+    pub window_first_two_thirds: String,
+    pub window_last_two_thirds: String,
 }
 
 /// `Shortcuts` as a settings file may hold them: before unit 3 only
-/// `togglePanel` existed, before unit 4 no window shortcut.
+/// `togglePanel` existed, before unit 4 no window shortcut, before the
+/// quarters and thirds only the first seven, and before file mode no
+/// `fileSearch`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StoredShortcuts {
     toggle_panel: String,
     clipboard_history: Option<String>,
+    file_search: Option<String>,
     window_left_half: Option<String>,
     window_right_half: Option<String>,
     window_top_half: Option<String>,
@@ -161,6 +230,15 @@ struct StoredShortcuts {
     window_maximize: Option<String>,
     window_center: Option<String>,
     window_next_display: Option<String>,
+    window_top_left_quarter: Option<String>,
+    window_top_right_quarter: Option<String>,
+    window_bottom_left_quarter: Option<String>,
+    window_bottom_right_quarter: Option<String>,
+    window_first_third: Option<String>,
+    window_center_third: Option<String>,
+    window_last_third: Option<String>,
+    window_first_two_thirds: Option<String>,
+    window_last_two_thirds: Option<String>,
 }
 
 impl From<StoredShortcuts> for Shortcuts {
@@ -171,6 +249,7 @@ impl From<StoredShortcuts> for Shortcuts {
     fn from(stored: StoredShortcuts) -> Self {
         let mut slots = [
             (ShortcutAction::ClipboardHistory, stored.clipboard_history),
+            (ShortcutAction::FileSearch, stored.file_search),
             (ShortcutAction::WindowLeftHalf, stored.window_left_half),
             (ShortcutAction::WindowRightHalf, stored.window_right_half),
             (ShortcutAction::WindowTopHalf, stored.window_top_half),
@@ -180,6 +259,36 @@ impl From<StoredShortcuts> for Shortcuts {
             (
                 ShortcutAction::WindowNextDisplay,
                 stored.window_next_display,
+            ),
+            (
+                ShortcutAction::WindowTopLeftQuarter,
+                stored.window_top_left_quarter,
+            ),
+            (
+                ShortcutAction::WindowTopRightQuarter,
+                stored.window_top_right_quarter,
+            ),
+            (
+                ShortcutAction::WindowBottomLeftQuarter,
+                stored.window_bottom_left_quarter,
+            ),
+            (
+                ShortcutAction::WindowBottomRightQuarter,
+                stored.window_bottom_right_quarter,
+            ),
+            (ShortcutAction::WindowFirstThird, stored.window_first_third),
+            (
+                ShortcutAction::WindowCenterThird,
+                stored.window_center_third,
+            ),
+            (ShortcutAction::WindowLastThird, stored.window_last_third),
+            (
+                ShortcutAction::WindowFirstTwoThirds,
+                stored.window_first_two_thirds,
+            ),
+            (
+                ShortcutAction::WindowLastTwoThirds,
+                stored.window_last_two_thirds,
             ),
         ];
         let mut taken: Vec<u32> = std::iter::once(stored.toggle_panel.as_str())
@@ -218,6 +327,7 @@ pub fn default_accelerator(action: ShortcutAction) -> &'static str {
     match action {
         ShortcutAction::TogglePanel => DEFAULT_TOGGLE_PANEL,
         ShortcutAction::ClipboardHistory => DEFAULT_CLIPBOARD_HISTORY,
+        ShortcutAction::FileSearch => DEFAULT_FILE_SEARCH,
         ShortcutAction::WindowLeftHalf => DEFAULT_WINDOW_SHORTCUTS[0],
         ShortcutAction::WindowRightHalf => DEFAULT_WINDOW_SHORTCUTS[1],
         ShortcutAction::WindowTopHalf => DEFAULT_WINDOW_SHORTCUTS[2],
@@ -225,6 +335,15 @@ pub fn default_accelerator(action: ShortcutAction) -> &'static str {
         ShortcutAction::WindowMaximize => DEFAULT_WINDOW_SHORTCUTS[4],
         ShortcutAction::WindowCenter => DEFAULT_WINDOW_SHORTCUTS[5],
         ShortcutAction::WindowNextDisplay => DEFAULT_WINDOW_SHORTCUTS[6],
+        ShortcutAction::WindowTopLeftQuarter => DEFAULT_WINDOW_SHORTCUTS[7],
+        ShortcutAction::WindowTopRightQuarter => DEFAULT_WINDOW_SHORTCUTS[8],
+        ShortcutAction::WindowBottomLeftQuarter => DEFAULT_WINDOW_SHORTCUTS[9],
+        ShortcutAction::WindowBottomRightQuarter => DEFAULT_WINDOW_SHORTCUTS[10],
+        ShortcutAction::WindowFirstThird => DEFAULT_WINDOW_SHORTCUTS[11],
+        ShortcutAction::WindowCenterThird => DEFAULT_WINDOW_SHORTCUTS[12],
+        ShortcutAction::WindowLastThird => DEFAULT_WINDOW_SHORTCUTS[13],
+        ShortcutAction::WindowFirstTwoThirds => DEFAULT_WINDOW_SHORTCUTS[14],
+        ShortcutAction::WindowLastTwoThirds => DEFAULT_WINDOW_SHORTCUTS[15],
     }
 }
 
@@ -346,6 +465,32 @@ impl ScriptSettings {
     }
 }
 
+/// The language of ratelpaw's own text (`Settings.language`): the panel,
+/// the settings window, the tray menu and the titles of built-in results.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Language {
+    /// The first of the system's preferred languages that is Korean or
+    /// English, else English (`locale::system`).
+    System,
+    /// The default, also for a file written before the setting existed.
+    #[default]
+    En,
+    Ko,
+}
+
+impl Language {
+    /// The locale this language shows text in, reading the system's
+    /// preferred languages for `System`.
+    pub fn locale(self) -> Locale {
+        match self {
+            Self::System => crate::locale::system(),
+            Self::En => Locale::En,
+            Self::Ko => Locale::Ko,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
@@ -369,6 +514,19 @@ pub struct Settings {
     /// until the user runs one of those items.
     #[serde(default)]
     pub web_search: WebSearchSettings,
+    /// The language of ratelpaw's own text. Added after 0.1.0; files
+    /// written before it get English.
+    #[serde(default)]
+    pub language: Language,
+    /// The input source selected while the panel is open (see
+    /// `input_source`), or `None` to leave it alone. Added after 0.1.0;
+    /// files written before it get `None`.
+    #[serde(default)]
+    pub input_source: Option<String>,
+    /// The site that `tr <text>` opens. Added after 0.1.0; files written
+    /// before it get Google. Nothing is sent until the user runs the row.
+    #[serde(default)]
+    pub translator: Translator,
 }
 
 impl Default for Settings {
@@ -381,6 +539,9 @@ impl Default for Settings {
             scripts: ScriptSettings::default(),
             quicklinks: Vec::new(),
             web_search: WebSearchSettings::default(),
+            language: Language::default(),
+            input_source: None,
+            translator: Translator::default(),
         }
     }
 }
@@ -394,6 +555,14 @@ impl Settings {
         self.scripts.validate()?;
         crate::quicklink::validate_all(&self.quicklinks)?;
         self.web_search.validate()?;
+        if let Some(id) = &self.input_source {
+            if !input_source::is_valid_id(id) {
+                return Err(format!(
+                    "inputSource must be 1 to {} printable ASCII characters without surrounding spaces, or null.",
+                    input_source::MAX_ID_CHARS
+                ));
+            }
+        }
         self.shortcuts.parsed().map(drop)
     }
 }
@@ -404,6 +573,8 @@ impl Settings {
 pub enum ShortcutAction {
     TogglePanel,
     ClipboardHistory,
+    /// Opens the panel in file mode.
+    FileSearch,
     WindowLeftHalf,
     WindowRightHalf,
     WindowTopHalf,
@@ -411,12 +582,22 @@ pub enum ShortcutAction {
     WindowMaximize,
     WindowCenter,
     WindowNextDisplay,
+    WindowTopLeftQuarter,
+    WindowTopRightQuarter,
+    WindowBottomLeftQuarter,
+    WindowBottomRightQuarter,
+    WindowFirstThird,
+    WindowCenterThird,
+    WindowLastThird,
+    WindowFirstTwoThirds,
+    WindowLastTwoThirds,
 }
 
 impl ShortcutAction {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 3 + WINDOW_SHORTCUT_COUNT] = [
         Self::TogglePanel,
         Self::ClipboardHistory,
+        Self::FileSearch,
         Self::WindowLeftHalf,
         Self::WindowRightHalf,
         Self::WindowTopHalf,
@@ -424,12 +605,21 @@ impl ShortcutAction {
         Self::WindowMaximize,
         Self::WindowCenter,
         Self::WindowNextDisplay,
+        Self::WindowTopLeftQuarter,
+        Self::WindowTopRightQuarter,
+        Self::WindowBottomLeftQuarter,
+        Self::WindowBottomRightQuarter,
+        Self::WindowFirstThird,
+        Self::WindowCenterThird,
+        Self::WindowLastThird,
+        Self::WindowFirstTwoThirds,
+        Self::WindowLastTwoThirds,
     ];
 
     /// The window preset this shortcut applies, if it is a window shortcut.
     pub fn window_command(self) -> Option<WindowCommand> {
         match self {
-            Self::TogglePanel | Self::ClipboardHistory => None,
+            Self::TogglePanel | Self::ClipboardHistory | Self::FileSearch => None,
             Self::WindowLeftHalf => Some(WindowCommand::LeftHalf),
             Self::WindowRightHalf => Some(WindowCommand::RightHalf),
             Self::WindowTopHalf => Some(WindowCommand::TopHalf),
@@ -437,6 +627,15 @@ impl ShortcutAction {
             Self::WindowMaximize => Some(WindowCommand::Maximize),
             Self::WindowCenter => Some(WindowCommand::Center),
             Self::WindowNextDisplay => Some(WindowCommand::NextDisplay),
+            Self::WindowTopLeftQuarter => Some(WindowCommand::TopLeftQuarter),
+            Self::WindowTopRightQuarter => Some(WindowCommand::TopRightQuarter),
+            Self::WindowBottomLeftQuarter => Some(WindowCommand::BottomLeftQuarter),
+            Self::WindowBottomRightQuarter => Some(WindowCommand::BottomRightQuarter),
+            Self::WindowFirstThird => Some(WindowCommand::FirstThird),
+            Self::WindowCenterThird => Some(WindowCommand::CenterThird),
+            Self::WindowLastThird => Some(WindowCommand::LastThird),
+            Self::WindowFirstTwoThirds => Some(WindowCommand::FirstTwoThirds),
+            Self::WindowLastTwoThirds => Some(WindowCommand::LastTwoThirds),
         }
     }
 }
@@ -457,6 +656,7 @@ impl Shortcuts {
         Self {
             toggle_panel: String::new(),
             clipboard_history: String::new(),
+            file_search: String::new(),
             window_left_half: String::new(),
             window_right_half: String::new(),
             window_top_half: String::new(),
@@ -464,6 +664,15 @@ impl Shortcuts {
             window_maximize: String::new(),
             window_center: String::new(),
             window_next_display: String::new(),
+            window_top_left_quarter: String::new(),
+            window_top_right_quarter: String::new(),
+            window_bottom_left_quarter: String::new(),
+            window_bottom_right_quarter: String::new(),
+            window_first_third: String::new(),
+            window_center_third: String::new(),
+            window_last_third: String::new(),
+            window_first_two_thirds: String::new(),
+            window_last_two_thirds: String::new(),
         }
     }
 
@@ -471,6 +680,7 @@ impl Shortcuts {
         match action {
             ShortcutAction::TogglePanel => &mut self.toggle_panel,
             ShortcutAction::ClipboardHistory => &mut self.clipboard_history,
+            ShortcutAction::FileSearch => &mut self.file_search,
             ShortcutAction::WindowLeftHalf => &mut self.window_left_half,
             ShortcutAction::WindowRightHalf => &mut self.window_right_half,
             ShortcutAction::WindowTopHalf => &mut self.window_top_half,
@@ -478,6 +688,15 @@ impl Shortcuts {
             ShortcutAction::WindowMaximize => &mut self.window_maximize,
             ShortcutAction::WindowCenter => &mut self.window_center,
             ShortcutAction::WindowNextDisplay => &mut self.window_next_display,
+            ShortcutAction::WindowTopLeftQuarter => &mut self.window_top_left_quarter,
+            ShortcutAction::WindowTopRightQuarter => &mut self.window_top_right_quarter,
+            ShortcutAction::WindowBottomLeftQuarter => &mut self.window_bottom_left_quarter,
+            ShortcutAction::WindowBottomRightQuarter => &mut self.window_bottom_right_quarter,
+            ShortcutAction::WindowFirstThird => &mut self.window_first_third,
+            ShortcutAction::WindowCenterThird => &mut self.window_center_third,
+            ShortcutAction::WindowLastThird => &mut self.window_last_third,
+            ShortcutAction::WindowFirstTwoThirds => &mut self.window_first_two_thirds,
+            ShortcutAction::WindowLastTwoThirds => &mut self.window_last_two_thirds,
         }
     }
 
@@ -485,6 +704,7 @@ impl Shortcuts {
         match action {
             ShortcutAction::TogglePanel => &self.toggle_panel,
             ShortcutAction::ClipboardHistory => &self.clipboard_history,
+            ShortcutAction::FileSearch => &self.file_search,
             ShortcutAction::WindowLeftHalf => &self.window_left_half,
             ShortcutAction::WindowRightHalf => &self.window_right_half,
             ShortcutAction::WindowTopHalf => &self.window_top_half,
@@ -492,6 +712,15 @@ impl Shortcuts {
             ShortcutAction::WindowMaximize => &self.window_maximize,
             ShortcutAction::WindowCenter => &self.window_center,
             ShortcutAction::WindowNextDisplay => &self.window_next_display,
+            ShortcutAction::WindowTopLeftQuarter => &self.window_top_left_quarter,
+            ShortcutAction::WindowTopRightQuarter => &self.window_top_right_quarter,
+            ShortcutAction::WindowBottomLeftQuarter => &self.window_bottom_left_quarter,
+            ShortcutAction::WindowBottomRightQuarter => &self.window_bottom_right_quarter,
+            ShortcutAction::WindowFirstThird => &self.window_first_third,
+            ShortcutAction::WindowCenterThird => &self.window_center_third,
+            ShortcutAction::WindowLastThird => &self.window_last_third,
+            ShortcutAction::WindowFirstTwoThirds => &self.window_first_two_thirds,
+            ShortcutAction::WindowLastTwoThirds => &self.window_last_two_thirds,
         }
     }
 
@@ -553,13 +782,23 @@ mod tests {
                 "shortcuts": {
                     "togglePanel": DEFAULT_TOGGLE_PANEL,
                     "clipboardHistory": DEFAULT_CLIPBOARD_HISTORY,
+                    "fileSearch": DEFAULT_FILE_SEARCH,
                     "windowLeftHalf": DEFAULT_WINDOW_SHORTCUTS[0],
                     "windowRightHalf": DEFAULT_WINDOW_SHORTCUTS[1],
                     "windowTopHalf": DEFAULT_WINDOW_SHORTCUTS[2],
                     "windowBottomHalf": DEFAULT_WINDOW_SHORTCUTS[3],
                     "windowMaximize": DEFAULT_WINDOW_SHORTCUTS[4],
                     "windowCenter": DEFAULT_WINDOW_SHORTCUTS[5],
-                    "windowNextDisplay": DEFAULT_WINDOW_SHORTCUTS[6]
+                    "windowNextDisplay": DEFAULT_WINDOW_SHORTCUTS[6],
+                    "windowTopLeftQuarter": DEFAULT_WINDOW_SHORTCUTS[7],
+                    "windowTopRightQuarter": DEFAULT_WINDOW_SHORTCUTS[8],
+                    "windowBottomLeftQuarter": DEFAULT_WINDOW_SHORTCUTS[9],
+                    "windowBottomRightQuarter": DEFAULT_WINDOW_SHORTCUTS[10],
+                    "windowFirstThird": DEFAULT_WINDOW_SHORTCUTS[11],
+                    "windowCenterThird": DEFAULT_WINDOW_SHORTCUTS[12],
+                    "windowLastThird": DEFAULT_WINDOW_SHORTCUTS[13],
+                    "windowFirstTwoThirds": DEFAULT_WINDOW_SHORTCUTS[14],
+                    "windowLastTwoThirds": DEFAULT_WINDOW_SHORTCUTS[15]
                 },
                 "launchAtLogin": false,
                 "clipboard": {
@@ -570,9 +809,93 @@ mod tests {
                 },
                 "scripts": { "folder": null },
                 "quicklinks": [],
-                "webSearch": { "engine": "google", "customUrl": "" }
+                "webSearch": { "engine": "google", "customUrl": "" },
+                "language": "en",
+                "inputSource": null,
+                "translator": "google"
             })
         );
+    }
+
+    #[test]
+    fn a_settings_file_from_before_language_and_input_source_still_loads() {
+        // What the first web search release wrote.
+        let old = serde_json::json!({
+            "version": 1,
+            "shortcuts": Shortcuts::default(),
+            "launchAtLogin": false,
+            "clipboard": ClipboardSettings::default(),
+            "scripts": { "folder": null },
+            "quicklinks": [],
+            "webSearch": { "engine": "google", "customUrl": "" }
+        });
+        let settings: Settings = serde_json::from_value(old).unwrap();
+        assert!(settings.validate().is_ok());
+        assert_eq!(settings.language, Language::En);
+        assert_eq!(settings.input_source, None);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["language"], "en");
+        assert_eq!(saved["inputSource"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_settings_file_from_before_translation_still_loads() {
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old.as_object_mut().unwrap().remove("translator");
+        let settings: Settings = serde_json::from_value(old).unwrap();
+        assert!(settings.validate().is_ok());
+        assert_eq!(settings.translator, Translator::Google);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["translator"], "google");
+        let mut chosen = saved.clone();
+        chosen["translator"] = serde_json::json!("deepl");
+        let settings: Settings = serde_json::from_value(chosen).unwrap();
+        assert_eq!(settings.translator, Translator::Deepl);
+        let mut unknown = saved;
+        unknown["translator"] = serde_json::json!("bing");
+        assert!(serde_json::from_value::<Settings>(unknown).is_err());
+    }
+
+    #[test]
+    fn language_and_input_source_round_trip_and_are_checked() {
+        for (language, text) in [
+            (Language::System, "system"),
+            (Language::En, "en"),
+            (Language::Ko, "ko"),
+        ] {
+            let settings = with(|s| {
+                s.language = language;
+                s.input_source = Some("com.apple.inputmethod.Korean.2SetKorean".into());
+            });
+            assert!(settings.validate().is_ok());
+            let json = serde_json::to_value(&settings).unwrap();
+            assert_eq!(json["language"], text);
+            assert_eq!(serde_json::from_value::<Settings>(json).unwrap(), settings);
+        }
+        assert_eq!(Language::En.locale(), Locale::En);
+        assert_eq!(Language::Ko.locale(), Locale::Ko);
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["language"] = serde_json::json!("ja");
+        assert!(serde_json::from_value::<Settings>(json).is_err());
+        for bad in [
+            String::new(),
+            " com.apple.keylayout.US".into(),
+            "com.apple.keylayout.US ".into(),
+            "line\nbreak".into(),
+            "한글".into(),
+            "a".repeat(input_source::MAX_ID_CHARS + 1),
+        ] {
+            let settings = with(|s| s.input_source = Some(bad.clone()));
+            assert!(settings.validate().is_err(), "{bad:?}");
+        }
+        for good in [
+            "com.apple.keylayout.ABC",
+            "hkl:04120412:hangul",
+            "org.unknown.keylayout.My Layout",
+        ] {
+            let settings = with(|s| s.input_source = Some(good.into()));
+            assert!(settings.validate().is_ok(), "{good}");
+        }
     }
 
     #[test]
@@ -733,6 +1056,115 @@ mod tests {
     }
 
     #[test]
+    fn a_settings_file_from_before_quarters_and_thirds_still_loads() {
+        // What the first window management release wrote: seven window
+        // shortcuts. The user had put "Center" on the new top-left
+        // quarter's default and turned "Maximize" off.
+        let old = serde_json::json!({
+            "version": 1,
+            "shortcuts": {
+                "togglePanel": DEFAULT_TOGGLE_PANEL,
+                "clipboardHistory": DEFAULT_CLIPBOARD_HISTORY,
+                "windowLeftHalf": DEFAULT_WINDOW_SHORTCUTS[0],
+                "windowRightHalf": DEFAULT_WINDOW_SHORTCUTS[1],
+                "windowTopHalf": DEFAULT_WINDOW_SHORTCUTS[2],
+                "windowBottomHalf": DEFAULT_WINDOW_SHORTCUTS[3],
+                "windowMaximize": "",
+                "windowCenter": DEFAULT_WINDOW_SHORTCUTS[7],
+                "windowNextDisplay": DEFAULT_WINDOW_SHORTCUTS[6]
+            },
+            "launchAtLogin": false
+        });
+        let settings: Settings = serde_json::from_value(old).unwrap();
+        assert!(settings.validate().is_ok());
+        let shortcuts = &settings.shortcuts;
+        assert_eq!(shortcuts.window_center, DEFAULT_WINDOW_SHORTCUTS[7]);
+        assert_eq!(shortcuts.window_maximize, "");
+        // Taken by the user's own shortcut: starts unset.
+        assert_eq!(shortcuts.window_top_left_quarter, "");
+        for (action, index) in [
+            (ShortcutAction::WindowTopRightQuarter, 8),
+            (ShortcutAction::WindowBottomLeftQuarter, 9),
+            (ShortcutAction::WindowBottomRightQuarter, 10),
+            (ShortcutAction::WindowFirstThird, 11),
+            (ShortcutAction::WindowCenterThird, 12),
+            (ShortcutAction::WindowLastThird, 13),
+            (ShortcutAction::WindowFirstTwoThirds, 14),
+            (ShortcutAction::WindowLastTwoThirds, 15),
+        ] {
+            assert_eq!(
+                shortcuts.accelerator(action),
+                DEFAULT_WINDOW_SHORTCUTS[index],
+                "{action:?}"
+            );
+        }
+        // Saved again, the file has every shortcut.
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["shortcuts"]["windowTopLeftQuarter"], "");
+        assert_eq!(
+            saved["shortcuts"]["windowLastTwoThirds"],
+            DEFAULT_WINDOW_SHORTCUTS[15]
+        );
+        assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
+    }
+
+    #[test]
+    fn a_settings_file_from_before_file_mode_still_loads() {
+        // What the quarters and thirds release wrote: every shortcut but
+        // `fileSearch`.
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old["shortcuts"]
+            .as_object_mut()
+            .unwrap()
+            .remove("fileSearch");
+        let settings: Settings = serde_json::from_value(old.clone()).unwrap();
+        assert!(settings.validate().is_ok());
+        assert_eq!(settings.shortcuts.file_search, DEFAULT_FILE_SEARCH);
+        // Saved again, the file has it.
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["shortcuts"]["fileSearch"], DEFAULT_FILE_SEARCH);
+        // The user had put another action on the new default: it starts unset.
+        old["shortcuts"]["windowCenter"] = serde_json::json!(DEFAULT_FILE_SEARCH);
+        let settings: Settings = serde_json::from_value(old).unwrap();
+        assert!(settings.validate().is_ok());
+        assert_eq!(settings.shortcuts.window_center, DEFAULT_FILE_SEARCH);
+        assert_eq!(settings.shortcuts.file_search, "");
+    }
+
+    #[test]
+    fn the_file_search_shortcut_is_checked_like_the_others() {
+        assert!(DEFAULT_FILE_SEARCH
+            .parse::<Shortcut>()
+            .is_ok_and(|shortcut| shortcut.mods.intersects(PRIMARY_MODIFIERS)));
+        assert_eq!(
+            default_accelerator(ShortcutAction::FileSearch),
+            DEFAULT_FILE_SEARCH
+        );
+        assert_eq!(ShortcutAction::FileSearch.window_command(), None);
+        for other in [
+            ShortcutAction::TogglePanel,
+            ShortcutAction::ClipboardHistory,
+            ShortcutAction::WindowLeftHalf,
+        ] {
+            let same = with(|s| {
+                s.shortcuts.file_search = s.shortcuts.accelerator(other).to_owned();
+            });
+            assert!(same.validate().is_err(), "{other:?}");
+        }
+        let bare = with(|s| s.shortcuts.file_search = "Shift+Space".into());
+        assert!(bare.validate().is_err());
+        let off = with(|s| s.shortcuts.file_search = String::new());
+        assert!(off.validate().is_ok());
+        assert!(!off
+            .shortcuts
+            .bindings()
+            .iter()
+            .any(|(action, _)| *action == ShortcutAction::FileSearch));
+        let json = serde_json::to_value(ShortcutAction::FileSearch).unwrap();
+        assert_eq!(json, "fileSearch");
+    }
+
+    #[test]
     fn a_default_taken_by_a_later_field_of_the_file_is_left_unset() {
         // The file sets a window shortcut but not clipboard history, and the
         // window shortcut uses the clipboard default (spelled differently).
@@ -771,6 +1203,23 @@ mod tests {
             .filter_map(ShortcutAction::window_command)
             .collect();
         assert_eq!(windows, WindowCommand::ALL);
+        if cfg!(target_os = "macos") {
+            // ⌥⌘ for the quarters and thirds.
+            assert_eq!(
+                DEFAULT_WINDOW_SHORTCUTS[7..],
+                [
+                    "CmdOrCtrl+Alt+U",
+                    "CmdOrCtrl+Alt+I",
+                    "CmdOrCtrl+Alt+J",
+                    "CmdOrCtrl+Alt+K",
+                    "CmdOrCtrl+Alt+D",
+                    "CmdOrCtrl+Alt+F",
+                    "CmdOrCtrl+Alt+G",
+                    "CmdOrCtrl+Alt+E",
+                    "CmdOrCtrl+Alt+T",
+                ]
+            );
+        }
     }
 
     #[test]
@@ -899,9 +1348,11 @@ mod tests {
         if cfg!(target_os = "macos") {
             assert_eq!(DEFAULT_TOGGLE_PANEL, "CmdOrCtrl+Space");
             assert_eq!(DEFAULT_CLIPBOARD_HISTORY, "CmdOrCtrl+Shift+C");
+            assert_eq!(DEFAULT_FILE_SEARCH, "CmdOrCtrl+Alt+Space");
         } else {
             assert_eq!(DEFAULT_TOGGLE_PANEL, "Alt+Space");
             assert_eq!(DEFAULT_CLIPBOARD_HISTORY, "Alt+Shift+V");
+            assert_eq!(DEFAULT_FILE_SEARCH, "Alt+Shift+Space");
         }
     }
 

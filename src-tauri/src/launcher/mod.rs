@@ -9,9 +9,10 @@
 //! with its own time budget, so a slow provider (Spotlight) can neither
 //! block the async runtime nor hold the panel's answer for longer than its
 //! budget. It ranks the merged candidates by match score plus a usage boost
-//! (`usage`), and remembers which ids it handed out (`issued`): `run_result`
-//! accepts nothing else. A trailing provider (web search) is not ranked:
-//! its rows follow all the others, in its own order.
+//! (`usage`), puts apps that match well first (`leads`), and
+//! remembers which ids it handed out (`issued`): `run_result` accepts
+//! nothing else. A trailing provider (web search) is not ranked: its rows
+//! follow all the others, in its own order.
 //!
 //! Adding a source of results means implementing
 //! `Provider`, adding its actions to `Action`, and registering it where the
@@ -28,6 +29,8 @@ pub mod matcher;
 pub mod quicklinks;
 mod scan;
 pub mod scripts;
+pub mod system_settings;
+pub mod translate;
 pub mod usage;
 pub mod web;
 pub mod window_commands;
@@ -70,6 +73,18 @@ pub enum Locale {
     Ko,
 }
 
+/// Which providers a search asks (`SearchScope` in `CONTRACT.md`): the
+/// panel's default mode searches everything but files, its file mode only
+/// files.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchScope {
+    /// Apps, commands, scripts, quicklinks and web search.
+    Apps,
+    /// Files only.
+    Files,
+}
+
 /// `search` argument; see `CONTRACT.md`.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -78,6 +93,7 @@ pub struct SearchRequest {
     pub locale: Locale,
     /// Grows with every search the panel sends; see `CancelToken`.
     pub sequence: u64,
+    pub scope: SearchScope,
 }
 
 impl SearchRequest {
@@ -159,6 +175,10 @@ pub enum ResultKind {
     File,
     Script,
     Quicklink,
+    /// A system settings pane (`setting`).
+    Setting,
+    /// The typed text on a translation site (`translate`).
+    Translate,
     /// A web search with the typed query (`web`), listed after every
     /// other kind.
     Web,
@@ -232,6 +252,10 @@ pub trait Provider: Send + Sync {
     fn search(&self, query: &Query) -> Vec<Candidate>;
     /// The action for one of this provider's keys, or `None` if it has none.
     fn resolve(&self, key: &str) -> Option<Action>;
+    /// The searches that ask this provider; see `SearchScope`.
+    fn scope(&self) -> SearchScope {
+        SearchScope::Apps
+    }
     /// How long a search waits for this provider before it answers.
     fn time_budget(&self) -> Duration {
         DEFAULT_TIME_BUDGET
@@ -261,6 +285,11 @@ pub trait Provider: Send + Sync {
     /// toward its result id, which ranks it.)
     fn usage_id(&self, _key: &str) -> Option<String> {
         None
+    }
+    /// Whether a run of a ranked provider's row counts for ranking (under
+    /// its result id). False for rows whose key comes from what was typed.
+    fn counts_use(&self) -> bool {
+        true
     }
 }
 
@@ -457,7 +486,16 @@ impl Registry {
     /// A provider that misses its budget but has a `late_budget` keeps
     /// running; `SearchOutcome::late` resolves once its answer is stored, and
     /// the next search for the same text includes it at once.
-    pub async fn search(&self, raw: &str, locale: Locale, sequence: u64) -> SearchOutcome {
+    ///
+    /// Only the providers of `scope` are asked. Both scopes share the
+    /// sequence, so a search in one cancels an older one in the other.
+    pub async fn search(
+        &self,
+        raw: &str,
+        locale: Locale,
+        sequence: u64,
+        scope: SearchScope,
+    ) -> SearchOutcome {
         self.newest_sequence.fetch_max(sequence, Ordering::AcqRel);
         let cancel = CancelToken {
             newest: Arc::clone(&self.newest_sequence),
@@ -468,6 +506,7 @@ impl Registry {
         let tasks: Vec<_> = self
             .providers
             .iter()
+            .filter(|provider| provider.scope() == scope)
             .map(|provider| {
                 let work = match self.late.answer(&query.text, provider.id()) {
                     Some(candidates) => Work::Ready(candidates),
@@ -531,9 +570,10 @@ impl Registry {
         SearchOutcome { results, late }
     }
 
-    /// Adds the usage boost, keeps the best, and puts the trailing rows
-    /// after them: `MAX_RESULTS` in all, the trailing rows always included
-    /// (they are few).
+    /// Adds the usage boost, keeps the best by it, moves the leading rows
+    /// (`leads`) before the rest when there is an app among them, and puts
+    /// the trailing rows after them: `MAX_RESULTS` in all, the trailing rows
+    /// always included (they are few).
     fn rank(
         &self,
         scored: Vec<(Score, SearchResult)>,
@@ -546,15 +586,32 @@ impl Registry {
             .collect();
         let room = MAX_RESULTS - trailing.len();
         let now = usage::now_seconds();
-        let mut boosted: Vec<(Score, SearchResult)> = scored
+        // (match score, match score plus usage boost, row)
+        let mut boosted: Vec<(Score, Score, SearchResult)> = scored
             .into_iter()
-            .map(|(score, result)| (score + self.usage.boost(&result.id, now), result))
+            .map(|(score, result)| {
+                let boost = self.usage.boost(&result.id, now);
+                (score, score + boost, result)
+            })
             .collect();
-        boosted.sort_by(|(left, _), (right, _)| right.cmp(left));
+        boosted.sort_by(|(_, left, _), (_, right, _)| right.cmp(left));
+        // The best `room` rows by score are kept first, whatever their kind,
+        // so many apps matching one letter never crowd out a command that
+        // matches better; the leading rows are then moved up among them.
+        boosted.truncate(room);
+        let leading_app = boosted
+            .iter()
+            .any(|(score, _, result)| result.kind == ResultKind::App && leads(*score, result));
+        if leading_app {
+            // Stable: each group keeps the order of score and usage.
+            let (leading, rest): (Vec<_>, Vec<_>) = boosted
+                .into_iter()
+                .partition(|(score, _, result)| leads(*score, result));
+            boosted = leading.into_iter().chain(rest).collect();
+        }
         boosted
             .into_iter()
-            .take(room)
-            .map(|(_, result)| result)
+            .map(|(_, _, result)| result)
             .chain(trailing)
             .collect()
     }
@@ -584,6 +641,14 @@ impl Registry {
     /// provider under the id it names (if any). True if something was
     /// counted; the caller then persists `usage()` off the async runtime.
     pub fn record_use(&self, id: &str) -> bool {
+        let uncounted = split_result_id(id).is_ok_and(|(provider_id, _)| {
+            self.providers
+                .iter()
+                .any(|provider| provider.id() == provider_id && !provider.counts_use())
+        });
+        if uncounted {
+            return false;
+        }
         let trailing = split_result_id(id).ok().and_then(|(provider_id, key)| {
             self.providers
                 .iter()
@@ -643,16 +708,58 @@ impl Registry {
         }
     }
 
-    /// A search with the next sequence, as the panel would send it.
+    /// A search with the next sequence, as the panel would send it in its
+    /// default mode.
     #[cfg(test)]
     async fn search_next(&self, raw: &str, locale: Locale) -> SearchOutcome {
+        self.search_next_in(raw, locale, SearchScope::Apps).await
+    }
+
+    /// `search_next` in `scope`.
+    #[cfg(test)]
+    async fn search_next_in(&self, raw: &str, locale: Locale, scope: SearchScope) -> SearchOutcome {
         let sequence = self.newest_sequence.load(Ordering::Acquire) + 1;
-        self.search(raw, locale, sequence).await
+        self.search(raw, locale, sequence, scope).await
     }
 
     #[cfg(test)]
     fn is_refreshing(&self) -> bool {
         self.refresh.running.load(Ordering::Acquire)
+    }
+}
+
+/// The weakest match that lets an app lead: the start of its name or of a
+/// word in it. An app found by a substring or scattered letters (`quit` in
+/// QuickTime Player) is ranked with the other rows by score. Text typed with
+/// the other keyboard layout costs `LAYOUT_PENALTY`, so `ㅊㅗㄱㅐㅡㄷ` (chrome)
+/// leads like `chrome`; both thresholds stay above the next weaker match.
+const APP_LEAD_SCORE: Score = matcher::WORD_PREFIX - matcher::LAYOUT_PENALTY;
+/// The weakest match for which any other row leads: its title or keyword
+/// exactly, in either keyboard layout.
+const EXACT_LEAD_SCORE: Score = matcher::EXACT - matcher::LAYOUT_PENALTY;
+
+/// Rows listed before the others when the query found an app that leads
+/// (`match_score` is without the usage boost, so use never moves a row
+/// into the group): apps matching at least at `APP_LEAD_SCORE`, any row
+/// whose title or keyword is exactly what was typed (`quit` → Quit
+/// ratelpaw), and a quicklink its keyword filled in (`g rust`); the user
+/// named the last two. Within the group the order of score and usage
+/// stays. An empty query finds no app, so the suggestions list is
+/// unchanged.
+fn leads(match_score: Score, result: &SearchResult) -> bool {
+    match result.kind {
+        ResultKind::App => match_score >= APP_LEAD_SCORE,
+        ResultKind::Quicklink
+            if result
+                .argument
+                .as_ref()
+                .is_some_and(|argument| argument.value.is_some()) =>
+        {
+            true
+        }
+        // Named by its keyword (`tr hello`), like a filled-in quicklink.
+        ResultKind::Translate => true,
+        _ => match_score >= EXACT_LEAD_SCORE,
     }
 }
 
@@ -927,6 +1034,384 @@ mod tests {
         assert!(gaps.iter().all(|gap| usage::MAX_BOOST < *gap));
     }
 
+    /// A provider whose candidates have their own kinds and arguments.
+    struct Kinded {
+        id: &'static str,
+        candidates: Vec<Candidate>,
+    }
+
+    impl Provider for Kinded {
+        fn id(&self) -> &'static str {
+            self.id
+        }
+
+        fn search(&self, query: &Query) -> Vec<Candidate> {
+            if query.text.is_empty() {
+                return Vec::new();
+            }
+            self.candidates.clone()
+        }
+
+        fn resolve(&self, _key: &str) -> Option<Action> {
+            None
+        }
+    }
+
+    fn kinded(id: &'static str, candidates: Vec<(&str, ResultKind, Score)>) -> Arc<dyn Provider> {
+        Arc::new(Kinded {
+            id,
+            candidates: candidates
+                .into_iter()
+                .map(|(key, kind, score)| Candidate {
+                    kind,
+                    ..candidate(key, score)
+                })
+                .collect(),
+        })
+    }
+
+    #[tokio::test]
+    async fn apps_come_first_when_the_query_finds_one() {
+        // "sc": the screen saver command (keyword "screensaver"), a script
+        // and a file match as well as Screenshot, and come first by
+        // provider order; the apps still lead.
+        let registry = registry(vec![
+            kinded(
+                "builtin",
+                vec![
+                    ("screen-saver", ResultKind::Command, matcher::PREFIX),
+                    ("settings", ResultKind::Command, matcher::SUBSEQUENCE),
+                ],
+            ),
+            kinded(
+                "app",
+                vec![
+                    ("Screenshot", ResultKind::App, matcher::PREFIX),
+                    ("Script Editor", ResultKind::App, matcher::PREFIX),
+                ],
+            ),
+            kinded(
+                "file",
+                vec![("scan.pdf", ResultKind::File, matcher::PREFIX)],
+            ),
+            kinded(
+                "script",
+                vec![("scale.sh", ResultKind::Script, matcher::PREFIX)],
+            ),
+        ]);
+        assert_eq!(
+            ids(&registry, "sc").await,
+            [
+                "app:Screenshot",
+                "app:Script Editor",
+                "builtin:screen-saver",
+                "file:scan.pdf",
+                "script:scale.sh",
+                "builtin:settings",
+            ]
+        );
+        // Usage still orders equal apps among themselves.
+        registry.record_use("app:Script Editor");
+        let found = ids(&registry, "sc").await;
+        assert_eq!(found[..2], ["app:Script Editor", "app:Screenshot"]);
+    }
+
+    #[tokio::test]
+    async fn an_app_matching_only_scattered_letters_does_not_lead() {
+        // "quit": Quit ratelpaw by its keyword, QuickTime Player by
+        // scattered letters, and a script by a substring.
+        let registry = registry(vec![
+            kinded(
+                "app",
+                vec![("QuickTime Player", ResultKind::App, matcher::SUBSEQUENCE)],
+            ),
+            kinded(
+                "script",
+                vec![("requite.sh", ResultKind::Script, matcher::SUBSTRING)],
+            ),
+            kinded(
+                "builtin",
+                vec![("quit", ResultKind::Command, matcher::EXACT)],
+            ),
+        ]);
+        assert_eq!(
+            ids(&registry, "quit").await,
+            ["builtin:quit", "script:requite.sh", "app:QuickTime Player"]
+        );
+        // A substring app is no stronger: it is ranked by score too.
+        let registry = registry_with_usage(
+            vec![
+                kinded(
+                    "app",
+                    vec![("Print Centerline", ResultKind::App, matcher::SUBSTRING)],
+                ),
+                kinded(
+                    "window",
+                    vec![("center-third", ResultKind::Command, matcher::PREFIX)],
+                ),
+            ],
+            &["app:Print Centerline"; 50],
+        );
+        assert_eq!(
+            ids(&registry, "enter").await,
+            ["window:center-third", "app:Print Centerline"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_match_typed_with_the_other_layout_still_leads() {
+        // `ㅊㅗㄱㅐㅡㄷ`: Google Chrome by a word in the other layout, and a
+        // file that starts with the converted text.
+        let chrome = registry(vec![
+            kinded(
+                "file",
+                vec![(
+                    "chrome-notes.txt",
+                    ResultKind::File,
+                    matcher::PREFIX - matcher::LAYOUT_PENALTY,
+                )],
+            ),
+            kinded(
+                "app",
+                vec![(
+                    "Google Chrome",
+                    ResultKind::App,
+                    matcher::WORD_PREFIX - matcher::LAYOUT_PENALTY,
+                )],
+            ),
+        ]);
+        assert_eq!(
+            ids(&chrome, "ㅊㅗㄱㅐㅡㄷ").await,
+            ["app:Google Chrome", "file:chrome-notes.txt"]
+        );
+        // The thresholds stay above the next weaker match.
+        const { assert!(APP_LEAD_SCORE > matcher::SUBSTRING) };
+        const { assert!(EXACT_LEAD_SCORE > matcher::PREFIX) };
+    }
+
+    #[tokio::test]
+    async fn an_exact_name_or_keyword_leads_with_the_apps() {
+        // "settings": the command's keyword is exact, System Settings
+        // matches a word; a script that starts with the text matches better
+        // than System Settings but is not exact, so it follows the group.
+        let settings = registry(vec![
+            kinded(
+                "script",
+                vec![("settings-sync.sh", ResultKind::Script, matcher::PREFIX)],
+            ),
+            kinded(
+                "app",
+                vec![("System Settings", ResultKind::App, matcher::WORD_PREFIX)],
+            ),
+            kinded(
+                "builtin",
+                vec![("open-settings", ResultKind::Command, matcher::EXACT)],
+            ),
+        ]);
+        assert_eq!(
+            ids(&settings, "settings").await,
+            [
+                "builtin:open-settings",
+                "app:System Settings",
+                "script:settings-sync.sh"
+            ]
+        );
+        // "center": Center Window by its keyword, Print Center by a word.
+        let center = registry(vec![
+            kinded(
+                "app",
+                vec![("Print Center", ResultKind::App, matcher::WORD_PREFIX)],
+            ),
+            kinded(
+                "window",
+                vec![
+                    ("center", ResultKind::Command, matcher::EXACT),
+                    ("center-third", ResultKind::Command, matcher::PREFIX),
+                ],
+            ),
+        ]);
+        assert_eq!(
+            ids(&center, "center").await,
+            ["window:center", "app:Print Center", "window:center-third"]
+        );
+    }
+
+    #[tokio::test]
+    async fn many_apps_never_crowd_out_a_better_row() {
+        // One letter: more apps than fit, all matching a word, and a
+        // command that matches better.
+        let names: Vec<String> = (0..MAX_RESULTS + 10)
+            .map(|index| format!("App {index:02}"))
+            .collect();
+        let apps = names
+            .iter()
+            .map(|name| (name.as_str(), ResultKind::App, matcher::WORD_PREFIX))
+            .collect();
+        let registry = registry(vec![
+            kinded("app", apps),
+            kinded(
+                "builtin",
+                vec![
+                    ("restart", ResultKind::Command, matcher::PREFIX),
+                    ("weak", ResultKind::Command, matcher::SUBSEQUENCE),
+                ],
+            ),
+        ]);
+        let found = ids(&registry, "r").await;
+        assert_eq!(found.len(), MAX_RESULTS);
+        // The best 50 by score: the command and 49 apps, apps first.
+        assert_eq!(found[MAX_RESULTS - 1], "builtin:restart");
+        assert!(found[..MAX_RESULTS - 1]
+            .iter()
+            .all(|id| id.starts_with("app:")));
+        assert!(!found.contains(&"builtin:weak".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn without_an_app_the_order_is_by_score() {
+        let registry = registry(vec![
+            kinded("file", vec![("a.txt", ResultKind::File, matcher::EXACT)]),
+            kinded(
+                "builtin",
+                vec![("quit", ResultKind::Command, matcher::PREFIX)],
+            ),
+        ]);
+        assert_eq!(ids(&registry, "a").await, ["file:a.txt", "builtin:quit"]);
+        // An empty query lists what it did before: no app answers it.
+        assert!(ids(&registry, "").await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_quicklink_filled_in_by_its_keyword_stays_among_the_apps() {
+        let filled = Candidate {
+            kind: ResultKind::Quicklink,
+            argument: Some(ResultArgument {
+                placeholder: "Query".into(),
+                required: true,
+                value: Some("rust".into()),
+            }),
+            ..candidate("google", matcher::EXACT - 1)
+        };
+        let plain_link = Candidate {
+            kind: ResultKind::Quicklink,
+            ..candidate("github", matcher::PREFIX)
+        };
+        let registry = registry(vec![
+            Arc::new(Kinded {
+                id: "quicklink",
+                candidates: vec![filled, plain_link],
+            }),
+            kinded(
+                "app",
+                vec![
+                    ("Rust Tool", ResultKind::App, matcher::SUBSEQUENCE),
+                    ("G", ResultKind::App, matcher::EXACT),
+                ],
+            ),
+        ]);
+        assert_eq!(
+            ids(&registry, "g rust").await,
+            [
+                "app:G",
+                "quicklink:google",
+                "quicklink:github",
+                "app:Rust Tool"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn trailing_rows_stay_last_after_the_apps() {
+        let registry = registry(vec![
+            kinded(
+                "builtin",
+                vec![("screen-saver", ResultKind::Command, matcher::PREFIX)],
+            ),
+            kinded(
+                "app",
+                vec![("Screenshot", ResultKind::App, matcher::PREFIX)],
+            ),
+            Arc::new(Trailing),
+        ]);
+        assert_eq!(
+            ids(&registry, "sc").await,
+            ["app:Screenshot", "builtin:screen-saver", "web:search"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_translation_named_by_its_keyword_leads_and_is_never_counted() {
+        // "tr hello" also finds an app well (say an app named "Tr Hello"):
+        // the translation row was asked for by name, so it joins the lead.
+        let translate: Arc<dyn Provider> = Arc::new(translate::Translate::new(
+            crate::translator::Translator::Google,
+        ));
+        let registry = registry(vec![
+            kinded(
+                "app",
+                vec![("Trello", ResultKind::App, matcher::WORD_PREFIX)],
+            ),
+            kinded(
+                "builtin",
+                vec![("restart", ResultKind::Command, matcher::PREFIX)],
+            ),
+            Arc::clone(&translate),
+        ]);
+        let found = ids(&registry, "tr hello").await;
+        assert_eq!(found.len(), 3);
+        assert!(found[0].starts_with("translate:"), "{found:?}");
+        assert_eq!(found[1], "app:Trello");
+        assert!(!registry.record_use(&found[0]));
+        assert!(registry.record_use("app:Trello"));
+        let usage = registry.usage();
+        assert!(usage.boost(&found[0], usage::now_seconds()) == 0);
+    }
+
+    #[tokio::test]
+    async fn settings_rows_rank_by_score_with_apps_leading() {
+        let registry = registry(vec![
+            kinded(
+                "app",
+                vec![("Display Menu", ResultKind::App, matcher::PREFIX)],
+            ),
+            Arc::new(system_settings::SystemSettings::for_platform()),
+        ]);
+        // Both start with "displ": the app leads.
+        let found = ids(&registry, "displ").await;
+        assert_eq!(found[0], "app:Display Menu");
+        if cfg!(target_os = "macos") {
+            assert!(found.contains(&"setting:displays".to_owned()), "{found:?}");
+            // Named exactly ("display" is a keyword of Displays), the pane
+            // joins the lead, before an app that only starts with it.
+            let found = ids(&registry, "display").await;
+            assert_eq!(found[..2], ["setting:displays", "app:Display Menu"]);
+        }
+    }
+
+    /// A trailing provider, like web search.
+    struct Trailing;
+
+    impl Provider for Trailing {
+        fn id(&self) -> &'static str {
+            "web"
+        }
+
+        fn search(&self, _query: &Query) -> Vec<Candidate> {
+            vec![Candidate {
+                kind: ResultKind::Web,
+                ..candidate("search", matcher::EXACT * 10)
+            }]
+        }
+
+        fn resolve(&self, _key: &str) -> Option<Action> {
+            None
+        }
+
+        fn trailing(&self) -> bool {
+            true
+        }
+    }
+
     fn registry_with_usage(providers: Vec<Arc<dyn Provider>>, runs: &[&str]) -> Registry {
         let registry = registry(providers);
         for id in runs {
@@ -1079,10 +1564,18 @@ mod tests {
         // The UI sent 1 ("ab") then 2 ("abc"); the core receives 2 first.
         let newer = {
             let registry = Arc::clone(&registry);
-            tokio::spawn(async move { registry.search("abc", Locale::En, 2).await.results })
+            tokio::spawn(async move {
+                registry
+                    .search("abc", Locale::En, 2, SearchScope::Apps)
+                    .await
+                    .results
+            })
         };
         tokio::time::sleep(Duration::from_millis(30)).await;
-        let older = registry.search("ab", Locale::En, 1).await.results;
+        let older = registry
+            .search("ab", Locale::En, 1, SearchScope::Apps)
+            .await
+            .results;
         let newer = newer.await.unwrap();
         assert_eq!(newer.len(), 1, "2 is not cancelled by 1 arriving later");
         assert!(older.is_empty(), "1 is cancelled: 2 was already seen");
@@ -1092,9 +1585,11 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_reopened_panel_starts_counting_again() {
         let registry = registry(vec![Arc::new(Echo)]);
-        registry.search("a", Locale::En, 50).await;
+        registry
+            .search("a", Locale::En, 50, SearchScope::Apps)
+            .await;
         registry.panel_opened();
-        let outcome = registry.search("b", Locale::En, 1).await;
+        let outcome = registry.search("b", Locale::En, 1, SearchScope::Apps).await;
         assert!(outcome.late.is_none());
         assert_eq!(outcome.results[0].id, "echo:b");
         let token = CancelToken {
@@ -1221,7 +1716,9 @@ mod tests {
             assert_eq!(ids.first().copied(), Some(expected), "{query}");
             assert!(registry.resolve(expected).is_ok());
         }
-        let outcome = registry.search_next("package.json", Locale::En).await;
+        let outcome = registry
+            .search_next_in("package.json", Locale::En, SearchScope::Files)
+            .await;
         let mut files: Vec<String> = outcome
             .results
             .iter()
@@ -1232,7 +1729,7 @@ mod tests {
             eprintln!("waiting for late Spotlight results");
             if late.arrived().await {
                 files = registry
-                    .search_next("package.json", Locale::En)
+                    .search_next_in("package.json", Locale::En, SearchScope::Files)
                     .await
                     .results
                     .into_iter()
@@ -1243,6 +1740,135 @@ mod tests {
         }
         eprintln!("files: {:?}", &files[..files.len().min(5)]);
         assert!(!files.is_empty(), "Spotlight returned files");
+    }
+
+    /// `Fixed`, asked only by searches of `scope`.
+    struct Scoped {
+        inner: Fixed,
+        scope: SearchScope,
+    }
+
+    impl Provider for Scoped {
+        fn id(&self) -> &'static str {
+            self.inner.id()
+        }
+
+        fn search(&self, query: &Query) -> Vec<Candidate> {
+            self.inner.search(query)
+        }
+
+        fn resolve(&self, key: &str) -> Option<Action> {
+            self.inner.resolve(key)
+        }
+
+        fn scope(&self) -> SearchScope {
+            self.scope
+        }
+    }
+
+    fn scoped(
+        id: &'static str,
+        candidates: Vec<(&'static str, Score)>,
+        scope: SearchScope,
+    ) -> Arc<dyn Provider> {
+        Arc::new(Scoped {
+            inner: Fixed { id, candidates },
+            scope,
+        })
+    }
+
+    #[tokio::test]
+    async fn each_scope_asks_only_its_own_providers() {
+        let registry = registry(vec![
+            fixed("builtin", vec![("quit", 30)]),
+            scoped("file", vec![("file", 90)], SearchScope::Files),
+            fixed("app", vec![("safari", 20)]),
+        ]);
+        // The default mode: everything but files.
+        let apps = registry
+            .search_next_in("x", Locale::En, SearchScope::Apps)
+            .await;
+        let ids: Vec<&str> = apps.results.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["builtin:quit", "app:safari"]);
+        assert!(apps.late.is_none());
+        // A file id was never issued by a default search.
+        assert_eq!(registry.resolve("file:file"), Err(ResolveError::Unknown));
+        // File mode: files only.
+        let files = registry
+            .search_next_in("x", Locale::En, SearchScope::Files)
+            .await;
+        let ids: Vec<&str> = files.results.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["file:file"]);
+        assert_eq!(
+            registry.resolve("file:file"),
+            Ok(Action::Open(PathBuf::from("/tmp/file.txt")))
+        );
+    }
+
+    #[tokio::test]
+    async fn late_answers_reach_the_scope_of_their_provider_only() {
+        let slow = Arc::new(Slow::new(
+            Duration::from_millis(80),
+            Duration::from_millis(10),
+            Some(Duration::from_secs(2)),
+        ));
+        let registry = registry(vec![
+            fixed("builtin", vec![("quit", 30)]),
+            Arc::new(SlowFiles(Arc::clone(&slow))),
+        ]);
+        // The default mode never waits for the slow file provider.
+        let apps = registry
+            .search_next_in("x", Locale::En, SearchScope::Apps)
+            .await;
+        assert!(apps.late.is_none());
+        assert_eq!(slow.finished.load(Ordering::SeqCst), 0);
+        // File mode answers incomplete, then complete with the late rows.
+        let first = registry
+            .search_next_in("x", Locale::En, SearchScope::Files)
+            .await;
+        assert!(first.results.is_empty());
+        assert!(first.late.expect("late files").arrived().await);
+        let again = registry
+            .search_next_in("x", Locale::En, SearchScope::Files)
+            .await;
+        let ids: Vec<&str> = again.results.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["slow:late"]);
+        assert!(again.late.is_none());
+        // The same text in the default mode still has no file rows.
+        let apps = registry
+            .search_next_in("x", Locale::En, SearchScope::Apps)
+            .await;
+        let ids: Vec<&str> = apps.results.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["builtin:quit"]);
+    }
+
+    /// `Slow`, in the file scope.
+    struct SlowFiles(Arc<Slow>);
+
+    impl Provider for SlowFiles {
+        fn id(&self) -> &'static str {
+            self.0.id()
+        }
+
+        fn search(&self, query: &Query) -> Vec<Candidate> {
+            self.0.search(query)
+        }
+
+        fn resolve(&self, key: &str) -> Option<Action> {
+            self.0.resolve(key)
+        }
+
+        fn time_budget(&self) -> Duration {
+            self.0.time_budget()
+        }
+
+        fn late_budget(&self) -> Option<Duration> {
+            self.0.late_budget()
+        }
+
+        fn scope(&self) -> SearchScope {
+            SearchScope::Files
+        }
     }
 
     #[test]
@@ -1259,25 +1885,52 @@ mod tests {
             query: "가".repeat(MAX_QUERY_CHARS),
             locale: Locale::Ko,
             sequence: 1,
+            scope: SearchScope::Apps,
         };
         assert!(at_limit.validate().is_ok());
         let over = SearchRequest {
             query: "a".repeat(MAX_QUERY_CHARS + 1),
             locale: Locale::En,
             sequence: 1,
+            scope: SearchScope::Files,
         };
         assert!(over.validate().is_err());
     }
 
     #[test]
     fn search_requests_reject_unknown_fields_and_locales() {
-        let ok = serde_json::json!({ "query": "set", "locale": "ko", "sequence": 7 });
-        assert!(serde_json::from_value::<SearchRequest>(ok).is_ok());
-        let extra =
-            serde_json::json!({ "query": "set", "locale": "en", "sequence": 1, "limit": 5 });
+        let ok =
+            serde_json::json!({ "query": "set", "locale": "ko", "sequence": 7, "scope": "apps" });
+        assert_eq!(
+            serde_json::from_value::<SearchRequest>(ok).unwrap().scope,
+            SearchScope::Apps
+        );
+        let files =
+            serde_json::json!({ "query": "set", "locale": "ko", "sequence": 7, "scope": "files" });
+        assert_eq!(
+            serde_json::from_value::<SearchRequest>(files)
+                .unwrap()
+                .scope,
+            SearchScope::Files
+        );
+        let extra = serde_json::json!({
+            "query": "set", "locale": "en", "sequence": 1, "scope": "apps", "limit": 5
+        });
         assert!(serde_json::from_value::<SearchRequest>(extra).is_err());
-        let locale = serde_json::json!({ "query": "set", "locale": "fr", "sequence": 1 });
+        let locale =
+            serde_json::json!({ "query": "set", "locale": "fr", "sequence": 1, "scope": "apps" });
         assert!(serde_json::from_value::<SearchRequest>(locale).is_err());
+        let no_scope = serde_json::json!({ "query": "set", "locale": "en", "sequence": 1 });
+        assert!(serde_json::from_value::<SearchRequest>(no_scope).is_err());
+        for scope in ["all", "Files", "", "web"] {
+            let bad = serde_json::json!({
+                "query": "set", "locale": "en", "sequence": 1, "scope": scope
+            });
+            assert!(
+                serde_json::from_value::<SearchRequest>(bad).is_err(),
+                "{scope}"
+            );
+        }
     }
 
     #[test]

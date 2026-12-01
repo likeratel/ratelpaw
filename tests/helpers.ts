@@ -63,3 +63,58 @@ export async function pressPhysical(
     );
   }, init);
 }
+
+/** Starts composing `syllable` after `before` in the field. */
+export async function composeSyllable(
+  page: Page,
+  before: string,
+  syllable: string,
+): Promise<void> {
+  await page.evaluate(
+    ([text, data]) => {
+      const input = document.querySelector("input");
+      if (input === null) throw new Error("no input");
+      input.dispatchEvent(
+        new CompositionEvent("compositionstart", { bubbles: true, data: "" }),
+      );
+      const setValue = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      setValue?.call(input, `${text}${data}`);
+      input.dispatchEvent(
+        new InputEvent("input", { bubbles: true, data, isComposing: true }),
+      );
+      input.dispatchEvent(
+        new CompositionEvent("compositionupdate", { bubbles: true, data }),
+      );
+    },
+    [before, syllable],
+  );
+}
+
+/** Enter mid-syllable (keyCode 229), as macOS WebKit sends it. */
+export async function pressComposingEnter(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.querySelector("input")?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        bubbles: true,
+        cancelable: true,
+        key: "Enter",
+        code: "Enter",
+        isComposing: true,
+        keyCode: 229,
+      }),
+    );
+  });
+}
+
+export async function endComposition(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document
+      .querySelector("input")
+      ?.dispatchEvent(
+        new CompositionEvent("compositionend", { bubbles: true, data: "가" }),
+      );
+  });
+}
