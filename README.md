@@ -10,7 +10,7 @@ English · [한국어](README.ko.md)
 
 ratelpaw is a keyboard launcher for macOS. Press one shortcut, type a few letters, and open an app, a file, a script of your own or a web search; it also keeps a clipboard history and moves windows to halves of the screen. Search understands Korean: initial consonants (`ㅋㄹ`), syllables still being typed, and text typed with the wrong keyboard layout (`ㅊㅗㄱㅐㅡㄷ` for chrome). It lives in the menu bar (system tray on Windows), needs no account, and uses the network only when you open a quicklink or a web search item. Built with Tauri 2, React, TypeScript, and Rust.
 
-> **Verification status.** Checked by unit tests (Rust and TypeScript), browser tests of the UI against an in-memory stand-in for the core, and macOS debug and release builds of the app. The real shortcuts, pasting, window moves and the settings window have **not yet been tried by hand** in the app: that review is pending. Windows has never been built or run; the Windows code is only type-checked on a Mac. See [Limits](#limits).
+> **Verification status.** Checked by unit tests (Rust and TypeScript), browser tests of the UI against an in-memory stand-in for the core, and macOS debug and release builds of the app. The real shortcuts, pasting, window moves and the settings window have **not yet been tried by hand** in the app: that review is pending. On Windows the app is built and its tests run in CI, but it has never been run on a Windows PC. See [Limits](#limits).
 
 ## Contents
 
@@ -194,7 +194,7 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`.
 
 - **The GUI has not been tried by hand yet (review pending).** The panel and settings window are covered by browser tests against a stand-in core; real shortcuts, pasting, window moves and the settings window's dialogs still need a person at the keyboard.
 - **Intel Macs.** Releases are universal builds, but the Intel half has not been run on an Intel Mac.
-- **Windows** has never been built or run. A CI workflow for macOS and Windows exists but has not run yet; on a Mac the Windows code is only type-checked (`cargo clippy --target x86_64-pc-windows-msvc`).
+- **Windows** has never been run on a Windows PC. CI (`verify.yml`) builds the Windows package and runs the Rust, unit and browser tests on Windows, macOS Intel and macOS Apple Silicon, but nobody has used the Windows app yet.
 
 **Known behaviour**
 
