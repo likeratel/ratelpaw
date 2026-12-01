@@ -2,7 +2,7 @@
 
 English · [한국어](README.ko.md)
 
-CI: pending. The repository has a `verify.yml` workflow for macOS and Windows, but it has not run yet (nothing has been published), so there is no build badge.
+[![verify](https://github.com/likeratel/ratelpaw/actions/workflows/verify.yml/badge.svg)](https://github.com/likeratel/ratelpaw/actions/workflows/verify.yml) [![release](https://img.shields.io/github/v/release/likeratel/ratelpaw)](https://github.com/likeratel/ratelpaw/releases/latest)
 
 <img src="src-tauri/icons/128x128@2x.png" alt="ratelpaw icon: a honey-coloured paw stamp on a dark rounded square" width="120" />
 
@@ -10,7 +10,7 @@ CI: pending. The repository has a `verify.yml` workflow for macOS and Windows, b
 
 ratelpaw is a keyboard launcher for macOS. Press one shortcut, type a few letters, and open an app, a file, a script of your own or a web search; it also keeps a clipboard history and moves windows to halves of the screen. Search understands Korean: initial consonants (`ㅋㄹ`), syllables still being typed, and text typed with the wrong keyboard layout (`ㅊㅗㄱㅐㅡㄷ` for chrome). It lives in the menu bar (system tray on Windows), needs no account, and uses the network only when you open a quicklink or a web search item. Built with Tauri 2, React, TypeScript, and Rust.
 
-> **Verification status.** Checked by unit tests (Rust and TypeScript), browser tests of the UI against an in-memory stand-in for the core, and a local macOS debug build of the app. The real shortcuts, pasting, window moves and the settings window have **not yet been tried by hand** in the app: that review is pending. Windows has never been built or run; the Windows code is only type-checked on a Mac. See [Limits](#limits).
+> **Verification status.** Checked by unit tests (Rust and TypeScript), browser tests of the UI against an in-memory stand-in for the core, and macOS debug and release builds of the app. The real shortcuts, pasting, window moves and the settings window have **not yet been tried by hand** in the app: that review is pending. Windows has never been built or run; the Windows code is only type-checked on a Mac. See [Limits](#limits).
 
 ## Contents
 
@@ -33,16 +33,23 @@ Two things. First, the launchers I tried did not get along with Korean input: a 
 
 ## Install
 
-**No release has been published yet.** For now ratelpaw has to be built from source (macOS 12 or later; see [Development](#development) for the tools):
+macOS 12 or later, Apple Silicon or Intel.
+
+1. Download the latest `ratelpaw_<version>_universal.dmg` from the [Releases page](https://github.com/likeratel/ratelpaw/releases/latest). Each release lists the file's SHA-256; check it with `shasum -a 256 <file>.dmg`.
+2. Open the DMG and drag **ratelpaw** to **Applications**.
+3. Open it from Applications. The app is signed with a Developer ID but **not yet notarized**, so macOS blocks it the first time: choose **Done**, then open System Settings › Privacy & Security, find the message about ratelpaw near the bottom and choose **Open Anyway**. It runs in the menu bar only, with no Dock icon.
+4. Continue with [Quick start](#quick-start).
+
+No Windows installer is published yet. The Intel half of the universal build has not been run on an Intel Mac; see [Limits](#limits).
+
+To build from source instead (tools in [Development](#development)):
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm tauri build --bundles app
 ```
 
-The app is written to `src-tauri/target/release/bundle/macos/ratelpaw.app`. Move it to `/Applications` and open it. A local build is not signed with a Developer ID or notarized. Keep only that one copy: a second copy (including the one left in `target/`) shows up in Spotlight and in ratelpaw's own app search.
-
-The app was renamed from ratelrun before its first release. Nothing from a provisional ratelrun build is carried over: its clipboard history, settings, usage data and scripts (with `@ratelrun.` headers) stay in the old folder, which you can delete: `~/Library/Application Support/dev.harry.ratelrun` (Windows: `%APPDATA%\dev.harry.ratelrun`).
+The app is written to `src-tauri/target/release/bundle/macos/ratelpaw.app`. Move it to `/Applications` and open it. A local build is not notarized, and unless you set `APPLE_SIGNING_IDENTITY` while building it is not signed with a stable identity either, so macOS asks for Accessibility again after every rebuild. Keep only one copy: a second copy (including the one left in `target/`) shows up in Spotlight and in ratelpaw's own app search.
 
 ## Quick start
 
@@ -186,6 +193,7 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`.
 **Not verified**
 
 - **The GUI has not been tried by hand yet (review pending).** The panel and settings window are covered by browser tests against a stand-in core; real shortcuts, pasting, window moves and the settings window's dialogs still need a person at the keyboard.
+- **Intel Macs.** Releases are universal builds, but the Intel half has not been run on an Intel Mac.
 - **Windows** has never been built or run. A CI workflow for macOS and Windows exists but has not run yet; on a Mac the Windows code is only type-checked (`cargo clippy --target x86_64-pc-windows-msvc`).
 
 **Known behaviour**
@@ -198,7 +206,6 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`.
 - Script folder rules: on macOS a folder whose owners or permissions don't meet the safety rules above is refused, which can include folders on some external disks; on Windows only folders inside your user folder are allowed. Windows access lists (DACL/ACL) are not checked.
 - Images are decoded inside the app; a decoder bug that panics on a crafted image would quit ratelpaw (the release build aborts on a panic).
 - Scripts keep running if ratelpaw quits while they run.
-- The icon is a placeholder; ratel artwork comes later.
 - Browser detection is a heuristic: on macOS an app that claims web links and HTML documents without being a browser may be listed, and a browser that does not claim them is not. On Windows it has never been run, and browsers have no icons there yet.
 - Linux is not supported.
 

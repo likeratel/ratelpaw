@@ -2,7 +2,7 @@
 
 [English](README.md) · 한국어
 
-CI: 대기 중. 저장소에 macOS와 Windows용 `verify.yml` 워크플로가 있지만 아직 실행된 적이 없어(공개하지 않았습니다) 빌드 배지는 없습니다.
+[![verify](https://github.com/likeratel/ratelpaw/actions/workflows/verify.yml/badge.svg)](https://github.com/likeratel/ratelpaw/actions/workflows/verify.yml) [![release](https://img.shields.io/github/v/release/likeratel/ratelpaw)](https://github.com/likeratel/ratelpaw/releases/latest)
 
 <img src="src-tauri/icons/128x128@2x.png" alt="ratelpaw 아이콘: 어두운 둥근 사각형 위의 꿀색 발도장" width="120" />
 
@@ -10,7 +10,7 @@ CI: 대기 중. 저장소에 macOS와 Windows용 `verify.yml` 워크플로가 �
 
 ratelpaw는 macOS용 키보드 런처입니다. 단축키 하나를 누르고 몇 글자를 입력해 앱, 파일, 직접 만든 스크립트, 웹 검색을 엽니다. 클립보드 기록을 보관하고, 창을 화면 절반으로 옮기는 기능도 있습니다. 검색은 한글을 이해합니다. 초성(`ㅋㄹ`), 아직 조합 중인 글자, 잘못된 자판으로 친 글자(chrome을 `ㅊㅗㄱㅐㅡㄷ`로)도 찾습니다. 메뉴 막대(Windows는 시스템 트레이)에 상주하고, 계정이 필요 없으며, 퀵링크나 웹 검색 항목을 실행할 때만 네트워크를 씁니다. Tauri 2, React, TypeScript, Rust로 만들었습니다.
 
-> **검증 상태.** Rust와 TypeScript 단위 테스트, 코어를 메모리 안의 대역으로 바꾼 UI 브라우저 테스트, 로컬 macOS 디버그 빌드로 확인했습니다. 실제 단축키, 붙여넣기, 창 이동, 설정 창은 앱에서 **아직 사람이 직접 써 보지 않았습니다**(검수 대기 중). Windows는 빌드하거나 실행해 본 적이 없으며, Windows 코드는 Mac에서 타입 검사만 했습니다. [한계](#한계)를 참고하세요.
+> **검증 상태.** Rust와 TypeScript 단위 테스트, 코어를 메모리 안의 대역으로 바꾼 UI 브라우저 테스트, macOS 디버그·릴리스 빌드로 확인했습니다. 실제 단축키, 붙여넣기, 창 이동, 설정 창은 앱에서 **아직 사람이 직접 써 보지 않았습니다**(검수 대기 중). Windows는 빌드하거나 실행해 본 적이 없으며, Windows 코드는 Mac에서 타입 검사만 했습니다. [한계](#한계)를 참고하세요.
 
 ## 목차
 
@@ -33,16 +33,23 @@ _초안입니다. 작성자가 고쳐 쓸 예정입니다._
 
 ## 설치
 
-**아직 릴리스를 게시하지 않았습니다.** 지금은 소스에서 직접 빌드해야 합니다(macOS 12 이상, 필요한 도구는 [개발](#개발) 참고).
+macOS 12 이상, Apple Silicon과 Intel 모두 지원합니다.
+
+1. [Releases 페이지](https://github.com/likeratel/ratelpaw/releases/latest)에서 최신 `ratelpaw_<version>_universal.dmg`를 내려받습니다. 릴리스마다 파일의 SHA-256을 적어 두었으니 `shasum -a 256 <file>.dmg`로 확인하세요.
+2. DMG를 열고 **ratelpaw**를 **Applications**로 끌어다 놓습니다.
+3. Applications에서 엽니다. 앱은 Developer ID로 서명했지만 **아직 공증하지 않아서** 처음 열 때 macOS가 막습니다. **완료**를 누른 뒤 시스템 설정 › 개인정보 보호 및 보안 아래쪽의 ratelpaw 안내에서 **그래도 열기**를 고르세요. 메뉴 막대에만 상주하며 Dock 아이콘은 없습니다.
+4. 이어서 [빠른 시작](#빠른-시작)을 따라 하세요.
+
+Windows 설치 파일은 아직 없습니다. 유니버설 빌드의 Intel 부분은 Intel Mac에서 실행해 보지 않았습니다([한계](#한계) 참고).
+
+소스에서 직접 빌드하려면(필요한 도구는 [개발](#개발) 참고):
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm tauri build --bundles app
 ```
 
-앱은 `src-tauri/target/release/bundle/macos/ratelpaw.app`에 만들어집니다. `/Applications`로 옮긴 뒤 여세요. 로컬 빌드는 Developer ID로 서명하거나 공증하지 않습니다. 사본은 하나만 두세요. 두 번째 사본(`target/`에 남은 것 포함)이 있으면 Spotlight와 ratelpaw의 앱 검색에 함께 나옵니다.
-
-첫 릴리스 전에 이름을 ratelrun에서 바꿨습니다. 임시 ratelrun 빌드의 데이터는 옮겨지지 않습니다. 클립보드 기록, 설정, 사용 기록, 스크립트(`@ratelrun.` 헤더)는 예전 폴더에 그대로 남으며, 필요 없으면 `~/Library/Application Support/dev.harry.ratelrun`(Windows: `%APPDATA%\dev.harry.ratelrun`)을 지워도 됩니다.
+앱은 `src-tauri/target/release/bundle/macos/ratelpaw.app`에 만들어집니다. `/Applications`로 옮긴 뒤 여세요. 로컬 빌드는 공증되지 않으며, 빌드할 때 `APPLE_SIGNING_IDENTITY`를 지정하지 않으면 고정된 서명도 없어 다시 빌드할 때마다 손쉬운 사용 권한을 새로 줘야 합니다. 사본은 하나만 두세요. 두 번째 사본(`target/`에 남은 것 포함)이 있으면 Spotlight와 ratelpaw의 앱 검색에 함께 나옵니다.
 
 ## 빠른 시작
 
@@ -186,6 +193,7 @@ Windows에서는 `⌘` 대신 `Ctrl`이나 `Alt`를 씁니다.
 **확인하지 못한 것**
 
 - **GUI를 아직 사람이 직접 써 보지 않았습니다(검수 대기 중).** 패널과 설정 창은 대역 코어를 상대로 한 브라우저 테스트로 확인했지만, 실제 단축키, 붙여넣기, 창 이동, 설정 창의 대화상자는 사람이 직접 확인해야 합니다.
+- **Intel Mac.** 릴리스는 유니버설 빌드지만 Intel 부분은 Intel Mac에서 실행해 보지 않았습니다.
 - **Windows**는 빌드하거나 실행해 본 적이 없습니다. macOS와 Windows용 CI 워크플로가 있지만 아직 실행되지 않았고, Mac에서는 Windows 코드를 타입 검사만 합니다(`cargo clippy --target x86_64-pc-windows-msvc`).
 
 **알려진 동작**
@@ -198,7 +206,6 @@ Windows에서는 `⌘` 대신 `Ctrl`이나 `Alt`를 씁니다.
 - 스크립트 폴더 제약: macOS에서는 소유자나 권한이 위 안전 규칙에 맞지 않는 폴더를 거부하며, 일부 외장 디스크의 폴더도 여기에 해당할 수 있습니다. Windows에서는 사용자 폴더 안의 폴더만 허용합니다. Windows 접근 제어 목록(DACL/ACL)은 검사하지 않습니다.
 - 이미지는 앱 안에서 디코딩합니다. 조작된 이미지로 디코더가 패닉하면 ratelpaw가 종료됩니다(릴리스 빌드는 패닉 시 중단합니다).
 - ratelpaw를 종료해도 실행 중인 스크립트는 계속 실행됩니다.
-- 아이콘은 임시입니다. ratel 아트워크는 나중에 넣습니다.
 - 브라우저 찾기는 추정입니다. macOS에서는 웹 링크와 HTML 문서를 선언했지만 브라우저가 아닌 앱이 나올 수 있고, 이를 선언하지 않은 브라우저는 나오지 않습니다. Windows에서는 실행해 본 적이 없고, 아직 브라우저 아이콘이 없습니다.
 - Linux는 지원하지 않습니다.
 
