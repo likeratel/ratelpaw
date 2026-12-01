@@ -181,6 +181,13 @@ export interface FakeBridgeControls {
   setRecordingFromPanel(enabled: boolean): void;
   /** Makes every later search answer after `ms` milliseconds. */
   setSearchDelay(ms: number): void;
+  /**
+   * Later searches wait until `releaseSearches` instead of a fixed delay, so
+   * a test controls when they answer however slow the machine is.
+   */
+  holdSearches(): void;
+  /** Answers the searches held by `holdSearches`, and later ones at once. */
+  releaseSearches(): void;
   /** Makes every later search fail with `message`; null makes them work again. */
   setSearchError(message: string | null): void;
   /**
@@ -189,6 +196,16 @@ export interface FakeBridgeControls {
    * default) answers with files at once.
    */
   setFileDelay(ms: number): void;
+  /**
+   * Like `setFileDelay`, but the late files arrive only on
+   * `releaseLateFiles`, so a test controls when they land.
+   */
+  holdLateFiles(): void;
+  /**
+   * Announces the files held by `holdLateFiles`. Later queries stay
+   * incomplete at first, and their files follow straight after.
+   */
+  releaseLateFiles(): void;
   /**
    * Late files rank above the rows answered first, as a file named exactly
    * like the query would in the core.
@@ -513,6 +530,10 @@ export function createFakeBridge(
   let searchDelayMs = 0;
   let searchError: string | null = null;
   let fileDelayMs = 0;
+  /** Off, holding late files until released, or released (late, no wait). */
+  let fileGate: "off" | "held" | "open" = "off";
+  let heldAnnouncements: (() => void)[] = [];
+  let searchGate: { promise: Promise<void>; release: () => void } | null = null;
   let lateFilesFirst = false;
   let lateTiming: FakeLateTiming = "after";
   /** The largest request sequence seen, as the core tracks it. */
@@ -618,6 +639,32 @@ export function createFakeBridge(
     setFileDelay: (ms) => {
       fileDelayMs = ms;
       filesReadyFor = null;
+      // Replaces a hold: files held until now are dropped.
+      fileGate = "off";
+      heldAnnouncements = [];
+    },
+    holdLateFiles: () => {
+      fileGate = "held";
+      filesReadyFor = null;
+    },
+    releaseLateFiles: () => {
+      fileGate = "open";
+      const held = heldAnnouncements;
+      heldAnnouncements = [];
+      held.forEach((announce) => announce());
+    },
+    holdSearches: () => {
+      if (searchGate !== null) return;
+      let release = () => {};
+      const promise = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      searchGate = { promise, release };
+    },
+    releaseSearches: () => {
+      const gate = searchGate;
+      searchGate = null;
+      gate?.release();
     },
     setLateFilesFirst: (first) => {
       lateFilesFirst = first;
@@ -688,18 +735,25 @@ export function createFakeBridge(
 
   function filesAreLate(raw: string): boolean {
     const files = fileResults(raw.trim().toLowerCase());
-    return fileDelayMs > 0 && files.length > 0 && filesReadyFor !== raw;
+    return filesComeLate() && files.length > 0 && filesReadyFor !== raw;
+  }
+
+  function filesComeLate(): boolean {
+    return fileDelayMs > 0 || fileGate !== "off";
   }
 
   /** Sends `search-updated` for late files, as the core would. */
   function announceLater(raw: string, sequence: number): void {
     if (lateTiming === "never") return;
-    setTimeout(() => {
+    const announce = () => {
       // Like the core: not announced once a newer search was seen.
       if (newestSequence > sequence) return;
       filesReadyFor = raw;
       emit(updatedChannel, { query: raw });
-    }, fileDelayMs);
+    };
+    if (fileGate === "held")
+      heldAnnouncements = [...heldAnnouncements, announce];
+    else setTimeout(announce, fileDelayMs);
   }
 
   /**
@@ -762,7 +816,7 @@ export function createFakeBridge(
       ...matched.filter((result) => !exact.includes(result)),
     ];
     const shownFiles = late ? [] : files;
-    const filesFirst = lateFilesFirst && fileDelayMs > 0;
+    const filesFirst = lateFilesFirst && filesComeLate();
     // Like the core: the web search items follow every other row.
     const web = webResults(raw, locale);
     const results = [
@@ -959,6 +1013,7 @@ export function createFakeBridge(
         emit(updatedChannel, { query });
         await new Promise((resolve) => setTimeout(resolve, 0));
       } else if (late) announceLater(query, sequence);
+      if (searchGate !== null) await searchGate.promise;
       if (searchDelayMs > 0)
         await new Promise((resolve) => setTimeout(resolve, searchDelayMs));
       if (searchError !== null) throw new BridgeError("unknown", searchError);

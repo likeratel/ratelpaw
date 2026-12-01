@@ -7,6 +7,37 @@ const PAST_ENTRY_GUARD_MS = 600;
 const SEARCH = "Search clipboard history";
 const INPUT = "input[role=combobox]";
 
+/** Presses Enter in clipboard history in the first frame that shows rows. */
+async function pressEnterOnceRowsAppear(page: Page): Promise<void> {
+  await page.evaluate(
+    ({ input, label }) =>
+      new Promise<void>((resolve) => {
+        const tick = () => {
+          const field = document.querySelector<HTMLInputElement>(input);
+          const ready =
+            field !== null &&
+            field.getAttribute("aria-label") === label &&
+            document.querySelector('[role="option"]') !== null;
+          if (!ready) {
+            requestAnimationFrame(tick);
+            return;
+          }
+          field.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              code: "Enter",
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          resolve();
+        };
+        tick();
+      }),
+    { input: INPUT, label: SEARCH },
+  );
+}
+
 async function openClipboard(page: Page): Promise<void> {
   await openPanel(page);
   await page.evaluate(() => window.__ratelpawFake?.emitPanelShown("clipboard"));
@@ -46,9 +77,10 @@ test("a doubled or held Enter on the command does not paste", async ({
   // Enter twice in quick succession, as an impatient double press.
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
+  // A third Enter the moment the rows appear, still inside the guard however
+  // slow the machine is: dispatched from the page, not across the wire.
+  await pressEnterOnceRowsAppear(page);
   await expect(page.getByRole("combobox", { name: SEARCH })).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(found(page).first()).toBeVisible();
   // The held Enter's auto-repeat, after the list is up.
   await page.waitForTimeout(PAST_ENTRY_GUARD_MS);
   await pressPhysical(page, INPUT, {

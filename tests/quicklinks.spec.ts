@@ -104,7 +104,7 @@ test.describe("in the settings", () => {
   });
 
   test("refuses a link with another scheme", async ({ page }) => {
-    await page.getByLabel("Name").fill("Run");
+    await page.getByLabel("Name", { exact: true }).fill("Run");
     await page.getByLabel("URL").fill("javascript:alert(1)");
     await page.getByRole("button", { name: "Add quicklink" }).click();
     await expect(page.getByRole("alert")).toHaveText(
@@ -123,7 +123,7 @@ test.describe("in the settings", () => {
   });
 
   test("adds and removes a quicklink and saves it", async ({ page }) => {
-    await page.getByLabel("Name").fill("Wikipedia");
+    await page.getByLabel("Name", { exact: true }).fill("Wikipedia");
     await page
       .getByLabel("URL")
       .fill("https://en.wikipedia.org/wiki/Special:Search?search={query}");
@@ -182,7 +182,7 @@ test("refuses a quicklink whose query would choose the host", async ({
   page,
 }) => {
   await page.goto("/?view=settings");
-  await page.getByLabel("Name").fill("Host");
+  await page.getByLabel("Name", { exact: true }).fill("Host");
   await page.getByLabel("URL").fill("https://{query}.example.com");
   await page.getByRole("button", { name: "Add quicklink" }).click();
   await expect(page.getByRole("alert")).toHaveText(

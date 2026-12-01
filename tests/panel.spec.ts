@@ -382,13 +382,14 @@ test("commands have no folder to reveal", async ({ page }) => {
 });
 
 test("late file results join the rows of the same query", async ({ page }) => {
-  await page.evaluate(() => window.__ratelpawFake?.setFileDelay(300));
+  await page.evaluate(() => window.__ratelpawFake?.holdLateFiles());
   await page.keyboard.type("report");
   // No app or command matches; the files are still being looked up, and
   // only the web search items are on screen meanwhile.
   await expect(webRows(page)).toHaveCount(3);
   await expect(found(page)).toHaveCount(0);
   await expect(page.getByRole("listbox")).toHaveAttribute("aria-busy", "true");
+  await page.evaluate(() => window.__ratelpawFake?.releaseLateFiles());
   await expect(found(page)).toHaveText([
     /Quarterly Report\.pdf/,
     /report-draft\.docx/,

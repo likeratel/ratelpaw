@@ -407,11 +407,12 @@ test("a composing Enter pressed before the rows never searches, even if they lan
   page,
 }) => {
   await search(page, "qwz");
-  await page.evaluate(() => window.__ratelpawFake?.setSearchDelay(80));
+  await page.evaluate(() => window.__ratelpawFake?.holdSearches());
   // Pressed while the rows of "qwz" were on screen, not those of "qwz가".
   await composeHangul(page, "qwz");
   await pressComposingEnter(page);
   // The rows of "qwz가" land before the composition ends.
+  await page.evaluate(() => window.__ratelpawFake?.releaseSearches());
   await expect(webRows(page).first()).toContainText("“qwz가”");
   await endComposition(page);
   await page.waitForTimeout(300);
@@ -525,12 +526,13 @@ test.describe("in the settings", () => {
 test("a composing Enter on the default browser's item searches it, even if late files land before the commit", async ({
   page,
 }) => {
-  await page.evaluate(() => window.__ratelpawFake?.setFileDelay(150));
+  await page.evaluate(() => window.__ratelpawFake?.holdLateFiles());
   await composeSyllable(page, "세", "금");
   await expect(webRows(page).first()).toContainText("“세금”");
   await expect(found(page)).toHaveCount(0);
   await pressComposingEnter(page);
   // The file for the query lands between the Enter and the commit.
+  await page.evaluate(() => window.__ratelpawFake?.releaseLateFiles());
   await expect(found(page)).not.toHaveCount(0);
   await endComposition(page);
   await expect

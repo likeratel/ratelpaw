@@ -128,6 +128,47 @@ describe("fake bridge", () => {
     }
   });
 
+  it("holds late files until released, announcing only the newest query", async () => {
+    vi.useFakeTimers();
+    try {
+      const bridge = createFakeBridge();
+      bridge.controls.holdLateFiles();
+      const updates: string[] = [];
+      await bridge.onSearchUpdated(({ query }) => updates.push(query));
+      expect((await find(bridge, "re", "en")).complete).toBe(false);
+      expect((await find(bridge, "report", "en")).complete).toBe(false);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(updates).toEqual([]);
+      bridge.controls.releaseLateFiles();
+      expect(updates).toEqual(["report"]);
+      expect((await find(bridge, "report", "en")).complete).toBe(true);
+      // Once released, later queries are late at first and follow at once.
+      expect((await find(bridge, "repor", "en")).complete).toBe(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(updates).toEqual(["report", "repor"]);
+      // A delay replaces the gate.
+      bridge.controls.setFileDelay(0);
+      expect((await find(bridge, "rep", "en")).complete).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("holds searches until released, answering them in order", async () => {
+    const bridge = createFakeBridge();
+    bridge.controls.holdSearches();
+    const answered: string[] = [];
+    const first = find(bridge, "saf", "en").then(() => answered.push("saf"));
+    const second = find(bridge, "safa", "en").then(() => answered.push("safa"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(answered).toEqual([]);
+    bridge.controls.releaseSearches();
+    await Promise.all([first, second]);
+    expect(answered).toEqual(["saf", "safa"]);
+    await find(bridge, "safari", "en");
+    expect(answered).toHaveLength(2);
+  });
+
   it("does not announce late files of an abandoned query", async () => {
     vi.useFakeTimers();
     try {
