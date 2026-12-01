@@ -341,9 +341,9 @@ mod tests {
             .collect();
         found.sort();
         let mut expected: Vec<String> = [
-            programs.join("Accessories/Notepad.LNK"),
+            programs.join("Accessories").join("Notepad.LNK"),
             programs.join("Visual Studio Code.lnk"),
-            user.join("Tools/Notepad.lnk"),
+            user.join("Tools").join("Notepad.lnk"),
         ]
         .iter()
         .map(|path| path.to_string_lossy().into_owned())

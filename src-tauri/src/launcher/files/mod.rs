@@ -228,7 +228,9 @@ mod tests {
             .iter()
             .map(|found| (found.title.as_str(), found.subtitle.as_deref()))
             .collect();
-        assert!(rows.contains(&("report.pdf", Some("~/Documents"))));
+        // The folder below home is joined with the platform's separator.
+        let documents = format!("~{}Documents", std::path::MAIN_SEPARATOR);
+        assert!(rows.contains(&("report.pdf", Some(documents.as_str()))));
         assert!(rows.contains(&("report notes.txt", Some("~"))));
         assert!(rows.contains(&("report.key", Some("/Volumes/Disk"))));
         assert!(found
