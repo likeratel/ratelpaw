@@ -35,7 +35,7 @@ _초안입니다. 작성자가 고쳐 쓸 예정입니다._
 
 macOS 12 이상, Apple Silicon과 Intel 모두 지원합니다.
 
-1. [Releases 페이지](https://github.com/likeratel/ratelpaw/releases/latest)에서 최신 `ratelpaw_<version>_universal.dmg`를 내려받습니다. 릴리스마다 파일의 SHA-256을 적어 두었으니 `shasum -a 256 <file>.dmg`로 확인하세요.
+1. [Releases 페이지](https://github.com/likeratel/ratelpaw/releases/latest)에서 최신 `RatelPaw_<version>_universal.dmg`를 내려받습니다. 릴리스마다 파일의 SHA-256을 적어 두었으니 `shasum -a 256 <file>.dmg`로 확인하세요.
 2. DMG를 열고 **ratelpaw**를 **Applications**로 끌어다 놓습니다.
 3. Applications에서 엽니다. 앱은 Developer ID로 서명하고 공증했으므로 보안 예외 없이 바로 열립니다. 메뉴 막대에만 상주하며 Dock 아이콘은 없습니다.
 4. 이어서 [빠른 시작](#빠른-시작)을 따라 하세요.
@@ -49,7 +49,7 @@ pnpm install --frozen-lockfile
 pnpm tauri build --bundles app
 ```
 
-앱은 `src-tauri/target/release/bundle/macos/ratelpaw.app`에 만들어집니다. `/Applications`로 옮긴 뒤 여세요. 로컬 빌드는 공증되지 않으며, 빌드할 때 `APPLE_SIGNING_IDENTITY`를 지정하지 않으면 고정된 서명도 없어 다시 빌드할 때마다 손쉬운 사용 권한을 새로 줘야 합니다. 사본은 하나만 두세요. 두 번째 사본(`target/`에 남은 것 포함)이 있으면 Spotlight와 ratelpaw의 앱 검색에 함께 나옵니다.
+앱은 `src-tauri/target/release/bundle/macos/RatelPaw.app`에 만들어집니다. `/Applications`로 옮긴 뒤 여세요. 로컬 빌드는 공증되지 않으며, 빌드할 때 `APPLE_SIGNING_IDENTITY`를 지정하지 않으면 고정된 서명도 없어 다시 빌드할 때마다 손쉬운 사용 권한을 새로 줘야 합니다. 사본은 하나만 두세요. 두 번째 사본(`target/`에 남은 것 포함)이 있으면 Spotlight와 ratelpaw의 앱 검색에 함께 나옵니다.
 
 ## 빠른 시작
 

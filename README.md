@@ -35,7 +35,7 @@ Two things. First, the launchers I tried did not get along with Korean input: a 
 
 macOS 12 or later, Apple Silicon or Intel.
 
-1. Download the latest `ratelpaw_<version>_universal.dmg` from the [Releases page](https://github.com/likeratel/ratelpaw/releases/latest). Each release lists the file's SHA-256; check it with `shasum -a 256 <file>.dmg`.
+1. Download the latest `RatelPaw_<version>_universal.dmg` from the [Releases page](https://github.com/likeratel/ratelpaw/releases/latest). Each release lists the file's SHA-256; check it with `shasum -a 256 <file>.dmg`.
 2. Open the DMG and drag **ratelpaw** to **Applications**.
 3. Open it from Applications. The app is Developer ID signed and notarized, so macOS opens it without a security override. It runs in the menu bar only, with no Dock icon.
 4. Continue with [Quick start](#quick-start).
@@ -49,7 +49,7 @@ pnpm install --frozen-lockfile
 pnpm tauri build --bundles app
 ```
 
-The app is written to `src-tauri/target/release/bundle/macos/ratelpaw.app`. Move it to `/Applications` and open it. A local build is not notarized, and unless you set `APPLE_SIGNING_IDENTITY` while building it is not signed with a stable identity either, so macOS asks for Accessibility again after every rebuild. Keep only one copy: a second copy (including the one left in `target/`) shows up in Spotlight and in ratelpaw's own app search.
+The app is written to `src-tauri/target/release/bundle/macos/RatelPaw.app`. Move it to `/Applications` and open it. A local build is not notarized, and unless you set `APPLE_SIGNING_IDENTITY` while building it is not signed with a stable identity either, so macOS asks for Accessibility again after every rebuild. Keep only one copy: a second copy (including the one left in `target/`) shows up in Spotlight and in ratelpaw's own app search.
 
 ## Quick start
 

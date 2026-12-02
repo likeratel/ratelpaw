@@ -1,7 +1,7 @@
 {
   "name": "ratelpaw",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.3.2",
   "license": "MIT",
   "description": "A keyboard launcher for macOS and Windows that works offline. Built with Tauri 2, React, and Rust.",
   "packageManager": "pnpm@10.30.2",
