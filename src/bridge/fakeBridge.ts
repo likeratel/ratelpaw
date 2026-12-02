@@ -28,6 +28,7 @@ import {
   type FakeCommand,
   type FakeScript,
 } from "./fakeData";
+import { fakeCalculate } from "./fakeCalculator";
 import {
   buildQuicklinkUrl,
   ENGINE_TEMPLATES,
@@ -136,6 +137,8 @@ export interface FakeSnapshot {
   readonly webSearches: readonly FakeWebSearch[];
   /** Translation pages opened in the default browser, oldest first. */
   readonly translations: readonly string[];
+  /** Calculation results put on the clipboard, oldest first. */
+  readonly textsCopied: readonly string[];
   /** Settings pane URIs handed to the OS opener, oldest first. */
   readonly settingsPanesOpened: readonly string[];
   /** How many times the settings window showed the script folder. */
@@ -715,6 +718,7 @@ export function createFakeBridge(
   /** What each translation row opens, bound when it was shown. */
   const translateTargets = new Map<string, string>();
   let translations: string[] = [];
+  let textsCopied: string[] = [];
   let settingsPanesOpened: string[] = [];
   let defaultBrowser: string | null = FAKE_DEFAULT_BROWSER;
   /** When each browser was last used through web search (a counter). */
@@ -908,6 +912,7 @@ export function createFakeBridge(
       scriptRuns,
       webSearches,
       translations,
+      textsCopied,
       settingsPanesOpened,
       scriptFolderOpens,
     }),
@@ -1007,6 +1012,7 @@ export function createFakeBridge(
     const links = quicklinkResults(settings.quicklinks, raw.trim(), locale);
     const apps = appResults(query);
     const translation = translateResults(raw, locale);
+    const calculation = calculatorResults(raw);
     const matched = [
       ...settingResults(query, locale),
       ...scriptResults(query, locale),
@@ -1027,6 +1033,7 @@ export function createFakeBridge(
       strongApps.length > 0
         ? {
             leading: [
+              ...calculation,
               ...exact,
               ...links.prefixed,
               ...translation,
@@ -1040,6 +1047,7 @@ export function createFakeBridge(
         : {
             leading: [],
             following: [
+              ...calculation,
               ...exact,
               ...links.prefixed,
               ...translation,
@@ -1086,6 +1094,23 @@ export function createFakeBridge(
         title: locale === "ko" ? `번역: ${text}` : `Translate: ${text}`,
         subtitle: fakeTranslateSubtitle(settings.translator, text, locale),
         kind: "translate",
+        icon: null,
+        revealable: false,
+        argument: null,
+      },
+    ];
+  }
+
+  /** The calculator row for `raw`: first, keyed by the plain result. */
+  function calculatorResults(raw: string): SearchResult[] {
+    const calculation = fakeCalculate(raw.normalize("NFC"));
+    if (calculation === null) return [];
+    return [
+      {
+        id: `calc:${calculation.result}`,
+        title: calculation.title,
+        subtitle: raw.normalize("NFC").trim(),
+        kind: "calculator",
         icon: null,
         revealable: false,
         argument: null,
@@ -1326,6 +1351,13 @@ export function createFakeBridge(
           ];
           ran = [...ran, result.id];
         }
+        hidden += 1;
+        return null;
+      }
+      if (result.kind === "calculator") {
+        if (argument !== null) throw invalid("This result takes no argument.");
+        // Copied, never pasted, and not counted for ranking, as in the core.
+        textsCopied = [...textsCopied, result.id.slice("calc:".length)];
         hidden += 1;
         return null;
       }

@@ -531,6 +531,19 @@ impl ClipboardHistory {
         Ok(())
     }
 
+    /// Puts new text on the clipboard (a calculation's result). Unlike
+    /// `copy`, the watcher records it like any other copy, so it shows up
+    /// in the history (unless recording is paused).
+    pub fn write_text(&self, text: &str) -> Result<(), HistoryError> {
+        self.system
+            .write(&ClipContent::Text(text.to_owned()))
+            .map(|_| ())
+            .map_err(|error| {
+                log::error!("The clipboard could not be written: {error}");
+                HistoryError::Write
+            })
+    }
+
     pub fn delete(&self, id: &str) -> Result<(), HistoryError> {
         let row = self.issued_id(id)?;
         let removed = self
@@ -845,6 +858,17 @@ mod tests {
         assert_eq!(*lock(&system.reads), reads);
         assert_eq!(texts(&history), ["older", "newer"]);
         assert_eq!(history.list("").unwrap().len(), 2);
+    }
+
+    #[test]
+    fn written_text_is_recorded_like_any_copy() {
+        let (system, history) = history(ClipboardSettings::default());
+        history.write_text("521570").unwrap();
+        assert_eq!(*lock(&system.written), [ClipContent::Text("521570".into())]);
+        history.tick(2);
+        assert_eq!(texts(&history), ["521570"]);
+        *lock(&system.fail_write) = true;
+        assert_eq!(history.write_text("1"), Err(HistoryError::Write));
     }
 
     #[test]

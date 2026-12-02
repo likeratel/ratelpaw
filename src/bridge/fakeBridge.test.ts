@@ -607,6 +607,31 @@ describe("fake window commands", () => {
   });
 });
 
+describe("fake calculator row", () => {
+  it("comes first and copies the plain result without counting it", async () => {
+    const bridge = createFakeBridge();
+    const { results } = await find(bridge, "770000-173430-75000", "en");
+    expect(results[0]).toEqual({
+      id: "calc:521570",
+      title: "521,570",
+      subtitle: "770000-173430-75000",
+      kind: "calculator",
+      icon: null,
+      revealable: false,
+      argument: null,
+    });
+    await bridge.runResult("calc:521570");
+    const after = bridge.controls.snapshot();
+    expect(after.textsCopied).toEqual(["521570"]);
+    expect(after.ran).toEqual([]);
+    expect(after.hidden).toBe(1);
+    const lone = await find(bridge, "770000", "en");
+    expect(lone.results.some((result) => result.kind === "calculator")).toBe(
+      false,
+    );
+  });
+});
+
 describe("fake translation and settings panes", () => {
   it("offers one translation row by keyword and opens the chosen site", async () => {
     const bridge = createFakeBridge();

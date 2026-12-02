@@ -21,6 +21,7 @@
 pub mod action;
 pub mod apps;
 pub mod builtin;
+pub mod calculator;
 pub mod files;
 pub mod hangul;
 pub mod icons;
@@ -179,6 +180,8 @@ pub enum ResultKind {
     Setting,
     /// The typed text on a translation site (`translate`).
     Translate,
+    /// The result of the arithmetic typed (`calculator`).
+    Calculator,
     /// A web search with the typed query (`web`), listed after every
     /// other kind.
     Web,
@@ -759,6 +762,8 @@ fn leads(match_score: Score, result: &SearchResult) -> bool {
         }
         // Named by its keyword (`tr hello`), like a filled-in quicklink.
         ResultKind::Translate => true,
+        // Arithmetic is not a name: what was typed asks for its result.
+        ResultKind::Calculator => true,
         _ => match_score >= EXACT_LEAD_SCORE,
     }
 }
@@ -1365,6 +1370,41 @@ mod tests {
         assert!(registry.record_use("app:Trello"));
         let usage = registry.usage();
         assert!(usage.boost(&found[0], usage::now_seconds()) == 0);
+    }
+
+    #[tokio::test]
+    async fn a_calculation_comes_first_and_is_never_counted() {
+        // Even above an exact title the user runs all the time, and with
+        // an app leading.
+        let registry = registry_with_usage(
+            vec![
+                kinded("app", vec![("1+1", ResultKind::App, matcher::EXACT)]),
+                kinded(
+                    "builtin",
+                    vec![("one", ResultKind::Command, matcher::EXACT)],
+                ),
+                Arc::new(calculator::Calculator),
+                Arc::new(Trailing),
+            ],
+            &[
+                "app:1+1",
+                "app:1+1",
+                "app:1+1",
+                "builtin:one",
+                "builtin:one",
+            ],
+        );
+        let found = ids(&registry, "1+1").await;
+        assert_eq!(found, ["calc:2", "app:1+1", "builtin:one", "web:search"]);
+        assert_eq!(registry.resolve("calc:2"), Ok(Action::CopyText("2".into())));
+        assert!(!registry.record_use("calc:2"));
+        let usage = registry.usage();
+        assert_eq!(usage.boost("calc:2", usage::now_seconds()), 0);
+        // A lone number is no calculation.
+        assert!(!ids(&registry, "770000")
+            .await
+            .iter()
+            .any(|id| id.starts_with("calc:")));
     }
 
     #[tokio::test]

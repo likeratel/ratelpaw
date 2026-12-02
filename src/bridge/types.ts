@@ -27,6 +27,7 @@ export const RESULT_KINDS = [
   "quicklink",
   "setting",
   "translate",
+  "calculator",
   "web",
 ] as const;
 /** `Settings.translator`: the site `tr <text>` opens. */

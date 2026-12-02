@@ -1,5 +1,6 @@
 import {
   AppWindow,
+  Calculator,
   FileCode,
   FileText,
   Globe,
@@ -24,6 +25,7 @@ const KIND_ICONS: Readonly<Record<ResultKind, LucideIcon>> = {
   quicklink: Link,
   setting: Settings2,
   translate: Languages,
+  calculator: Calculator,
   web: Globe,
 };
 
@@ -35,6 +37,7 @@ const KIND_LABELS: Readonly<Record<ResultKind, MessageKey>> = {
   quicklink: "panel.kind.quicklink",
   setting: "panel.kind.setting",
   translate: "panel.kind.translate",
+  calculator: "panel.kind.calculator",
   web: "panel.kind.web",
 };
 
@@ -46,6 +49,7 @@ const KIND_SECTIONS: Readonly<Record<ResultKind, MessageKey>> = {
   quicklink: "panel.section.quicklink",
   setting: "panel.section.setting",
   translate: "panel.section.translate",
+  calculator: "panel.section.calculator",
   web: "panel.section.web",
 };
 

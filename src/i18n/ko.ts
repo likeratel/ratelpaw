@@ -32,6 +32,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.kind.web": "웹",
   "panel.kind.setting": "설정",
   "panel.kind.translate": "번역",
+  "panel.kind.calculator": "계산",
   "panel.section.web": "웹 검색",
   "panel.section.app": "앱",
   "panel.section.file": "파일",
@@ -41,6 +42,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.section.setting": "설정",
   "panel.section.settingMac": "시스템 설정",
   "panel.section.translate": "번역",
+  "panel.section.calculator": "계산기",
   "panel.noLocal":
     "이 컴퓨터에서 찾은 항목이 없습니다. 아래에서 웹을 검색해 보세요.",
   "panel.hint.quickRun": "바로 실행",

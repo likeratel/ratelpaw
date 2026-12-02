@@ -121,6 +121,10 @@ Whatever you type, the last rows of the panel offer to search the web for it: fi
 
 Type `tr` or `번역`, a space and some text (`tr good morning`, `번역 안녕하세요`): one row offers to translate it on Google Translate (or Papago or DeepL, chosen in Settings), in your default browser. Korean text goes into English, anything else into Korean. Nothing is sent until you run the row, and the text is not kept for ranking. `ㅅㄱ` (`tr` typed with the Korean layout on) works too. If one of your quicklinks with `{query}` uses `tr` or `번역` as its keyword, that keyword stays yours: it opens your quicklink and no translation row is offered for it (`ㅅㄱ` still translates).
 
+### Calculator
+
+Type arithmetic (`770000-173430-75000`) and the first row shows the result (`521,570`) under the heading Calculator; **↩** copies it without commas (`521570`) and closes the panel, so you paste it yourself. `+ - * /` (also `×` `÷`), `%` (remainder), `^` (power: `-2^2` is -4), parentheses, decimals and numbers with commas (`1,000`) work. A lone number, a division by zero or a value beyond ±9,007,199,254,740,991 offers no row. Results have at most 10 decimal places, and fewer when the result, or a number added, subtracted or taken a remainder of, is large, so that no more than about 15 digits are shown (`33000000/1.1` → `30,000,000`, `10000000.1-9999999.9` → `0.2`), and the expression is not kept for ranking.
+
 ### System
 
 - **Start screen saver** (type `sc`, `screen saver` or `화면 보호기`): the panel closes, the app you were using comes back to the front, and the screen saver starts half a second later, so releasing **↩** does not end it. macOS: the screen saver chosen in System Settings. Windows: the one set in Windows' screen saver settings; if none is set, the panel stays open and says so.

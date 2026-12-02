@@ -38,6 +38,7 @@ use crate::{
     launcher::{
         apps::{AppIndex, Apps},
         builtin::BuiltinCommands,
+        calculator::Calculator,
         files::Files,
         icons::{self, IconCache},
         quicklinks::Quicklinks,
@@ -206,9 +207,9 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The result providers: built-in commands, window commands, apps, script
-/// commands, quicklinks, files and (after all of them) web search. The
-/// script, quicklink and web search providers are also managed on their
-/// own, so saving settings can update them.
+/// commands, quicklinks, translation, the calculator, files and (after all
+/// of them) web search. The script, quicklink and web search providers are
+/// also managed on their own, so saving settings can update them.
 fn build_launcher(
     app: &App,
     settings: &Settings,
@@ -247,6 +248,7 @@ fn build_launcher(
         Arc::clone(&script_provider) as Arc<dyn Provider>,
         Arc::clone(&quicklinks) as Arc<dyn Provider>,
         Arc::clone(&translate) as Arc<dyn Provider>,
+        Arc::new(Calculator),
     ];
     app.manage(script_provider);
     app.manage(quicklinks);

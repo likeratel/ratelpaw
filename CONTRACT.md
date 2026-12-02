@@ -113,6 +113,7 @@ type ResultKind =
   | "quicklink"
   | "setting"
   | "translate"
+  | "calculator"
   | "web";
 type Translator = "google" | "papago" | "deepl";
 type SearchEngine =
@@ -376,7 +377,7 @@ Error codes: `invalid_settings` (also malformed or duplicate shortcuts), `invali
 `unknown_result`, `shortcut_unavailable`, `settings_save_failed`, `autostart_failed`, `window_failed`,
 `open_failed` (the OS refused to open or reveal an item, or it no longer exists),
 `clipboard_unavailable` (the history database could not be opened at launch), `clipboard_failed`
-(reading or changing the history, or writing the clipboard failed), `accessibility_required` (macOS: a window command
+(reading or changing the history, or writing the clipboard failed, also for a calculator row), `accessibility_required` (macOS: a window command
 needs the Accessibility permission; by the time the UI gets it, the core has hidden the panel and
 opened the Accessibility notice, so the UI shows nothing of its own), `window_command_failed` (the window could not be arranged; the
 message says why), `window_missed` (a window command failed after the panel had closed for it and
@@ -497,7 +498,7 @@ complete, is ignored.
 ### Searching
 
 - `SearchRequest.scope` picks the providers: `"apps"` asks every provider but files (built-in
-  commands, window commands, apps, settings panes, scripts, quicklinks, translation, web search), `"files"` only files (see
+  commands, window commands, apps, settings panes, scripts, quicklinks, translation, calculator, web search), `"files"` only files (see
   _Files_). Everything below holds for both; file mode simply has no other rows, no web search
   items and no leading group. Only file search answers late, so only `"files"` answers are ever
   incomplete. Both scopes share the `sequence` count and the remembered ids.
@@ -517,8 +518,8 @@ complete, is ignored.
   their kind. Among them, when an app matches at least the start of its name or of a word in it
   (word prefix or better, also when typed with the other keyboard layout; usage does not count toward this), a leading group comes before the
   rest: those apps, any row whose title or keyword is exactly what was typed (in either layout), a quicklink
-  filled in by its keyword (`g rust`, see _Quicklinks_) and the translation row (`tr hello`, see
-  _Translation_); the user named the last three. Inside the
+  filled in by its keyword (`g rust`, see _Quicklinks_), the translation row (`tr hello`, see
+  _Translation_) and the calculator row (see _Calculator_); the user named the last four. Inside the
   group, and among the rest, the order of score and usage stays. An app that only matches inside
   a word or by scattered letters (`quit` in QuickTime Player) is ranked with the other rows by
   score. So `sc` puts Screenshot above the screen saver command, `quit` keeps Quit RatelPaw (its
@@ -526,8 +527,8 @@ complete, is ignored.
   then rows that merely start with the text, and many apps matching one letter never push out a
   command that matches better. An empty query finds no app, so the list of built-in commands is
   unchanged.
-- A run counts for ranking under its result id, except the translation row's (its key comes from
-  the typed text, which must not end up in `usage.json`).
+- A run counts for ranking under its result id, except the translation and calculator rows' (their
+  keys come from the typed text, which must not end up in `usage.json`).
 - Web search items (provider `web`) are not ranked: they follow every other row, in their own
   order, and get no usage boost. The other rows are cut so that the answer stays at 50 in all.
 - Every provider runs at once on its own thread with a time budget. A provider that misses it is left
@@ -937,6 +938,45 @@ filled in by its keyword (see _Searching_), and running it is not counted for ra
   (compared like quicklink keywords), no translation row is offered and the quicklink, filled in by its keyword, is the one that runs. A
   quicklink without `{query}` does not take a keyword this way. Quicklink keywords are matched
   without layout conversion, so a link named `tr` does not take `ㅅㄱ`, which still translates.
+
+## Calculator (provider `calc`)
+
+Arithmetic typed in the launcher offers one row, kind `calculator`, under the heading "Calculator" /
+"계산기": title the result with commas between groups of three digits (`521,570`), subtitle the
+query as typed (trimmed, e.g. `770000-173430-75000`). Its score is above an exact title with the
+largest usage boost, and it joins the leading group (see _Searching_), so it comes first.
+
+- Understood: `+`, `-`, `*` or `×`, `/` or `÷`, `%` (remainder, with the sign of the dividend; exact
+  for whole numbers, while with decimals it can show binary floating-point error: `1%0.1` → `0.1`), `^`
+  (power, right-associative and binding tighter than a sign: `-2^2` is -4, `2^3^2` is 512),
+  parentheses, a leading `-` or `+` (also after an operator: `2*-3`), decimals (`.5`, `1.25`, not
+  `1.`) and whitespace anywhere. A number may group its whole part with commas: one to three digits
+  not starting with 0, then groups of exactly three (`1,000`, `12,345,678.5`); any other comma (`1,00`,
+  `0,123`, `1, 000`) means no row. `x` is not a multiplication sign (it would take app names), and
+  there is no implicit multiplication (`2(3)`).
+- No row for: a lone number without an operator between two operands (`770000`, `-5`, `(3)`),
+  anything incomplete or not understood, division or remainder by zero, a result that is not a
+  number, and any number typed, intermediate value or result beyond ±9,007,199,254,740,991 (2^53 −
+  1), past which `f64` no longer holds every whole number, so the digits shown could be wrong.
+- The result is rounded half away from zero to at most 10 decimal places: the places shown are
+  `min(10, 15 − digits of the whole part of the largest magnitude)`, and none once that whole part
+  has 15 digits or more. The magnitudes counted are the result and, for every addition, subtraction
+  and remainder (`%`), both operands and its result: these cancel leading digits. Numbers typed and
+  the results of `*`, `/` and `^` count only through those (multiplying and dividing keep the
+  relative error). `f64` holds about 15
+  significant digits, so its error would show past them, also in a small difference of large numbers
+  (`33000000/1.1` → `30000000`, `1234567.89*12` → `14814814.68`, `10000000.1-9999999.9` → `0.2`,
+  `8366819-8816033.7` → `-449214.7`, `10000000.1%1` → `0.1`, `173430/770000` → `0.2252337662`,
+  `1/3` → `0.3333333333`, `1/2048` → `0.0004882813`). Known limit: a small difference of large numbers
+  multiplied or divided by a large factor can still show an error in its last digits
+  (`(10000000.1-10000000)*1000` → `99.9999996`). Trailing zeros are dropped (`0.1+0.2` → `0.3`), and
+  `-0` is shown as `0`. No exponent notation.
+- The key is the plain result (`calc:521570`); the core checks it is digits with an optional `-` and
+  fraction before using it. Running the row puts the plain result (no commas) on the clipboard as
+  text and hides the panel, giving the previous app the focus back; nothing is pasted. Clipboard
+  history records it like any other copy (see _Recording_): not while recording is paused, and not
+  when an excluded app is in front when the watcher sees the change or was at the check before. The
+  run is not counted for ranking.
 
 ## Settings panes (provider `setting`)
 

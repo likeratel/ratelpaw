@@ -3,13 +3,14 @@
 //! place. Variants must use OS APIs or argument lists, never a shell command
 //! string.
 
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::{
     browsers::Browser,
-    error::{IpcError, IpcResult, OPEN_FAILED},
+    clipboard::ClipboardHistory,
+    error::{IpcError, IpcResult, CLIPBOARD_FAILED, OPEN_FAILED},
     panel::{self, FocusReturn, PanelMode},
     platform, quicklink,
     scripts::{self, ScriptCall, ScriptOutput},
@@ -57,6 +58,9 @@ pub enum Action {
     /// Starts the screen saver shortly after the panel hides (see
     /// `SCREEN_SAVER_DELAY`).
     StartScreenSaver,
+    /// Puts text on the clipboard (a calculation's result); nothing is
+    /// pasted, so the user pastes it wherever they want.
+    CopyText(String),
 }
 
 impl Action {
@@ -81,7 +85,8 @@ impl Action {
             | Self::ShowClipboardHistory
             | Self::ShowFileSearch
             | Self::Window(_)
-            | Self::Script(_) => FocusReturn::Restore,
+            | Self::Script(_)
+            | Self::CopyText(_) => FocusReturn::Restore,
         }
     }
 
@@ -194,6 +199,7 @@ pub async fn execute(app: &AppHandle, action: &Action) -> IpcResult<Option<Scrip
             start_screen_saver_later();
             Ok(())
         }
+        Action::CopyText(text) => copy_text(app, text).await,
         Action::Quicklink { name, .. } => {
             log::error!("Quicklink {name} was run without being bound to its query.");
             Err(IpcError::new(OPEN_FAILED, "The link could not be opened."))
@@ -249,6 +255,29 @@ async fn open_web_search(url: &str, browser: Option<&Browser>) -> IpcResult<()> 
     match browser.cloned() {
         Some(browser) => run_blocking(summary, move || platform::open_url_in(&url, &browser)).await,
         None => run_blocking(summary, move || platform::open_url(&url)).await,
+    }
+}
+
+/// Writes the clipboard through the clipboard history's system, off the
+/// async runtime. The history records it like any other copy.
+async fn copy_text(app: &AppHandle, text: &str) -> IpcResult<()> {
+    let history = Arc::clone(&app.state::<Arc<ClipboardHistory>>());
+    let text = text.to_owned();
+    let written = tauri::async_runtime::spawn_blocking(move || history.write_text(&text)).await;
+    match written {
+        Ok(Ok(())) => Ok(()),
+        // `write_text` logged the detail.
+        Ok(Err(_)) => Err(IpcError::new(
+            CLIPBOARD_FAILED,
+            "The result could not be copied.",
+        )),
+        Err(error) => {
+            log::error!("The result could not be copied: {error}");
+            Err(IpcError::new(
+                CLIPBOARD_FAILED,
+                "The result could not be copied.",
+            ))
+        }
     }
 }
 
@@ -395,6 +424,17 @@ mod tests {
     #[test]
     fn the_screen_saver_gives_the_focus_back_and_closes_the_panel() {
         let action = Action::StartScreenSaver;
+        assert_eq!(action.focus_after(), FocusReturn::Restore);
+        assert!(!action.keeps_panel_open());
+        assert!(!action.hides_panel_itself());
+        assert_eq!(action.reveal(), None);
+        assert_eq!(action.clone().bind(None), Ok(action.clone()));
+        assert!(action.bind(Some("x".into())).is_err());
+    }
+
+    #[test]
+    fn copying_text_gives_the_focus_back_and_closes_the_panel() {
+        let action = Action::CopyText("521570".into());
         assert_eq!(action.focus_after(), FocusReturn::Restore);
         assert!(!action.keeps_panel_open());
         assert!(!action.hides_panel_itself());
