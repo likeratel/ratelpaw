@@ -31,9 +31,9 @@ test("lists the built-in commands and filters as you type", async ({
   page,
 }) => {
   await expect(found(page)).toHaveText([
-    /Open ratelpaw settings/,
-    /Restart ratelpaw/,
-    /Quit ratelpaw/,
+    /Open RatelPaw settings/,
+    /Restart RatelPaw/,
+    /Quit RatelPaw/,
     /Clipboard history/,
     /Search files/,
     /Start screen saver/,
@@ -41,7 +41,7 @@ test("lists the built-in commands and filters as you type", async ({
   await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
 
   await page.keyboard.type("quit");
-  await expect(found(page)).toHaveText([/Quit ratelpaw/]);
+  await expect(found(page)).toHaveText([/Quit RatelPaw/]);
 
   // Nothing else matches: only the web search items are left.
   await page.keyboard.type("zzz");
@@ -126,7 +126,7 @@ test("shows a failure instead of pretending it ran", async ({ page }) => {
   );
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toContainText(
-    "Couldn't run “Open ratelpaw settings”.",
+    "Couldn't run “Open RatelPaw settings”.",
   );
   expect((await snapshot(page)).ran).toEqual([]);
   expect((await snapshot(page)).hidden).toBe(0);
@@ -152,7 +152,7 @@ test("updates results while Hangul is still being composed", async ({
     selectionEnd: 1,
   });
   await expect(page.getByRole("combobox")).toHaveValue("설");
-  await expect(found(page)).toHaveText([/Open ratelpaw settings/]);
+  await expect(found(page)).toHaveText([/Open RatelPaw settings/]);
   await cdp.send("Input.insertText", { text: "설정" });
   await expect(page.getByRole("combobox")).toHaveValue("설정");
   await expect(found(page)).toHaveCount(1);
@@ -169,7 +169,7 @@ test("Enter during Hangul composition runs once the syllable commits", async ({
     selectionStart: 1,
     selectionEnd: 1,
   });
-  await expect(found(page)).toHaveText([/Quit ratelpaw/]);
+  await expect(found(page)).toHaveText([/Quit RatelPaw/]);
   // Chrome flags the Enter that commits a syllable as composing.
   await pressPhysical(page, INPUT, {
     code: "Enter",
@@ -200,7 +200,7 @@ test("a quick-run key while a search is pending uses the new rows", async ({
   page,
 }) => {
   await page.evaluate(() => window.__ratelpawFake?.setSearchDelay(400));
-  await page.keyboard.type("ratelpaw 종료");
+  await page.keyboard.type("RatelPaw 종료");
   await page.keyboard.press("ControlOrMeta+Digit1");
   await expect
     .poll(async () => (await snapshot(page)).ran)
@@ -237,7 +237,7 @@ for (const order of ["before", "after"] as const) {
       selectionStart: 1,
       selectionEnd: 1,
     });
-    await expect(found(page)).toHaveText([/Quit ratelpaw/]);
+    await expect(found(page)).toHaveText([/Quit RatelPaw/]);
     // WebView2: the committing Enter comes once composing, once plain.
     await pressPhysical(page, INPUT, {
       code: "Enter",
@@ -267,7 +267,7 @@ test("Enter during a failed search, then more typing, runs nothing", async ({
   await page.keyboard.press("Enter");
   await page.evaluate(() => window.__ratelpawFake?.setSearchError(null));
   await page.keyboard.type("uit");
-  await expect(found(page)).toHaveText([/Quit ratelpaw/]);
+  await expect(found(page)).toHaveText([/Quit RatelPaw/]);
   await page.waitForTimeout(300);
   expect((await snapshot(page)).ran).toEqual([]);
 });
@@ -279,7 +279,7 @@ test("Enter while a search is pending, then more typing, runs nothing", async ({
   await page.keyboard.type("qu");
   await page.keyboard.press("Enter");
   await page.keyboard.type("it");
-  await expect(found(page)).toHaveText([/Quit ratelpaw/]);
+  await expect(found(page)).toHaveText([/Quit RatelPaw/]);
   await page.waitForTimeout(400);
   expect((await snapshot(page)).ran).toEqual([]);
 });

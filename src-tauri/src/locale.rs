@@ -52,14 +52,14 @@ pub enum Text {
 impl Text {
     pub fn get(self, locale: Locale) -> &'static str {
         match (self, locale) {
-            (Self::OpenPanel, Locale::En) => "Open ratelpaw",
-            (Self::OpenPanel, Locale::Ko) => "ratelpaw 열기",
+            (Self::OpenPanel, Locale::En) => "Open RatelPaw",
+            (Self::OpenPanel, Locale::Ko) => "RatelPaw 열기",
             (Self::Settings, Locale::En) => "Settings…",
             (Self::Settings, Locale::Ko) => "설정…",
-            (Self::Quit, Locale::En) => "Quit ratelpaw",
-            (Self::Quit, Locale::Ko) => "ratelpaw 종료",
-            (Self::SettingsTitle, Locale::En) => "ratelpaw settings",
-            (Self::SettingsTitle, Locale::Ko) => "ratelpaw 설정",
+            (Self::Quit, Locale::En) => "Quit RatelPaw",
+            (Self::Quit, Locale::Ko) => "RatelPaw 종료",
+            (Self::SettingsTitle, Locale::En) => "RatelPaw settings",
+            (Self::SettingsTitle, Locale::Ko) => "RatelPaw 설정",
             (Self::PermissionTitle, Locale::En) => "Accessibility permission",
             (Self::PermissionTitle, Locale::Ko) => "손쉬운 사용 권한",
             (Self::ChooseScriptFolder, Locale::En) => "Choose the script folder",

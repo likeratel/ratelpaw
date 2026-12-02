@@ -36,7 +36,7 @@ export interface FakeFile {
 export const FAKE_COMMANDS: readonly FakeBuiltinCommand[] = [
   {
     key: "open-settings",
-    titles: { en: "Open ratelpaw settings", ko: "ratelpaw 설정 열기" },
+    titles: { en: "Open RatelPaw settings", ko: "RatelPaw 설정 열기" },
     subtitles: {
       en: "Change shortcuts, clipboard, scripts and more",
       ko: "단축키, 클립보드, 스크립트 등 설정 바꾸기",
@@ -45,16 +45,16 @@ export const FAKE_COMMANDS: readonly FakeBuiltinCommand[] = [
   },
   {
     key: "restart",
-    titles: { en: "Restart ratelpaw", ko: "ratelpaw 다시 시작" },
+    titles: { en: "Restart RatelPaw", ko: "RatelPaw 다시 시작" },
     subtitles: { en: "Quit and start again", ko: "종료한 뒤 다시 실행" },
     keywords: ["restart", "reload", "재시작"],
   },
   {
     key: "quit",
-    titles: { en: "Quit ratelpaw", ko: "ratelpaw 종료" },
+    titles: { en: "Quit RatelPaw", ko: "RatelPaw 종료" },
     subtitles: {
-      en: "Stop ratelpaw until you open it again",
-      ko: "다시 열 때까지 ratelpaw 끄기",
+      en: "Stop RatelPaw until you open it again",
+      ko: "다시 열 때까지 RatelPaw 끄기",
     },
     keywords: ["quit", "exit", "종료"],
   },

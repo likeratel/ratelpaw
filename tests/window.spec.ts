@@ -174,7 +174,7 @@ test("a window shortcut without Accessibility opens the notice, not the panel", 
   await page.evaluate(() =>
     window.__ratelpawFake?.failWindowShortcut(
       "accessibility_required",
-      "ratelpaw needs the Accessibility permission to move windows.",
+      "RatelPaw needs the Accessibility permission to move windows.",
     ),
   );
   await expect
@@ -204,7 +204,7 @@ test("in clipboard history a window shortcut without Accessibility hands over to
   await page.evaluate(() =>
     window.__ratelpawFake?.emitWindowCommandFailed(
       "accessibility_required",
-      "ratelpaw needs the Accessibility permission to move windows.",
+      "RatelPaw needs the Accessibility permission to move windows.",
     ),
   );
   await expect

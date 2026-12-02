@@ -11,12 +11,12 @@ camelCase keys.
 | Label | URL | Purpose |
 | --- | --- | --- |
 | `panel` | `index.html?view=panel` | The search panel. 680×440 logical px, borderless, transparent (on macOS with the native `popover` vibrancy material behind the page, corner radius 14 px), always on top, not in the taskbar or window cycle. Created hidden at launch. Shown centred on the monitor under the cursor; on macOS it opens on the current Space, also over full-screen apps. |
-| `settings` | `index.html?view=settings` | Normal window, 820×640 (at least 680×480), created on demand. Titled "ratelpaw settings" / "ratelpaw 설정" by `Settings.language`, retitled when it is saved. |
+| `settings` | `index.html?view=settings` | Normal window, 820×640 (at least 680×480), created on demand. Titled "RatelPaw settings" / "RatelPaw 설정" by `Settings.language`, retitled when it is saved. |
 | `permission` | `index.html?view=permission` | The Accessibility notice (macOS): a normal window, 420×280, not resizable, centred, created on demand and given the focus. Titled "Accessibility permission" / "손쉬운 사용 권한" by `Settings.language`, retitled when it is saved. See _Accessibility notice_. |
 
 The app lives in the menu bar (macOS, no Dock icon) or the system tray (Windows). The tray menu has
-_Open ratelpaw_ (shows the panel), _Settings…_ and _Quit ratelpaw_ (Korean: _ratelpaw 열기_, _설정…_,
-_ratelpaw 종료_). Its language, the settings window's title and the titles of the core's file dialogs
+_Open RatelPaw_ (shows the panel), _Settings…_ and _Quit RatelPaw_ (Korean: _RatelPaw 열기_, _설정…_,
+_RatelPaw 종료_). Its language, the settings window's title and the titles of the core's file dialogs
 follow `Settings.language` like the UI, and change as soon as the settings are saved. For `"system"`
 it is the first of the system's preferred languages that is Korean or English, else English. A tag
 counts only as a whole language code: `ko`, `ko-KR` and `ko_KR` (any case) are Korean, `kok`
@@ -57,7 +57,7 @@ still work; macOS may give `fileSearch`'s default, ⌥⌘Space, to Finder's sear
   elsewhere) it hides and leaves the focus where it is.
 - `panel-shown` (`{ mode }`) is sent just before the panel appears; the UI then starts fresh in that
   mode: it clears the query, selects the first row and focuses the input. The `togglePanel` shortcut,
-  the tray's _Open ratelpaw_ and a second launch show the `launcher`; the `fileSearch` shortcut shows
+  the tray's _Open RatelPaw_ and a second launch show the `launcher`; the `fileSearch` shortcut shows
   `files`; the `clipboardHistory` shortcut shows `clipboard`.
 - Running the `builtin:clipboard-history` or `builtin:file-search` result sends
   `panel-mode-requested` (`{ mode: "clipboard" }` or `{ mode: "files" }`) and leaves the panel open.
@@ -521,8 +521,8 @@ complete, is ignored.
   _Translation_); the user named the last three. Inside the
   group, and among the rest, the order of score and usage stays. An app that only matches inside
   a word or by scattered letters (`quit` in QuickTime Player) is ranked with the other rows by
-  score. So `sc` puts Screenshot above the screen saver command, `quit` keeps Quit ratelpaw (its
-  keyword) first, `settings` lists Open ratelpaw settings (keyword) then System Settings (a word)
+  score. So `sc` puts Screenshot above the screen saver command, `quit` keeps Quit RatelPaw (its
+  keyword) first, `settings` lists Open RatelPaw settings (keyword) then System Settings (a word)
   then rows that merely start with the text, and many apps matching one letter never push out a
   command that matches better. An empty query finds no app, so the list of built-in commands is
   unchanged.
@@ -559,9 +559,9 @@ complete, is ignored.
 
 | Id | Title (en / ko) | Runs |
 | --- | --- | --- |
-| `builtin:open-settings` | Open ratelpaw settings / ratelpaw 설정 열기 | shows the settings window |
-| `builtin:restart` | Restart ratelpaw / ratelpaw 다시 시작 | restarts the app |
-| `builtin:quit` | Quit ratelpaw / ratelpaw 종료 | quits the app |
+| `builtin:open-settings` | Open RatelPaw settings / RatelPaw 설정 열기 | shows the settings window |
+| `builtin:restart` | Restart RatelPaw / RatelPaw 다시 시작 | restarts the app |
+| `builtin:quit` | Quit RatelPaw / RatelPaw 종료 | quits the app |
 | `builtin:clipboard-history` | Clipboard history / 클립보드 기록 | switches the panel to clipboard history (the panel stays open) |
 | `builtin:file-search` | Search files / 파일 검색 (subtitle "Find files by name" / "이름으로 파일 찾기"; keywords files, find, documents, 파일, 찾기, 문서) | switches the panel to file mode (the panel stays open); the way into file mode when the `fileSearch` shortcut is empty or unavailable |
 | `builtin:screen-saver` | Start screen saver / 화면 보호기 시작 | first checks that a screen saver exists (macOS: `ScreenSaverEngine.app`; Windows: `SCRNSAVE.EXE` under `HKCU\Control Panel\Desktop` or its policy key) and otherwise fails with `open_failed` while the panel stays open; then hides the panel giving the previous app the focus back, and starts the screen saver after 500 ms, so releasing Enter does not end it (macOS: `/usr/bin/open -a /System/Library/CoreServices/ScreenSaverEngine.app`; Windows: `WM_SYSCOMMAND` / `SC_SCREENSAVE` to the desktop window). A failure by then is only logged |
@@ -1247,7 +1247,7 @@ The `permission` window (macOS; the permission is never missing elsewhere). It f
 `Settings.language` (on `get_bootstrap` and every `settings-changed`, like the other pages) and the
 system's light or dark appearance, with the settings window's colours and buttons. It shows:
 
-- the title "Allow ratelpaw to move windows" / "ratelpaw가 창을 옮기도록 허용해 주세요";
+- the title "Allow RatelPaw to move windows" / "RatelPaw가 창을 옮기도록 허용해 주세요";
 - why: window shortcuts and commands move other apps' windows, which macOS allows only for apps
   turned on under Privacy & Security › Accessibility;
 - "Open System Settings" / "시스템 설정 열기" (focused; `open_accessibility_settings`);

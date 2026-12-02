@@ -1,8 +1,8 @@
 export const en = {
-  "app.name": "ratelpaw",
+  "app.name": "RatelPaw",
   "common.errorWithDetail": "{summary} {detail}",
 
-  "panel.label": "ratelpaw",
+  "panel.label": "RatelPaw",
   "panel.search": "Search",
   "panel.placeholder": "Search apps and commands…",
   "panel.filesMode": "Files",
@@ -51,11 +51,11 @@ export const en = {
   "panel.scriptMissed": "The last script didn't succeed: {detail}",
   "output.label": "Output of {title}",
 
-  "permission.title": "Allow ratelpaw to move windows",
+  "permission.title": "Allow RatelPaw to move windows",
   "permission.why":
     "Window shortcuts and commands move other apps' windows, which macOS allows only for apps turned on under Privacy & Security › Accessibility.",
   "permission.note":
-    "If ratelpaw is already on the list but still can't, remove it with − and add the ratelpaw app again with + (needed after installing a new build).",
+    "If RatelPaw is already on the list but still can't, remove it with − and add the RatelPaw app again with + (needed after installing a new build).",
   "permission.open": "Open System Settings",
   "permission.close": "Close",
   "permission.granted": "Allowed. You can move windows now.",
@@ -107,7 +107,7 @@ export const en = {
   "clipboard.deleteFailed": "Couldn't delete the item.",
   "clipboard.clearFailed": "Couldn't clear clipboard history.",
 
-  "settings.title": "ratelpaw settings",
+  "settings.title": "RatelPaw settings",
   "settings.loading": "Loading settings…",
   "settings.loadFailed": "Couldn't load settings.",
   "settings.unreadable":
@@ -119,7 +119,7 @@ export const en = {
   "settings.unsaved": "Unsaved changes",
 
   "settings.shortcuts": "Shortcuts",
-  "settings.shortcut.togglePanel": "Open ratelpaw",
+  "settings.shortcut.togglePanel": "Open RatelPaw",
   "settings.shortcut.disabled": "Disabled",
   "settings.shortcut.recording": "Press keys…",
   "settings.shortcut.clear": "Disable {name}",
@@ -127,9 +127,9 @@ export const en = {
     "Add Command, Control or Option/Alt to the key.",
   "settings.shortcut.unsupported": "That key can't be used in a shortcut.",
   "settings.shortcut.unavailable":
-    "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Open ratelpaw from the menu bar icon until this is fixed.",
+    "{shortcut} isn't working: another app is using it, so RatelPaw couldn't register it. Open RatelPaw from the menu bar icon until this is fixed.",
   "settings.shortcut.spotlight":
-    "Spotlight uses ⌘Space. To give it to ratelpaw, open System Settings › Keyboard › Keyboard Shortcuts › Spotlight, turn off “Show Spotlight search”, then press Save here.",
+    "Spotlight uses ⌘Space. To give it to RatelPaw, open System Settings › Keyboard › Keyboard Shortcuts › Spotlight, turn off “Show Spotlight search”, then press Save here.",
   "settings.shortcut.finderSearch":
     "Possibly Finder's search window shortcut, or another app. If it's Finder's, open System Settings › Keyboard › Keyboard Shortcuts › Spotlight, turn off “Show Finder search window”, then press Save here. Otherwise quit or reconfigure the app that uses it, or record a different shortcut.",
   "settings.shortcut.otherApp":
@@ -137,10 +137,10 @@ export const en = {
 
   "settings.shortcut.clipboardHistory": "Open clipboard history",
   "settings.shortcut.unavailableClipboard":
-    "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, open clipboard history with the “Clipboard history” command in the search panel.",
+    "{shortcut} isn't working: another app is using it, so RatelPaw couldn't register it. Until this is fixed, open clipboard history with the “Clipboard history” command in the search panel.",
   "settings.shortcut.fileSearch": "Search files",
   "settings.shortcut.unavailableFileSearch":
-    "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, search files with the “Search files” command in the search panel.",
+    "{shortcut} isn't working: another app is using it, so RatelPaw couldn't register it. Until this is fixed, search files with the “Search files” command in the search panel.",
   "settings.shortcut.windowLeftHalf": "Window: left half",
   "settings.shortcut.windowRightHalf": "Window: right half",
   "settings.shortcut.windowTopHalf": "Window: top half",
@@ -181,7 +181,7 @@ export const en = {
   "settings.shortcut.short.firstTwoThirds": "First two thirds",
   "settings.shortcut.short.lastTwoThirds": "Last two thirds",
   "settings.shortcut.unavailableWindow":
-    "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, use the window commands in the search panel.",
+    "{shortcut} isn't working: another app is using it, so RatelPaw couldn't register it. Until this is fixed, use the window commands in the search panel.",
   "settings.windowManagerRunning":
     "{app} is running; the window shortcuts may overlap.",
   "settings.clipboard": "Clipboard history",
@@ -224,14 +224,14 @@ export const en = {
   "settings.quicklinks.problem.full": "You can have up to 100 quicklinks.",
 
   "settings.general": "General",
-  "settings.launchAtLogin": "Open ratelpaw at login",
+  "settings.launchAtLogin": "Open RatelPaw at login",
   "settings.language": "Language",
   "settings.language.system": "System language",
   "settings.inputSource": "Input source when the panel opens",
   "settings.inputSource.none": "Don't change",
   "settings.inputSource.goneOption": "{id} (not available)",
   "settings.inputSource.gone":
-    "The input source you chose isn't available on this computer anymore, so ratelpaw leaves the input source alone. Choose another one or “Don't change”.",
+    "The input source you chose isn't available on this computer anymore, so RatelPaw leaves the input source alone. Choose another one or “Don't change”.",
   "settings.inputSource.loadFailed": "Couldn't list the input sources.",
   "settings.inputSource.empty":
     "There are no input sources to choose from on this computer.",

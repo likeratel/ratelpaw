@@ -141,7 +141,7 @@ pub fn run() {
     match result {
         Ok(app) => app.run(keep_running_without_windows),
         Err(error) => {
-            eprintln!("ratelpaw could not start: {error}");
+            eprintln!("RatelPaw could not start: {error}");
             std::process::exit(1);
         }
     }

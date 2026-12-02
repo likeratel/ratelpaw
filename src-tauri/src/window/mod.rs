@@ -103,7 +103,7 @@ impl WindowError {
     fn message(self) -> &'static str {
         match self {
             Self::NotPermitted => {
-                "ratelpaw needs the Accessibility permission to move windows."
+                "RatelPaw needs the Accessibility permission to move windows."
             }
             Self::NoWindow => "There is no window to arrange.",
             Self::FullScreen => "A full-screen window can't be arranged.",
@@ -396,7 +396,7 @@ fn needs_permission(error: &IpcError) -> bool {
 
 /// macOS refused although ratelpaw is trusted: typically a stale entry in
 /// the Accessibility list after a new build was installed.
-const REFUSED_WHILE_TRUSTED: &str = "macOS refused although ratelpaw is allowed under Accessibility. Remove ratelpaw from System Settings › Privacy & Security › Accessibility with − and add it again with +.";
+const REFUSED_WHILE_TRUSTED: &str = "macOS refused although RatelPaw is allowed under Accessibility. Remove RatelPaw from System Settings › Privacy & Security › Accessibility with − and add it again with +.";
 
 /// The Accessibility permission is missing: opens the notice that explains
 /// how to grant it, and hides the panel (the notice has the focus). Returns

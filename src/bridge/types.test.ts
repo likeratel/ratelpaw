@@ -188,7 +188,7 @@ describe("bridge schemas", () => {
   it("validates search results", () => {
     const result = {
       id: "builtin:quit",
-      title: "Quit ratelpaw",
+      title: "Quit RatelPaw",
       subtitle: null,
       kind: "command",
       icon: null,
@@ -243,7 +243,7 @@ describe("bridge schemas", () => {
   it("validates search responses and updates", () => {
     const row = {
       id: "builtin:quit",
-      title: "Quit ratelpaw",
+      title: "Quit RatelPaw",
       subtitle: null,
       kind: "command",
       icon: null,

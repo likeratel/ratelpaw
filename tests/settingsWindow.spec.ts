@@ -24,7 +24,7 @@ async function openSettings(
 ): Promise<void> {
   await page.goto(`/?view=settings${query}#${section}`);
   await expect(
-    page.getByRole("heading", { name: "ratelpaw settings" }),
+    page.getByRole("heading", { name: "RatelPaw settings" }),
   ).toBeVisible();
 }
 
@@ -81,11 +81,11 @@ test("a section is opened from the address and starts at its top", async ({
 
 test("unsaved changes stay while moving between sections", async ({ page }) => {
   await openSettings(page);
-  await page.getByLabel("Open ratelpaw at login").check();
+  await page.getByLabel("Open RatelPaw at login").check();
   await show(page, "Clipboard history");
   await page.getByLabel("Keep items for (days)").fill("12");
   await show(page, "General");
-  await expect(page.getByLabel("Open ratelpaw at login")).toBeChecked();
+  await expect(page.getByLabel("Open RatelPaw at login")).toBeChecked();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await save(page);
   expect((await snapshot(page)).settings).toMatchObject({
@@ -118,7 +118,7 @@ test("a shortcut the core refuses shows Shortcuts, focused", async ({
   page,
 }) => {
   await openSettings(page, "shortcuts");
-  const field = page.getByLabel("Open ratelpaw", { exact: true });
+  const field = page.getByLabel("Open RatelPaw", { exact: true });
   await field.click();
   await page.keyboard.press("ControlOrMeta+KeyQ");
   await show(page, "General");
@@ -297,7 +297,7 @@ test("Save waits for an app or quicklink typed but not added", async ({
   const mac = await isMac(page);
   const pending =
     "An excluded app or quicklink you typed hasn't been added yet. Before saving, add it or clear the fields; while editing a quicklink, finish or cancel the edit.";
-  await page.getByLabel("Open ratelpaw at login").check();
+  await page.getByLabel("Open RatelPaw at login").check();
 
   await show(page, "Clipboard history");
   const app = page.getByLabel(mac ? "Bundle ID" : "Program file name");

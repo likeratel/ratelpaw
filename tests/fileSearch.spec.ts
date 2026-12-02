@@ -102,7 +102,7 @@ test("the other mode's shortcut switches modes and clears the query", async ({
   );
   await expect(page.locator(INPUT)).toHaveValue("");
   await expect(page.locator(".panel-mode-chip")).toHaveCount(0);
-  await expect(found(page).first()).toContainText("Open ratelpaw settings");
+  await expect(found(page).first()).toContainText("Open RatelPaw settings");
   await expect(page.locator(INPUT)).toBeFocused();
   expect((await snapshot(page)).hidden).toBe(0);
 });
@@ -161,7 +161,7 @@ test("a mode switch drops an Enter queued in file mode", async ({ page }) => {
   const after = await snapshot(page);
   expect(after.ran).toEqual([]);
   expect(after.hidden).toBe(0);
-  await expect(found(page).first()).toContainText("Open ratelpaw settings");
+  await expect(found(page).first()).toContainText("Open RatelPaw settings");
 });
 
 test("an answer still on its way when the mode switches is not shown", async ({
@@ -175,7 +175,7 @@ test("an answer still on its way when the mode switches is not shown", async ({
   );
   await expect(page.locator(".panel-mode-chip")).toHaveCount(0);
   await page.evaluate(() => window.__ratelpawFake?.releaseSearches());
-  await expect(found(page).first()).toContainText("Open ratelpaw settings");
+  await expect(found(page).first()).toContainText("Open RatelPaw settings");
   await page.waitForTimeout(300);
   await expect(
     page.getByRole("option", { name: /Quarterly Report/ }),
@@ -227,11 +227,11 @@ test("opening always starts in the mode asked for", async ({ page }) => {
   await expect(page.getByRole("option").first()).toContainText(
     "Quarterly Report.pdf",
   );
-  // The tray's "Open ratelpaw" opens the launcher.
+  // The tray's "Open RatelPaw" opens the launcher.
   await page.evaluate(() => window.__ratelpawFake?.emitPanelShown("launcher"));
   await expect(page.locator(INPUT)).toHaveValue("");
   await expect(page.locator(".panel-mode-chip")).toHaveCount(0);
-  await expect(found(page).first()).toContainText("Open ratelpaw settings");
+  await expect(found(page).first()).toContainText("Open RatelPaw settings");
   await openFileSearch(page);
   await expect(page.locator(INPUT)).toHaveValue("");
   await expect(page.getByRole("status")).toHaveText("Type to search files.");

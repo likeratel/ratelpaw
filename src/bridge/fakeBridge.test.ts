@@ -61,10 +61,10 @@ describe("fake bridge", () => {
     const bridge = createFakeBridge();
     const { results } = await find(bridge, "설정", "en");
     expect(found(results).map((result) => result.title)).toEqual([
-      "Open ratelpaw settings",
+      "Open RatelPaw settings",
     ]);
     const korean = await find(bridge, "quit", "ko");
-    expect(korean.results[0].title).toBe("ratelpaw 종료");
+    expect(korean.results[0].title).toBe("RatelPaw 종료");
   });
 
   it("says what each built-in command does, in the UI's language", async () => {
@@ -80,7 +80,7 @@ describe("fake bridge", () => {
         "Change shortcuts, clipboard, scripts and more",
       ],
       ["builtin:restart", "Quit and start again"],
-      ["builtin:quit", "Stop ratelpaw until you open it again"],
+      ["builtin:quit", "Stop RatelPaw until you open it again"],
       ["builtin:clipboard-history", "Search what you copied"],
       ["builtin:file-search", "Find files by name"],
       ["builtin:screen-saver", "Show the screen saver now"],
@@ -88,7 +88,7 @@ describe("fake bridge", () => {
     expect(await subtitles("ko")).toEqual([
       ["builtin:open-settings", "단축키, 클립보드, 스크립트 등 설정 바꾸기"],
       ["builtin:restart", "종료한 뒤 다시 실행"],
-      ["builtin:quit", "다시 열 때까지 ratelpaw 끄기"],
+      ["builtin:quit", "다시 열 때까지 RatelPaw 끄기"],
       ["builtin:clipboard-history", "복사한 내용 검색"],
       ["builtin:file-search", "이름으로 파일 찾기"],
       ["builtin:screen-saver", "지금 화면 보호기 켜기"],
@@ -406,7 +406,7 @@ describe("fake ranking", () => {
     expect(ids[0]).toBe("app:/System/Applications/Utilities/Screenshot.app");
     expect(ids).toContain("builtin:screen-saver");
     // Without an app, a command named exactly comes first as before.
-    const quit = await find(bridge, "quit ratelpaw", "en");
+    const quit = await find(bridge, "quit RatelPaw", "en");
     expect(found(quit.results)[0].id).toBe("builtin:quit");
   });
 
@@ -533,11 +533,11 @@ describe("fake window commands", () => {
     });
     bridge.controls.failWindowShortcut(
       "accessibility_required",
-      "ratelpaw needs the Accessibility permission to move windows.",
+      "RatelPaw needs the Accessibility permission to move windows.",
     );
     bridge.controls.emitWindowCommandFailed(
       "accessibility_required",
-      "ratelpaw needs the Accessibility permission to move windows.",
+      "RatelPaw needs the Accessibility permission to move windows.",
     );
     expect(events).toEqual([]);
     const after = bridge.controls.snapshot();

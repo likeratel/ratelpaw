@@ -1,10 +1,10 @@
 import type { MessageKey } from "./en";
 
 export const ko: Readonly<Record<MessageKey, string>> = {
-  "app.name": "ratelpaw",
+  "app.name": "RatelPaw",
   "common.errorWithDetail": "{summary} {detail}",
 
-  "panel.label": "ratelpaw",
+  "panel.label": "RatelPaw",
   "panel.search": "검색",
   "panel.placeholder": "앱, 명령 검색…",
   "panel.filesMode": "파일",
@@ -54,11 +54,11 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.scriptMissed": "마지막 스크립트가 성공하지 못했습니다: {detail}",
   "output.label": "{title} 출력",
 
-  "permission.title": "ratelpaw가 창을 옮기도록 허용해 주세요",
+  "permission.title": "RatelPaw가 창을 옮기도록 허용해 주세요",
   "permission.why":
     "창 단축키와 창 명령은 다른 앱의 창을 옮깁니다. macOS는 개인정보 보호 및 보안 › 손쉬운 사용에서 켠 앱에만 이를 허용합니다.",
   "permission.note":
-    "ratelpaw가 이미 목록에 있는데도 안 되면 −로 지운 뒤 +로 ratelpaw 앱을 다시 추가하세요(새 빌드를 설치한 뒤에 필요합니다).",
+    "RatelPaw가 이미 목록에 있는데도 안 되면 −로 지운 뒤 +로 RatelPaw 앱을 다시 추가하세요(새 빌드를 설치한 뒤에 필요합니다).",
   "permission.open": "시스템 설정 열기",
   "permission.close": "닫기",
   "permission.granted": "허용되었습니다. 이제 창을 옮길 수 있습니다.",
@@ -111,7 +111,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "clipboard.deleteFailed": "항목을 삭제하지 못했습니다.",
   "clipboard.clearFailed": "클립보드 기록을 지우지 못했습니다.",
 
-  "settings.title": "ratelpaw 설정",
+  "settings.title": "RatelPaw 설정",
   "settings.loading": "설정을 불러오는 중…",
   "settings.loadFailed": "설정을 불러오지 못했습니다.",
   "settings.unreadable":
@@ -123,7 +123,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.unsaved": "저장하지 않은 변경 사항",
 
   "settings.shortcuts": "단축키",
-  "settings.shortcut.togglePanel": "ratelpaw 열기",
+  "settings.shortcut.togglePanel": "RatelPaw 열기",
   "settings.shortcut.disabled": "사용 안 함",
   "settings.shortcut.recording": "키를 누르세요…",
   "settings.shortcut.clear": "{name} 끄기",
@@ -131,9 +131,9 @@ export const ko: Readonly<Record<MessageKey, string>> = {
     "Command, Control 또는 Option/Alt를 함께 누르세요.",
   "settings.shortcut.unsupported": "이 키는 단축키로 쓸 수 없습니다.",
   "settings.shortcut.unavailable":
-    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 메뉴 막대 아이콘으로 ratelpaw를 여세요.",
+    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 RatelPaw가 등록하지 못했습니다. 해결할 때까지 메뉴 막대 아이콘으로 RatelPaw를 여세요.",
   "settings.shortcut.spotlight":
-    "⌘Space는 Spotlight가 사용합니다. ratelpaw에서 쓰려면 시스템 설정 › 키보드 › 키보드 단축키 › Spotlight에서 ‘Spotlight 검색 보기’를 끈 뒤 여기서 저장을 누르세요.",
+    "⌘Space는 Spotlight가 사용합니다. RatelPaw에서 쓰려면 시스템 설정 › 키보드 › 키보드 단축키 › Spotlight에서 ‘Spotlight 검색 보기’를 끈 뒤 여기서 저장을 누르세요.",
   "settings.shortcut.finderSearch":
     "Finder 검색 윈도우 단축키이거나 다른 앱이 사용 중일 수 있습니다. Finder 단축키라면 시스템 설정 › 키보드 › 키보드 단축키 › Spotlight에서 ‘Finder 검색 윈도우 보기’를 끈 뒤 여기서 저장을 누르세요. 그렇지 않다면 그 단축키를 쓰는 앱을 종료하거나 설정을 바꾸세요. 다른 단축키를 녹화해도 됩니다.",
   "settings.shortcut.otherApp":
@@ -141,10 +141,10 @@ export const ko: Readonly<Record<MessageKey, string>> = {
 
   "settings.shortcut.clipboardHistory": "클립보드 기록 열기",
   "settings.shortcut.unavailableClipboard":
-    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 ‘클립보드 기록’ 명령으로 여세요.",
+    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 RatelPaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 ‘클립보드 기록’ 명령으로 여세요.",
   "settings.shortcut.fileSearch": "파일 검색",
   "settings.shortcut.unavailableFileSearch":
-    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 ‘파일 검색’ 명령으로 파일을 찾으세요.",
+    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 RatelPaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 ‘파일 검색’ 명령으로 파일을 찾으세요.",
   "settings.shortcut.windowLeftHalf": "창: 왼쪽 절반",
   "settings.shortcut.windowRightHalf": "창: 오른쪽 절반",
   "settings.shortcut.windowTopHalf": "창: 위쪽 절반",
@@ -185,7 +185,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.shortcut.short.firstTwoThirds": "첫 2/3",
   "settings.shortcut.short.lastTwoThirds": "마지막 2/3",
   "settings.shortcut.unavailableWindow":
-    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 창 명령을 사용하세요.",
+    "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 RatelPaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 창 명령을 사용하세요.",
   "settings.windowManagerRunning":
     "실행 중인 창 관리 앱: {app}. 창 단축키가 겹칠 수 있습니다.",
   "settings.clipboard": "클립보드 기록",
@@ -227,7 +227,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.quicklinks.problem.full": "퀵링크는 100개까지 만들 수 있습니다.",
 
   "settings.general": "일반",
-  "settings.launchAtLogin": "로그인할 때 ratelpaw 열기",
+  "settings.launchAtLogin": "로그인할 때 RatelPaw 열기",
   "settings.language": "언어",
   "settings.language.system": "시스템 언어",
   "settings.inputSource": "패널을 열 때 입력 소스",

@@ -1140,7 +1140,7 @@ export function createFakeBridge(
       openPermissionNotice();
       throw new BridgeError(
         ACCESSIBILITY_REQUIRED_CODE,
-        "ratelpaw needs the Accessibility permission to move windows.",
+        "RatelPaw needs the Accessibility permission to move windows.",
       );
     }
     if (!previousApp)

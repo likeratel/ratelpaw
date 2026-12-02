@@ -10,7 +10,7 @@ use tauri::{
 use crate::{launcher::Locale, locale::Text, panel, settings_window, state::AppState, task};
 
 pub const TRAY_ID: &str = "ratelpaw-tray";
-const TOOLTIP: &str = "ratelpaw";
+const TOOLTIP: &str = "RatelPaw";
 const MENU_OPEN: &str = "open-panel";
 const MENU_SETTINGS: &str = "open-settings";
 const MENU_QUIT: &str = "quit";

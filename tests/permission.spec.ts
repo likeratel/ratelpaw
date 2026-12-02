@@ -5,18 +5,18 @@ import { snapshot } from "./helpers";
 async function openNotice(page: Page): Promise<void> {
   await page.goto("/?view=permission&fake-accessibility-denied");
   await expect(
-    page.getByRole("heading", { name: "Allow ratelpaw to move windows" }),
+    page.getByRole("heading", { name: "Allow RatelPaw to move windows" }),
   ).toBeVisible();
 }
 
-test("says why and how to allow ratelpaw to move windows", async ({ page }) => {
+test("says why and how to allow RatelPaw to move windows", async ({ page }) => {
   await openNotice(page);
   await expect(
     page.getByText(/Privacy & Security › Accessibility/),
   ).toBeVisible();
   await expect(
     page.getByText(
-      "If ratelpaw is already on the list but still can't, remove it with − and add the ratelpaw app again with + (needed after installing a new build).",
+      "If RatelPaw is already on the list but still can't, remove it with − and add the RatelPaw app again with + (needed after installing a new build).",
     ),
   ).toBeVisible();
   const open = page.getByRole("button", { name: "Open System Settings" });
@@ -76,7 +76,7 @@ test("follows the app's language", async ({ page }) => {
   await page.evaluate(() => window.__ratelpawFake?.setLanguage("ko"));
   await expect(
     page.getByRole("heading", {
-      name: "ratelpaw가 창을 옮기도록 허용해 주세요",
+      name: "RatelPaw가 창을 옮기도록 허용해 주세요",
     }),
   ).toBeVisible();
   await expect(

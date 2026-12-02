@@ -4,7 +4,7 @@ import { found, isMac, openPanel, snapshot } from "./helpers";
 async function openSettings(page: Page, query = ""): Promise<void> {
   await page.goto(`/?view=settings${query}#general`);
   await expect(
-    page.getByRole("heading", { name: "ratelpaw settings" }),
+    page.getByRole("heading", { name: "RatelPaw settings" }),
   ).toBeVisible();
 }
 
@@ -24,14 +24,14 @@ test("the settings window switches language as soon as it is saved", async ({
   await expect(language).toHaveValue("ko");
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "ratelpaw settings" }),
+    page.getByRole("heading", { name: "RatelPaw settings" }),
   ).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.getByRole("button", { name: "Save" }).click();
 
   await expect(page.getByText("설정을 저장했습니다.")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "ratelpaw 설정" }),
+    page.getByRole("heading", { name: "RatelPaw 설정" }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { level: 2 }).first()).toHaveText(
     "일반",
@@ -50,7 +50,7 @@ test("the settings window switches language as soon as it is saved", async ({
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "ratelpaw settings" }),
+    page.getByRole("heading", { name: "RatelPaw settings" }),
   ).toBeVisible();
 });
 
@@ -63,14 +63,14 @@ test("the panel follows a language saved in the settings window", async ({
     "placeholder",
     "Search apps and commands…",
   );
-  await expect(found(page).first()).toContainText("Open ratelpaw settings");
+  await expect(found(page).first()).toContainText("Open RatelPaw settings");
 
   await page.evaluate(() => window.__ratelpawFake?.setLanguage("ko"));
   await expect(input).toHaveAttribute("placeholder", "앱, 명령 검색…");
   await expect(page.locator("html")).toHaveAttribute("lang", "ko");
   // The next opening searches in Korean, so built-in titles are Korean.
   await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
-  await expect(found(page).first()).toContainText("ratelpaw 설정 열기");
+  await expect(found(page).first()).toContainText("RatelPaw 설정 열기");
 });
 
 test("the input source for the panel is chosen from this computer's", async ({

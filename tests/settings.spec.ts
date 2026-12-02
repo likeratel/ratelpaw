@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { isMac, pressPhysical, snapshot } from "./helpers";
 
-const FIELD_LABEL = "Open ratelpaw";
+const FIELD_LABEL = "Open RatelPaw";
 /** The panel shortcut's field (the first; clipboard history's follows). */
 const FIELD = "input[data-accelerator] >> nth=0";
 
@@ -12,7 +12,7 @@ async function openSettings(
 ): Promise<void> {
   await page.goto(`/?view=settings${query}#${section}`);
   await expect(
-    page.getByRole("heading", { name: "ratelpaw settings" }),
+    page.getByRole("heading", { name: "RatelPaw settings" }),
   ).toBeVisible();
 }
 
@@ -36,7 +36,7 @@ test("records a shortcut and saves the settings", async ({ page }) => {
   await expect(field).toHaveAttribute("data-accelerator", "Alt+Shift+K");
 
   await page.getByRole("link", { name: "General" }).click();
-  await page.getByLabel("Open ratelpaw at login").check();
+  await page.getByLabel("Open RatelPaw at login").check();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
@@ -225,7 +225,7 @@ test("a pause from the panel survives saving other unsaved edits", async ({
   page,
 }) => {
   await openSettings(page, "", "general");
-  await page.getByLabel("Open ratelpaw at login").check();
+  await page.getByLabel("Open RatelPaw at login").check();
   await page.getByRole("link", { name: "Clipboard history" }).click();
   await expect(page.getByLabel("Record clipboard history")).toBeChecked();
   await page.evaluate(() =>
@@ -234,7 +234,7 @@ test("a pause from the panel survives saving other unsaved edits", async ({
   // The untouched checkbox follows the pause; the edit stays.
   await expect(page.getByLabel("Record clipboard history")).not.toBeChecked();
   await page.getByRole("link", { name: "General" }).click();
-  await expect(page.getByLabel("Open ratelpaw at login")).toBeChecked();
+  await expect(page.getByLabel("Open RatelPaw at login")).toBeChecked();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
   const saved = (await snapshot(page)).settings;

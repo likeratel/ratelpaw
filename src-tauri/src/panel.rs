@@ -26,7 +26,7 @@ pub const PANEL_MODE_REQUESTED: &str = "panel-mode-requested";
 /// Late results for a query are ready; the panel searches it again.
 pub const SEARCH_UPDATED: &str = "search-updated";
 const PANEL_URL: &str = "index.html?view=panel";
-const PANEL_TITLE: &str = "ratelpaw";
+const PANEL_TITLE: &str = "RatelPaw";
 /// Logical pixels; the UI is laid out for this size.
 pub const PANEL_WIDTH: f64 = 680.0;
 pub const PANEL_HEIGHT: f64 = 440.0;

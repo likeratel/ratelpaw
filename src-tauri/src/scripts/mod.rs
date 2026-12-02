@@ -521,24 +521,24 @@ pub fn refusal_message(error: &RunError, title: &str) -> String {
             format!("“{title}” is no longer in the script folder.")
         }
         RunError::Refused(Refusal::NotAFile) => {
-            format!("“{title}” is not a file ratelpaw can run.")
+            format!("“{title}” is not a file RatelPaw can run.")
         }
         RunError::Refused(Refusal::OutsideFolder) => format!(
-            "“{title}” links to a file outside the script folder, so ratelpaw won't run it."
+            "“{title}” links to a file outside the script folder, so RatelPaw won't run it."
         ),
-        RunError::Refused(Refusal::UnsafeFolder) if cfg!(windows) => "ratelpaw runs scripts only from a folder inside your user folder. Choose a script folder there.".into(),
-        RunError::Refused(Refusal::UnsafeFolder) => "The script folder, or a folder above it, can be changed by other users (or belongs to someone else), so ratelpaw won't run scripts from it. Remove write access for group and others (chmod go-w).".into(),
+        RunError::Refused(Refusal::UnsafeFolder) if cfg!(windows) => "RatelPaw runs scripts only from a folder inside your user folder. Choose a script folder there.".into(),
+        RunError::Refused(Refusal::UnsafeFolder) => "The script folder, or a folder above it, can be changed by other users (or belongs to someone else), so RatelPaw won't run scripts from it. Remove write access for group and others (chmod go-w).".into(),
         RunError::Refused(Refusal::UnsafeFile) => format!(
-            "“{title}” can be changed by other users (or belongs to someone else), so ratelpaw won't run it. Remove write access for group and others (chmod go-w)."
+            "“{title}” can be changed by other users (or belongs to someone else), so RatelPaw won't run it. Remove write access for group and others (chmod go-w)."
         ),
         RunError::Refused(Refusal::NotExecutable) => {
             format!("“{title}” isn't executable. Make it executable with chmod +x.")
         }
         RunError::Launch(LaunchError::Unsupported) => {
-            format!("ratelpaw can't run “{title}”: there is no program for this kind of file.")
+            format!("RatelPaw can't run “{title}”: there is no program for this kind of file.")
         }
         RunError::Launch(LaunchError::PathRefused) => format!(
-            "ratelpaw won't run “{title}”: batch files can't run safely from a path with %. Rename the folder or the file."
+            "RatelPaw won't run “{title}”: batch files can't run safely from a path with %. Rename the folder or the file."
         ),
         RunError::Launch(LaunchError::ArgumentRefused) => {
             "Batch files can't receive \" % ! ^ & | < > ( ) safely; remove them from the argument."

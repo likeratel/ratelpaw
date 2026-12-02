@@ -22,8 +22,8 @@ const COMMANDS: &[BuiltinCommand] = &[
     BuiltinCommand {
         key: "open-settings",
         action: Action::OpenSettings,
-        title_en: "Open ratelpaw settings",
-        title_ko: "ratelpaw 설정 열기",
+        title_en: "Open RatelPaw settings",
+        title_ko: "RatelPaw 설정 열기",
         subtitle_en: "Change shortcuts, clipboard, scripts and more",
         subtitle_ko: "단축키, 클립보드, 스크립트 등 설정 바꾸기",
         keywords: &[
@@ -38,8 +38,8 @@ const COMMANDS: &[BuiltinCommand] = &[
     BuiltinCommand {
         key: "restart",
         action: Action::Restart,
-        title_en: "Restart ratelpaw",
-        title_ko: "ratelpaw 다시 시작",
+        title_en: "Restart RatelPaw",
+        title_ko: "RatelPaw 다시 시작",
         subtitle_en: "Quit and start again",
         subtitle_ko: "종료한 뒤 다시 실행",
         keywords: &["restart", "reload", "재시작", "다시 시작"],
@@ -47,10 +47,10 @@ const COMMANDS: &[BuiltinCommand] = &[
     BuiltinCommand {
         key: "quit",
         action: Action::Quit,
-        title_en: "Quit ratelpaw",
-        title_ko: "ratelpaw 종료",
-        subtitle_en: "Stop ratelpaw until you open it again",
-        subtitle_ko: "다시 열 때까지 ratelpaw 끄기",
+        title_en: "Quit RatelPaw",
+        title_ko: "RatelPaw 종료",
+        subtitle_en: "Stop RatelPaw until you open it again",
+        subtitle_ko: "다시 열 때까지 RatelPaw 끄기",
         keywords: &["quit", "exit", "종료", "끝내기"],
     },
     BuiltinCommand {
@@ -217,16 +217,16 @@ mod tests {
     #[test]
     fn titles_follow_the_locale() {
         let found = BuiltinCommands.search(&Query::new("quit", Locale::Ko));
-        assert_eq!(found[0].title, "ratelpaw 종료");
+        assert_eq!(found[0].title, "RatelPaw 종료");
         assert_eq!(
             found[0].subtitle.as_deref(),
-            Some("다시 열 때까지 ratelpaw 끄기")
+            Some("다시 열 때까지 RatelPaw 끄기")
         );
         let found = BuiltinCommands.search(&Query::new("quit", Locale::En));
-        assert_eq!(found[0].title, "Quit ratelpaw");
+        assert_eq!(found[0].title, "Quit RatelPaw");
         assert_eq!(
             found[0].subtitle.as_deref(),
-            Some("Stop ratelpaw until you open it again")
+            Some("Stop RatelPaw until you open it again")
         );
     }
 

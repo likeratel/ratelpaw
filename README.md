@@ -53,13 +53,13 @@ The app is written to `src-tauri/target/release/bundle/macos/RatelPaw.app`. Move
 
 ## Quick start
 
-1. Open ratelpaw. An icon appears in the menu bar; there is no Dock icon.
+1. Open RatelPaw. An icon appears in the menu bar; there is no Dock icon.
 2. The panel's shortcut is **⌘Space**, which macOS gives to Spotlight. While Spotlight holds it, ratelpaw cannot register it and opens the settings window at launch, explaining how to turn Spotlight's shortcut off (System Settings › Keyboard › Keyboard Shortcuts › Spotlight). Do that and press **Save**, or record a different shortcut. Until then, open the panel from the menu bar icon.
 3. Type to search apps and commands, move with **↑ ↓**, press **↩** to open. **Esc** or clicking elsewhere hides the panel.
 4. Press **⌥⌘Space** to search files instead (the input is marked **Files**), or run the **Search files** command from the panel. macOS may give ⌥⌘Space to Finder's search window; if ratelpaw cannot register it, Settings explains how to turn Finder's shortcut off (System Settings › Keyboard › Keyboard Shortcuts › Spotlight › Show Finder search window) or record a different one, and the **Search files** command keeps working meanwhile. Pressing ⌘Space in file mode switches back to apps, and the other way round; pressing the same shortcut again hides the panel.
 5. Press **⌘⇧C** for clipboard history, and **⌥⌘←/→** to put the front window on a half of the screen. Clipboard history needs no permission; moving windows needs Accessibility ([Permissions](#permissions-macos)).
 
-The menu bar icon offers _Open ratelpaw_, _Settings…_ and _Quit ratelpaw_, in the language chosen in Settings.
+The menu bar icon offers _Open RatelPaw_, _Settings…_ and _Quit RatelPaw_, in the language chosen in Settings.
 
 ## Features
 
@@ -69,7 +69,7 @@ The menu bar icon offers _Open ratelpaw_, _Settings…_ and _Quit ratelpaw_, in 
 - **Files** in a mode of their own (**⌥⌘Space**, Windows **Alt+Shift+Space**, or the **Search files** command), so they never crowd the apps: the panel then lists files only, without web search items. Through Spotlight, from two characters on: your home folder's visible folders (not `~/Library`) and iCloud Drive. On Windows: files in Desktop, Documents and Downloads (four folder levels, 20,000 files).
 - **System settings panes** (about 40: Wi-Fi, Bluetooth, Displays, Sound, Keyboard, Privacy & Security…), by their English or Korean names or common words (`wifi`, `와이파이`, `monitor`, `해상도`). They open System Settings (Windows: Settings) at that page, never in a browser, and rank below apps that match well.
 - **Korean.** Initial consonants (`ㄱㅅㄱ` → 계산기), a syllable still being composed (`계사` → 계산기), and text typed with the other layout, both ways (`ㅊㅗㄱㅐㅡㄷ` → Chrome, `rPtksrl` → 계산기). Results update while a syllable is being composed.
-- **Ranking.** Apps whose name, or a word in it, starts with what you typed come first (`sc` puts Screenshot above the screen saver command), together with anything named exactly what you typed (`quit` keeps Quit ratelpaw on top), a quicklink you called by its keyword (`g rust`) and a translation (`tr hello`). Otherwise, and within each group, better matches first; among equally good matches, what you open often (the boost halves every two weeks without use).
+- **Ranking.** Apps whose name, or a word in it, starts with what you typed come first (`sc` puts Screenshot above the screen saver command), together with anything named exactly what you typed (`quit` keeps Quit RatelPaw on top), a quicklink you called by its keyword (`g rust`) and a translation (`tr hello`). Otherwise, and within each group, better matches first; among equally good matches, what you open often (the boost halves every two weeks without use).
 - **⌘↩** shows the selected app, file or script in Finder.
 
 ### Clipboard history
@@ -195,7 +195,7 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`. To go to the launcher, pre
 | --- | --- | --- |
 | Accessibility | Moving and resizing other apps' windows | Window shortcuts and commands open a small window explaining how to allow it; everything else works |
 
-- ratelpaw never asks on its own. A window shortcut or command without the permission closes the panel and opens a small **Allow ratelpaw to move windows** window with an **Open System Settings** button; it notices within a second when you turn ratelpaw on under System Settings › Privacy & Security › Accessibility, says so and closes itself. If ratelpaw is already on the list but still can't move windows (typical after installing a new build), remove it with − and add the ratelpaw app again with +.
+- ratelpaw never asks on its own. A window shortcut or command without the permission closes the panel and opens a small **Allow RatelPaw to move windows** window with an **Open System Settings** button; it notices within a second when you turn ratelpaw on under System Settings › Privacy & Security › Accessibility, says so and closes itself. If ratelpaw is already on the list but still can't move windows (typical after installing a new build), remove it with − and add the ratelpaw app again with +.
 - The permission is used only to move and resize windows. ratelpaw does not read keystrokes.
 - macOS ties the permission to the app's code signature, so a rebuilt local app may need it granted again.
 
