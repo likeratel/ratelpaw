@@ -1,7 +1,6 @@
-//! The system clipboard, the frontmost app and synthesized paste keys.
+//! The system clipboard and the frontmost app.
 //!
-//! Each backend exposes `system()` (a `ClipboardSystem`), `paste_permitted`,
-//! `request_paste_permission` and `synthesize_paste`.
+//! Each backend exposes `system()` (a `ClipboardSystem`).
 
 #[cfg(target_os = "macos")]
 mod macos;

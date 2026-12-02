@@ -23,7 +23,7 @@ test("window commands are found by typing, not listed empty", async ({
   await expect(found(page)).toContainText("Window management");
 
   await search(page, "window");
-  await expect(found(page)).toHaveCount(16);
+  await expect(found(page)).toHaveCount(17);
 });
 
 test("quarters and thirds are found and run like the halves", async ({
@@ -132,7 +132,9 @@ test("a failure after the user moved on is told at the next opening", async ({
 test("without Accessibility a window command hands over to the notice", async ({
   page,
 }) => {
-  await page.evaluate(() => window.__ratelpawFake?.setPasteAllowed(false));
+  await page.evaluate(() =>
+    window.__ratelpawFake?.setAccessibilityGranted(false),
+  );
   await search(page, "top half");
   await page.keyboard.press("Enter");
   // The core hid the panel and opened the Accessibility notice; the panel

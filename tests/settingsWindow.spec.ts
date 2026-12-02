@@ -1,11 +1,40 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import { isMac, snapshot } from "./helpers";
 
-async function openSettings(page: Page, query = ""): Promise<void> {
-  await page.goto(`/?view=settings${query}`);
+/** The version About shows: the app's, from package.json. */
+const { version } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+) as { version: string };
+
+const SECTION_TITLES = [
+  "General",
+  "Shortcuts",
+  "Clipboard history",
+  "Script commands",
+  "Quicklinks",
+  "Web search",
+  "About",
+];
+
+async function openSettings(
+  page: Page,
+  section = "general",
+  query = "",
+): Promise<void> {
+  await page.goto(`/?view=settings${query}#${section}`);
   await expect(
     page.getByRole("heading", { name: "ratelpaw settings" }),
   ).toBeVisible();
+}
+
+/** Follows a sidebar link. */
+async function show(page: Page, title: string): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Sections" })
+    .getByRole("link", { name: title, exact: true })
+    .click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(title);
 }
 
 async function save(page: Page): Promise<void> {
@@ -13,25 +42,141 @@ async function save(page: Page): Promise<void> {
   await expect(page.getByText("Settings saved.")).toBeVisible();
 }
 
-test("lists the sections in order, with links to each", async ({ page }) => {
+test("shows one section at a time, chosen in the sidebar", async ({ page }) => {
   await openSettings(page);
-  await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-    "General",
-    "Shortcuts",
-    "Clipboard history",
-    "Script commands",
-    "Quicklinks",
-    "Web search",
-    "About",
-  ]);
   const nav = page.getByRole("navigation", { name: "Sections" });
-  await expect(nav.getByRole("link")).toHaveCount(7);
-  await expect(page.getByText("Version 0.1.0")).toBeVisible();
+  await expect(nav.getByRole("link")).toHaveText(SECTION_TITLES);
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("General");
+  await expect(nav.getByRole("link", { name: "General" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  for (const title of [...SECTION_TITLES.slice(1), "General"]) {
+    await show(page, title);
+    await expect(nav.locator('a[aria-current="page"]')).toHaveText(title);
+  }
+  await show(page, "About");
+  await expect(page.getByText(`Version ${version}`)).toBeVisible();
   await expect(page.getByText(/MIT License/)).toBeVisible();
 });
 
-test("every shortcut can be reset to its default", async ({ page }) => {
+test("a section is opened from the address and starts at its top", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 820, height: 480 });
+  await openSettings(page, "shortcuts");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Shortcuts");
+  const content = page.locator(".settings-content");
+  await content.evaluate((element) => element.scrollTo({ top: 400 }));
+  await expect
+    .poll(() => content.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  await show(page, "Clipboard history");
+  await expect
+    .poll(() => content.evaluate((element) => element.scrollTop))
+    .toBe(0);
+  // The save bar stays in view below the scrolling content.
+  await expect(page.getByRole("button", { name: "Save" })).toBeInViewport();
+});
+
+test("unsaved changes stay while moving between sections", async ({ page }) => {
   await openSettings(page);
+  await page.getByLabel("Open ratelpaw at login").check();
+  await show(page, "Clipboard history");
+  await page.getByLabel("Keep items for (days)").fill("12");
+  await show(page, "General");
+  await expect(page.getByLabel("Open ratelpaw at login")).toBeChecked();
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await save(page);
+  expect((await snapshot(page)).settings).toMatchObject({
+    launchAtLogin: true,
+    clipboard: { maxDays: 12 },
+  });
+});
+
+test("Save refused for a field elsewhere shows that field's section", async ({
+  page,
+}) => {
+  await openSettings(page, "clipboard");
+  await page.getByLabel("Keep items for (days)").fill("0");
+  await show(page, "General");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(
+    "Clipboard history",
+  );
+  await expect(page.getByLabel("Keep items for (days)")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(page.getByLabel("Keep items for (days)")).toBeFocused();
+  await expect(
+    page.getByText("Fix the marked fields before saving."),
+  ).toBeVisible();
+});
+
+test("a shortcut the core refuses shows Shortcuts, focused", async ({
+  page,
+}) => {
+  await openSettings(page, "shortcuts");
+  const field = page.getByLabel("Open ratelpaw", { exact: true });
+  await field.click();
+  await page.keyboard.press("ControlOrMeta+KeyQ");
+  await show(page, "General");
+  await page.getByRole("button", { name: "Save" }).click();
+  const heading = page.getByRole("heading", { level: 2 });
+  await expect(heading).toHaveText("Shortcuts");
+  await expect(heading).toBeFocused();
+  await expect(page.getByRole("alert")).toContainText(
+    "already in use or not allowed",
+  );
+});
+
+test("opened at launch with a shortcut not working, it shows Shortcuts", async ({
+  page,
+}) => {
+  // As the core opens it: no section in the address.
+  await page.goto("/?view=settings&fake-unavailable=togglePanel");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Shortcuts");
+  await expect(page.locator("#toggle-panel-problem")).toBeVisible();
+  await expect(page.locator("#toggle-panel-problem")).toContainText(
+    "isn't working",
+  );
+  const nav = page.getByRole("navigation", { name: "Sections" });
+  await expect(
+    nav.getByRole("link", { name: "Shortcuts (needs attention)" }),
+  ).toBeVisible();
+
+  // Elsewhere, every section says so and links back.
+  await nav.getByRole("link", { name: "General", exact: true }).click();
+  await expect(page.getByText("A shortcut isn't working.")).toBeVisible();
+  await page.getByRole("link", { name: "Show shortcuts" }).click();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("Shortcuts");
+  await expect(page.getByText("A shortcut isn't working.")).toHaveCount(0);
+});
+
+test("a section in the address wins over the shortcut problem", async ({
+  page,
+}) => {
+  await openSettings(page, "about", "&fake-unavailable=togglePanel");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("About");
+  await expect(page.getByText("A shortcut isn't working.")).toBeVisible();
+});
+
+test("with every shortcut working the sidebar marks no problem", async ({
+  page,
+}) => {
+  await page.goto("/?view=settings");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText("General");
+  await expect(
+    page
+      .getByRole("navigation", { name: "Sections" })
+      .getByRole("link", { name: "Shortcuts", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".nav-problem")).toHaveCount(0);
+});
+
+test("every shortcut can be reset to its default", async ({ page }) => {
+  await openSettings(page, "shortcuts");
   const label = "Window: center";
   const field = page.getByLabel(label, { exact: true });
   const reset = page.getByRole("button", { name: /^Reset Window: center to / });
@@ -44,13 +189,40 @@ test("every shortcut can be reset to its default", async ({ page }) => {
   await expect(reset).toBeEnabled();
   await reset.click();
   await expect(field).toHaveAttribute("data-accelerator", initial ?? "");
-  await expect(page.getByLabel(/^Reset /)).toHaveCount(19);
+  await expect(page.getByLabel(/^Reset /)).toHaveCount(20);
+});
+
+test("shortcuts are grouped, with short labels and full names", async ({
+  page,
+}) => {
+  await openSettings(page, "shortcuts");
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+    "Search",
+    "Window – halves, maximize, center",
+    "Move to display",
+    "Quarters",
+    "Thirds",
+  ]);
+  const field = page.getByLabel("Window: bottom right quarter", {
+    exact: true,
+  });
+  await expect(field).toBeVisible();
+  const label = page.locator(`label[for="${await field.getAttribute("id")}"]`);
+  await expect(label).toHaveText("Bottom right");
+  // One line per row: the short label does not wrap.
+  const height = await label.evaluate(
+    (element) => element.getBoundingClientRect().height,
+  );
+  const line = await label.evaluate((element) =>
+    parseFloat(getComputedStyle(element).lineHeight),
+  );
+  expect(height).toBeLessThanOrEqual(line + 1);
 });
 
 test("retention must be a whole number in range before saving", async ({
   page,
 }) => {
-  await openSettings(page);
+  await openSettings(page, "clipboard");
   const days = page.getByLabel("Keep items for (days)");
   await days.fill("0");
   await expect(days).toHaveAttribute("aria-invalid", "true");
@@ -59,7 +231,7 @@ test("retention must be a whole number in range before saving", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(
-    page.getByText("Fix the fields marked above before saving."),
+    page.getByText("Fix the marked fields before saving."),
   ).toBeVisible();
   expect((await snapshot(page)).settings.clipboard.maxDays).toBe(30);
 
@@ -75,7 +247,7 @@ test("retention must be a whole number in range before saving", async ({
 test("excluded apps can be added, chosen, removed and reset", async ({
   page,
 }) => {
-  await openSettings(page);
+  await openSettings(page, "clipboard");
   const mac = await isMac(page);
   const list = page.getByRole("list", { name: /^Excluded apps \(\d+\)$/ });
   const input = page.getByLabel(mac ? "Bundle ID" : "Program file name");
@@ -127,13 +299,21 @@ test("Save waits for an app or quicklink typed but not added", async ({
     "An excluded app or quicklink you typed hasn't been added yet. Before saving, add it or clear the fields; while editing a quicklink, finish or cancel the edit.";
   await page.getByLabel("Open ratelpaw at login").check();
 
+  await show(page, "Clipboard history");
   const app = page.getByLabel(mac ? "Bundle ID" : "Program file name");
   await app.fill("com.example.Typed");
+  // Typed text stays while another section is shown, and still counts.
+  await show(page, "General");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(pending)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(
+    "Clipboard history",
+  );
+  await expect(app).toHaveValue("com.example.Typed");
   expect((await snapshot(page)).settings.launchAtLogin).toBe(false);
   await app.fill("");
 
+  await show(page, "Quicklinks");
   await page.getByLabel("Name", { exact: true }).fill("Docs");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(pending)).toBeVisible();
@@ -151,7 +331,7 @@ test("Save waits for an app or quicklink typed but not added", async ({
 });
 
 test("a failed app dialog says so", async ({ page }) => {
-  await openSettings(page);
+  await openSettings(page, "clipboard");
   await page.evaluate(() =>
     window.__ratelpawFake?.failNextChoice(
       "invalid_argument",
@@ -178,7 +358,7 @@ test("a failed app dialog says so", async ({ page }) => {
 test("clearing clipboard history asks first, in the window", async ({
   page,
 }) => {
-  await openSettings(page);
+  await openSettings(page, "clipboard");
   const clear = page.getByRole("button", { name: "Clear clipboard history…" });
   await clear.click();
   const cancel = page.getByRole("button", { name: "Cancel" });
@@ -208,7 +388,7 @@ test("clearing clipboard history asks first, in the window", async ({
 });
 
 test("the script folder is chosen, shown and reset", async ({ page }) => {
-  await openSettings(page);
+  await openSettings(page, "scripts");
   const mac = await isMac(page);
   const reveal = page.getByRole("button", {
     name: mac ? "Show in Finder" : "Show in Explorer",
@@ -244,6 +424,7 @@ test("says how many script files were left out past those named", async ({
 }) => {
   await openSettings(
     page,
+    "scripts",
     "&fake-scripts-left-out&fake-scripts-left-out-total=9",
   );
   await expect(
@@ -254,7 +435,7 @@ test("says how many script files were left out past those named", async ({
 });
 
 test("left-out file names cannot hide what they are", async ({ page }) => {
-  await openSettings(page, "&fake-scripts-left-out=tricky");
+  await openSettings(page, "scripts", "&fake-scripts-left-out=tricky");
   await expect(
     page.getByText(
       "2 files were left out: invoice\\u{202e}hs.txt (chmod go-w needed), two\\u{000a}lines.sh (links outside the folder).",
@@ -263,7 +444,7 @@ test("left-out file names cannot hide what they are", async ({ page }) => {
 });
 
 test("quicklinks can be edited and reordered", async ({ page }) => {
-  await openSettings(page);
+  await openSettings(page, "quicklinks");
   const rows = page
     .getByRole("list", { name: "Your quicklinks" })
     .getByRole("listitem");
@@ -311,7 +492,7 @@ test("quicklinks can be edited and reordered", async ({ page }) => {
 });
 
 test("Esc cancels editing a quicklink", async ({ page }) => {
-  await openSettings(page);
+  await openSettings(page, "quicklinks");
   await page.getByRole("button", { name: "Edit Google Search" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Changed");
   await page.keyboard.press("Escape");
@@ -322,106 +503,38 @@ test("Esc cancels editing a quicklink", async ({ page }) => {
   await expect(page.getByText("Unsaved changes")).toHaveCount(0);
 });
 
-for (const width of [420, 600]) {
-  test(`nothing overflows sideways at ${width} px`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 700 });
-    await openSettings(
-      page,
-      "&fake-unavailable=togglePanel&fake-window-manager=Rectangle&fake-scripts-left-out",
-    );
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-  });
-}
+const SECTION_IDS = [
+  "general",
+  "shortcuts",
+  "clipboard",
+  "scripts",
+  "quicklinks",
+  "web-search",
+  "about",
+];
 
-for (const width of [1280, 500]) {
-  test(`a sidebar link marks its own section at ${width} px`, async ({
+for (const [width, height] of [
+  [680, 480],
+  [820, 640],
+]) {
+  test(`no section overflows sideways at ${width}×${height}`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 700 });
-    await openSettings(page);
-    const nav = page.getByRole("navigation", { name: "Sections" });
-    const ids = [
-      "general",
-      "shortcuts",
-      "clipboard",
-      "scripts",
-      "quicklinks",
-      "web-search",
-      "about",
-      "general",
-    ];
-    for (const id of ids) {
-      await nav.locator(`a[href="#${id}"]`).click();
-      // After the jump has been seen by the scroll tracking.
-      await page.waitForTimeout(300);
-      await expect(nav.locator('a[aria-current="location"]')).toHaveAttribute(
-        "href",
-        `#${id}`,
+    await page.setViewportSize({ width, height });
+    for (const id of SECTION_IDS) {
+      await openSettings(
+        page,
+        id,
+        "&fake-unavailable=togglePanel&fake-window-manager=Rectangle&fake-scripts-left-out",
       );
+      const overflow = await page
+        .locator(".settings-content")
+        .evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(overflow, id).toBeLessThanOrEqual(0);
+      const windowOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth,
+      );
+      expect(windowOverflow, id).toBeLessThanOrEqual(0);
     }
   });
 }
-
-test("scrolling moves the current section in the sidebar", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 700 });
-  await openSettings(page);
-  const nav = page.getByRole("navigation", { name: "Sections" });
-  await page
-    .locator("#quicklinks")
-    .evaluate((section) =>
-      window.scrollTo(0, section.getBoundingClientRect().top + window.scrollY),
-    );
-  await expect(nav.locator('a[aria-current="location"]')).toHaveAttribute(
-    "href",
-    "#quicklinks",
-  );
-});
-
-/** The section the sidebar should mark: the first reaching the top band. */
-async function sectionAtTop(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const band = window.innerHeight * 0.35;
-    const sections = [...document.querySelectorAll("section[id]")];
-    const top = sections.find((section) => {
-      const rect = section.getBoundingClientRect();
-      return rect.top < band && rect.bottom > 1;
-    });
-    return `#${top?.id ?? ""}`;
-  });
-}
-
-test("after a link, a resize that moves its section follows the page", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 700 });
-  await openSettings(page);
-  const nav = page.getByRole("navigation", { name: "Sections" });
-  const current = nav.locator('a[aria-current="location"]');
-  await nav.getByRole("link", { name: "Script commands" }).click();
-  await page.waitForTimeout(300);
-  await expect(current).toHaveAttribute("href", "#scripts");
-  await page.setViewportSize({ width: 500, height: 700 });
-  await page.waitForTimeout(300);
-  const expected = await sectionAtTop(page);
-  expect(expected).not.toBe("#");
-  await expect(current).toHaveAttribute("href", expected);
-});
-
-test("after a link, scrolling releases its section", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 700 });
-  await openSettings(page);
-  const nav = page.getByRole("navigation", { name: "Sections" });
-  const current = nav.locator('a[aria-current="location"]');
-  await nav.getByRole("link", { name: "Shortcuts" }).click();
-  await page.waitForTimeout(300);
-  await expect(current).toHaveAttribute("href", "#shortcuts");
-  await page.mouse.move(800, 400);
-  await page.mouse.wheel(0, 1200);
-  await page.waitForTimeout(300);
-  const expected = await sectionAtTop(page);
-  expect(expected).not.toBe("#shortcuts");
-  await expect(current).toHaveAttribute("href", expected);
-});

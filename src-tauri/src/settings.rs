@@ -49,17 +49,17 @@ pub const DEFAULT_FILE_SEARCH: &str = "CmdOrCtrl+Alt+Space";
 pub const DEFAULT_FILE_SEARCH: &str = "Alt+Shift+Space";
 
 /// How many window management shortcuts there are.
-pub const WINDOW_SHORTCUT_COUNT: usize = 16;
+pub const WINDOW_SHORTCUT_COUNT: usize = 17;
 
 /// Window management shortcuts, in the order of the window actions in
-/// `ShortcutAction::ALL`: the halves, maximize, center, next display, then
-/// the quarters (top left, top right, bottom left, bottom right), the
-/// thirds (first, center, last) and two thirds (first, last).
+/// `ShortcutAction::ALL`: the halves, maximize, center, next and previous
+/// display, then the quarters (top left, top right, bottom left, bottom
+/// right), the thirds (first, center, last) and two thirds (first, last).
 ///
 /// macOS: ⌥⌘ (the user's choice) with the arrows,
-/// Return and C, ⌃⌥⌘→ for the next display, and U I J K (quarters, laid
-/// out like the corners on the keyboard), D F G (thirds) and E T (two
-/// thirds). Being global, they take these keys from other apps while
+/// Return and C, ⌃⌥⌘→ and ⌃⌥⌘← for the next and previous display, and
+/// U I J K (quarters, laid out like the corners on the keyboard), D F G
+/// (thirds) and E T (two thirds). Being global, they take these keys from other apps while
 /// ratelpaw runs: ⌥⌘←/→ switches tabs in Chrome and VS Code, ⌥⌘I/J and ⌥⌘C
 /// open Chrome's developer tools, ⌥⌘U its page source, ⌥⌘F is find and
 /// replace in many editors. ⌥⌘D is also the system's Dock show/hide shortcut;
@@ -71,10 +71,10 @@ pub const WINDOW_SHORTCUT_COUNT: usize = 16;
 /// AltGr+Shift+letter types a character on some of them (letter
 /// keys would swallow it), while with these keys AltGr cannot type
 /// anything. Shift keeps them clear of the Ctrl+Alt+arrow keys that some
-/// graphics drivers use to rotate the screen. The arrows, Enter, Home and
-/// PageDown were taken first; the quarters and thirds use F1 to F9 in the
-/// same order as on macOS (F1-F4 quarters, F5-F7 thirds, F8-F9 two
-/// thirds). The numeric keypad is avoided: with Num Lock on, Shift turns
+/// graphics drivers use to rotate the screen. The arrows, Enter, Home,
+/// PageDown (next display) and PageUp (previous display) were taken first;
+/// the quarters and thirds use F1 to F9 in the same order as on macOS
+/// (F1-F4 quarters, F5-F7 thirds, F8-F9 two thirds). The numeric keypad is avoided: with Num Lock on, Shift turns
 /// its 7 into Home, which would collide with Center.
 #[cfg(target_os = "macos")]
 pub const DEFAULT_WINDOW_SHORTCUTS: [&str; WINDOW_SHORTCUT_COUNT] = [
@@ -85,6 +85,7 @@ pub const DEFAULT_WINDOW_SHORTCUTS: [&str; WINDOW_SHORTCUT_COUNT] = [
     "CmdOrCtrl+Alt+Enter",
     "CmdOrCtrl+Alt+C",
     "CmdOrCtrl+Ctrl+Alt+Right",
+    "CmdOrCtrl+Ctrl+Alt+Left",
     "CmdOrCtrl+Alt+U",
     "CmdOrCtrl+Alt+I",
     "CmdOrCtrl+Alt+J",
@@ -104,6 +105,7 @@ pub const DEFAULT_WINDOW_SHORTCUTS: [&str; WINDOW_SHORTCUT_COUNT] = [
     "Ctrl+Alt+Shift+Enter",
     "Ctrl+Alt+Shift+Home",
     "Ctrl+Alt+Shift+PageDown",
+    "Ctrl+Alt+Shift+PageUp",
     "Ctrl+Alt+Shift+F1",
     "Ctrl+Alt+Shift+F2",
     "Ctrl+Alt+Shift+F3",
@@ -200,6 +202,9 @@ pub struct Shortcuts {
     pub window_maximize: String,
     pub window_center: String,
     pub window_next_display: String,
+    /// Added after the quarters and thirds; files written before it get
+    /// the default.
+    pub window_previous_display: String,
     /// Quarters and thirds, added after 0.1.0; files written before them
     /// get the defaults.
     pub window_top_left_quarter: String,
@@ -215,8 +220,9 @@ pub struct Shortcuts {
 
 /// `Shortcuts` as a settings file may hold them: before unit 3 only
 /// `togglePanel` existed, before unit 4 no window shortcut, before the
-/// quarters and thirds only the first seven, and before file mode no
-/// `fileSearch`.
+/// quarters and thirds only the first seven, before file mode no
+/// `fileSearch`, and before the previous display no
+/// `windowPreviousDisplay`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StoredShortcuts {
@@ -230,6 +236,7 @@ struct StoredShortcuts {
     window_maximize: Option<String>,
     window_center: Option<String>,
     window_next_display: Option<String>,
+    window_previous_display: Option<String>,
     window_top_left_quarter: Option<String>,
     window_top_right_quarter: Option<String>,
     window_bottom_left_quarter: Option<String>,
@@ -259,6 +266,10 @@ impl From<StoredShortcuts> for Shortcuts {
             (
                 ShortcutAction::WindowNextDisplay,
                 stored.window_next_display,
+            ),
+            (
+                ShortcutAction::WindowPreviousDisplay,
+                stored.window_previous_display,
             ),
             (
                 ShortcutAction::WindowTopLeftQuarter,
@@ -335,15 +346,16 @@ pub fn default_accelerator(action: ShortcutAction) -> &'static str {
         ShortcutAction::WindowMaximize => DEFAULT_WINDOW_SHORTCUTS[4],
         ShortcutAction::WindowCenter => DEFAULT_WINDOW_SHORTCUTS[5],
         ShortcutAction::WindowNextDisplay => DEFAULT_WINDOW_SHORTCUTS[6],
-        ShortcutAction::WindowTopLeftQuarter => DEFAULT_WINDOW_SHORTCUTS[7],
-        ShortcutAction::WindowTopRightQuarter => DEFAULT_WINDOW_SHORTCUTS[8],
-        ShortcutAction::WindowBottomLeftQuarter => DEFAULT_WINDOW_SHORTCUTS[9],
-        ShortcutAction::WindowBottomRightQuarter => DEFAULT_WINDOW_SHORTCUTS[10],
-        ShortcutAction::WindowFirstThird => DEFAULT_WINDOW_SHORTCUTS[11],
-        ShortcutAction::WindowCenterThird => DEFAULT_WINDOW_SHORTCUTS[12],
-        ShortcutAction::WindowLastThird => DEFAULT_WINDOW_SHORTCUTS[13],
-        ShortcutAction::WindowFirstTwoThirds => DEFAULT_WINDOW_SHORTCUTS[14],
-        ShortcutAction::WindowLastTwoThirds => DEFAULT_WINDOW_SHORTCUTS[15],
+        ShortcutAction::WindowPreviousDisplay => DEFAULT_WINDOW_SHORTCUTS[7],
+        ShortcutAction::WindowTopLeftQuarter => DEFAULT_WINDOW_SHORTCUTS[8],
+        ShortcutAction::WindowTopRightQuarter => DEFAULT_WINDOW_SHORTCUTS[9],
+        ShortcutAction::WindowBottomLeftQuarter => DEFAULT_WINDOW_SHORTCUTS[10],
+        ShortcutAction::WindowBottomRightQuarter => DEFAULT_WINDOW_SHORTCUTS[11],
+        ShortcutAction::WindowFirstThird => DEFAULT_WINDOW_SHORTCUTS[12],
+        ShortcutAction::WindowCenterThird => DEFAULT_WINDOW_SHORTCUTS[13],
+        ShortcutAction::WindowLastThird => DEFAULT_WINDOW_SHORTCUTS[14],
+        ShortcutAction::WindowFirstTwoThirds => DEFAULT_WINDOW_SHORTCUTS[15],
+        ShortcutAction::WindowLastTwoThirds => DEFAULT_WINDOW_SHORTCUTS[16],
     }
 }
 
@@ -582,6 +594,7 @@ pub enum ShortcutAction {
     WindowMaximize,
     WindowCenter,
     WindowNextDisplay,
+    WindowPreviousDisplay,
     WindowTopLeftQuarter,
     WindowTopRightQuarter,
     WindowBottomLeftQuarter,
@@ -605,6 +618,7 @@ impl ShortcutAction {
         Self::WindowMaximize,
         Self::WindowCenter,
         Self::WindowNextDisplay,
+        Self::WindowPreviousDisplay,
         Self::WindowTopLeftQuarter,
         Self::WindowTopRightQuarter,
         Self::WindowBottomLeftQuarter,
@@ -627,6 +641,7 @@ impl ShortcutAction {
             Self::WindowMaximize => Some(WindowCommand::Maximize),
             Self::WindowCenter => Some(WindowCommand::Center),
             Self::WindowNextDisplay => Some(WindowCommand::NextDisplay),
+            Self::WindowPreviousDisplay => Some(WindowCommand::PreviousDisplay),
             Self::WindowTopLeftQuarter => Some(WindowCommand::TopLeftQuarter),
             Self::WindowTopRightQuarter => Some(WindowCommand::TopRightQuarter),
             Self::WindowBottomLeftQuarter => Some(WindowCommand::BottomLeftQuarter),
@@ -664,6 +679,7 @@ impl Shortcuts {
             window_maximize: String::new(),
             window_center: String::new(),
             window_next_display: String::new(),
+            window_previous_display: String::new(),
             window_top_left_quarter: String::new(),
             window_top_right_quarter: String::new(),
             window_bottom_left_quarter: String::new(),
@@ -688,6 +704,7 @@ impl Shortcuts {
             ShortcutAction::WindowMaximize => &mut self.window_maximize,
             ShortcutAction::WindowCenter => &mut self.window_center,
             ShortcutAction::WindowNextDisplay => &mut self.window_next_display,
+            ShortcutAction::WindowPreviousDisplay => &mut self.window_previous_display,
             ShortcutAction::WindowTopLeftQuarter => &mut self.window_top_left_quarter,
             ShortcutAction::WindowTopRightQuarter => &mut self.window_top_right_quarter,
             ShortcutAction::WindowBottomLeftQuarter => &mut self.window_bottom_left_quarter,
@@ -712,6 +729,7 @@ impl Shortcuts {
             ShortcutAction::WindowMaximize => &self.window_maximize,
             ShortcutAction::WindowCenter => &self.window_center,
             ShortcutAction::WindowNextDisplay => &self.window_next_display,
+            ShortcutAction::WindowPreviousDisplay => &self.window_previous_display,
             ShortcutAction::WindowTopLeftQuarter => &self.window_top_left_quarter,
             ShortcutAction::WindowTopRightQuarter => &self.window_top_right_quarter,
             ShortcutAction::WindowBottomLeftQuarter => &self.window_bottom_left_quarter,
@@ -790,15 +808,16 @@ mod tests {
                     "windowMaximize": DEFAULT_WINDOW_SHORTCUTS[4],
                     "windowCenter": DEFAULT_WINDOW_SHORTCUTS[5],
                     "windowNextDisplay": DEFAULT_WINDOW_SHORTCUTS[6],
-                    "windowTopLeftQuarter": DEFAULT_WINDOW_SHORTCUTS[7],
-                    "windowTopRightQuarter": DEFAULT_WINDOW_SHORTCUTS[8],
-                    "windowBottomLeftQuarter": DEFAULT_WINDOW_SHORTCUTS[9],
-                    "windowBottomRightQuarter": DEFAULT_WINDOW_SHORTCUTS[10],
-                    "windowFirstThird": DEFAULT_WINDOW_SHORTCUTS[11],
-                    "windowCenterThird": DEFAULT_WINDOW_SHORTCUTS[12],
-                    "windowLastThird": DEFAULT_WINDOW_SHORTCUTS[13],
-                    "windowFirstTwoThirds": DEFAULT_WINDOW_SHORTCUTS[14],
-                    "windowLastTwoThirds": DEFAULT_WINDOW_SHORTCUTS[15]
+                    "windowPreviousDisplay": DEFAULT_WINDOW_SHORTCUTS[7],
+                    "windowTopLeftQuarter": DEFAULT_WINDOW_SHORTCUTS[8],
+                    "windowTopRightQuarter": DEFAULT_WINDOW_SHORTCUTS[9],
+                    "windowBottomLeftQuarter": DEFAULT_WINDOW_SHORTCUTS[10],
+                    "windowBottomRightQuarter": DEFAULT_WINDOW_SHORTCUTS[11],
+                    "windowFirstThird": DEFAULT_WINDOW_SHORTCUTS[12],
+                    "windowCenterThird": DEFAULT_WINDOW_SHORTCUTS[13],
+                    "windowLastThird": DEFAULT_WINDOW_SHORTCUTS[14],
+                    "windowFirstTwoThirds": DEFAULT_WINDOW_SHORTCUTS[15],
+                    "windowLastTwoThirds": DEFAULT_WINDOW_SHORTCUTS[16]
                 },
                 "launchAtLogin": false,
                 "clipboard": {
@@ -1070,7 +1089,7 @@ mod tests {
                 "windowTopHalf": DEFAULT_WINDOW_SHORTCUTS[2],
                 "windowBottomHalf": DEFAULT_WINDOW_SHORTCUTS[3],
                 "windowMaximize": "",
-                "windowCenter": DEFAULT_WINDOW_SHORTCUTS[7],
+                "windowCenter": DEFAULT_WINDOW_SHORTCUTS[8],
                 "windowNextDisplay": DEFAULT_WINDOW_SHORTCUTS[6]
             },
             "launchAtLogin": false
@@ -1078,19 +1097,20 @@ mod tests {
         let settings: Settings = serde_json::from_value(old).unwrap();
         assert!(settings.validate().is_ok());
         let shortcuts = &settings.shortcuts;
-        assert_eq!(shortcuts.window_center, DEFAULT_WINDOW_SHORTCUTS[7]);
+        assert_eq!(shortcuts.window_center, DEFAULT_WINDOW_SHORTCUTS[8]);
         assert_eq!(shortcuts.window_maximize, "");
         // Taken by the user's own shortcut: starts unset.
         assert_eq!(shortcuts.window_top_left_quarter, "");
         for (action, index) in [
-            (ShortcutAction::WindowTopRightQuarter, 8),
-            (ShortcutAction::WindowBottomLeftQuarter, 9),
-            (ShortcutAction::WindowBottomRightQuarter, 10),
-            (ShortcutAction::WindowFirstThird, 11),
-            (ShortcutAction::WindowCenterThird, 12),
-            (ShortcutAction::WindowLastThird, 13),
-            (ShortcutAction::WindowFirstTwoThirds, 14),
-            (ShortcutAction::WindowLastTwoThirds, 15),
+            (ShortcutAction::WindowPreviousDisplay, 7),
+            (ShortcutAction::WindowTopRightQuarter, 9),
+            (ShortcutAction::WindowBottomLeftQuarter, 10),
+            (ShortcutAction::WindowBottomRightQuarter, 11),
+            (ShortcutAction::WindowFirstThird, 12),
+            (ShortcutAction::WindowCenterThird, 13),
+            (ShortcutAction::WindowLastThird, 14),
+            (ShortcutAction::WindowFirstTwoThirds, 15),
+            (ShortcutAction::WindowLastTwoThirds, 16),
         ] {
             assert_eq!(
                 shortcuts.accelerator(action),
@@ -1103,7 +1123,7 @@ mod tests {
         assert_eq!(saved["shortcuts"]["windowTopLeftQuarter"], "");
         assert_eq!(
             saved["shortcuts"]["windowLastTwoThirds"],
-            DEFAULT_WINDOW_SHORTCUTS[15]
+            DEFAULT_WINDOW_SHORTCUTS[16]
         );
         assert_eq!(serde_json::from_value::<Settings>(saved).unwrap(), settings);
     }
@@ -1129,6 +1149,39 @@ mod tests {
         assert!(settings.validate().is_ok());
         assert_eq!(settings.shortcuts.window_center, DEFAULT_FILE_SEARCH);
         assert_eq!(settings.shortcuts.file_search, "");
+    }
+
+    #[test]
+    fn a_settings_file_from_before_the_previous_display_still_loads() {
+        // What the file mode release wrote: every shortcut but
+        // `windowPreviousDisplay`.
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old["shortcuts"]
+            .as_object_mut()
+            .unwrap()
+            .remove("windowPreviousDisplay");
+        let settings: Settings = serde_json::from_value(old.clone()).unwrap();
+        assert!(settings.validate().is_ok());
+        assert_eq!(settings, Settings::default());
+        assert_eq!(
+            settings.shortcuts.window_previous_display,
+            DEFAULT_WINDOW_SHORTCUTS[7]
+        );
+        // Saved again, the file has it.
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(
+            saved["shortcuts"]["windowPreviousDisplay"],
+            DEFAULT_WINDOW_SHORTCUTS[7]
+        );
+        // The user had put another action on the new default: it starts unset.
+        old["shortcuts"]["windowCenter"] = serde_json::json!(DEFAULT_WINDOW_SHORTCUTS[7]);
+        let settings: Settings = serde_json::from_value(old).unwrap();
+        assert!(settings.validate().is_ok());
+        assert_eq!(
+            settings.shortcuts.window_center,
+            DEFAULT_WINDOW_SHORTCUTS[7]
+        );
+        assert_eq!(settings.shortcuts.window_previous_display, "");
     }
 
     #[test]
@@ -1203,10 +1256,29 @@ mod tests {
             .filter_map(ShortcutAction::window_command)
             .collect();
         assert_eq!(windows, WindowCommand::ALL);
+        // Next and previous display: the same keys in opposite directions.
+        let displays = if cfg!(target_os = "macos") {
+            ["CmdOrCtrl+Ctrl+Alt+Right", "CmdOrCtrl+Ctrl+Alt+Left"]
+        } else {
+            ["Ctrl+Alt+Shift+PageDown", "Ctrl+Alt+Shift+PageUp"]
+        };
+        assert_eq!(DEFAULT_WINDOW_SHORTCUTS[6..8], displays);
+        assert_eq!(
+            default_accelerator(ShortcutAction::WindowPreviousDisplay),
+            displays[1]
+        );
+        assert_eq!(
+            ShortcutAction::WindowPreviousDisplay.window_command(),
+            Some(WindowCommand::PreviousDisplay)
+        );
+        assert_eq!(
+            serde_json::to_value(ShortcutAction::WindowPreviousDisplay).unwrap(),
+            "windowPreviousDisplay"
+        );
         if cfg!(target_os = "macos") {
             // ⌥⌘ for the quarters and thirds.
             assert_eq!(
-                DEFAULT_WINDOW_SHORTCUTS[7..],
+                DEFAULT_WINDOW_SHORTCUTS[8..],
                 [
                     "CmdOrCtrl+Alt+U",
                     "CmdOrCtrl+Alt+I",

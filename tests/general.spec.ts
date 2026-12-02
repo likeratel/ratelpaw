@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { found, isMac, openPanel, snapshot } from "./helpers";
 
 async function openSettings(page: Page, query = ""): Promise<void> {
-  await page.goto(`/?view=settings${query}`);
+  await page.goto(`/?view=settings${query}#general`);
   await expect(
     page.getByRole("heading", { name: "ratelpaw settings" }),
   ).toBeVisible();

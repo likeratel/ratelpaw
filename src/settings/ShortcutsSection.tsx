@@ -1,12 +1,13 @@
 import {
   defaultSettings,
-  SHORTCUT_ACTIONS,
   type Platform,
   type Settings,
   type ShortcutAction,
 } from "../bridge";
 import { t, type MessageKey } from "../i18n";
 import { formatAccelerator } from "./accelerator";
+import { SettingsBlock, SettingsSection } from "./layout";
+import { SHORTCUT_GROUPS } from "./shortcutGroups";
 import { shortcutHelp } from "./shortcutHelp";
 import { ShortcutField } from "./ShortcutField";
 
@@ -21,6 +22,7 @@ const PROBLEM_IDS: Readonly<Record<ShortcutAction, string>> = {
   windowMaximize: "window-maximize-problem",
   windowCenter: "window-center-problem",
   windowNextDisplay: "window-next-display-problem",
+  windowPreviousDisplay: "window-previous-display-problem",
   windowTopLeftQuarter: "window-top-left-quarter-problem",
   windowTopRightQuarter: "window-top-right-quarter-problem",
   windowBottomLeftQuarter: "window-bottom-left-quarter-problem",
@@ -43,6 +45,7 @@ const UNAVAILABLE_MESSAGES: Readonly<Record<ShortcutAction, MessageKey>> = {
   windowMaximize: "settings.shortcut.unavailableWindow",
   windowCenter: "settings.shortcut.unavailableWindow",
   windowNextDisplay: "settings.shortcut.unavailableWindow",
+  windowPreviousDisplay: "settings.shortcut.unavailableWindow",
   windowTopLeftQuarter: "settings.shortcut.unavailableWindow",
   windowTopRightQuarter: "settings.shortcut.unavailableWindow",
   windowBottomLeftQuarter: "settings.shortcut.unavailableWindow",
@@ -52,28 +55,6 @@ const UNAVAILABLE_MESSAGES: Readonly<Record<ShortcutAction, MessageKey>> = {
   windowLastThird: "settings.shortcut.unavailableWindow",
   windowFirstTwoThirds: "settings.shortcut.unavailableWindow",
   windowLastTwoThirds: "settings.shortcut.unavailableWindow",
-};
-
-const SHORTCUT_LABELS: Readonly<Record<ShortcutAction, MessageKey>> = {
-  togglePanel: "settings.shortcut.togglePanel",
-  clipboardHistory: "settings.shortcut.clipboardHistory",
-  fileSearch: "settings.shortcut.fileSearch",
-  windowLeftHalf: "settings.shortcut.windowLeftHalf",
-  windowRightHalf: "settings.shortcut.windowRightHalf",
-  windowTopHalf: "settings.shortcut.windowTopHalf",
-  windowBottomHalf: "settings.shortcut.windowBottomHalf",
-  windowMaximize: "settings.shortcut.windowMaximize",
-  windowCenter: "settings.shortcut.windowCenter",
-  windowNextDisplay: "settings.shortcut.windowNextDisplay",
-  windowTopLeftQuarter: "settings.shortcut.windowTopLeftQuarter",
-  windowTopRightQuarter: "settings.shortcut.windowTopRightQuarter",
-  windowBottomLeftQuarter: "settings.shortcut.windowBottomLeftQuarter",
-  windowBottomRightQuarter: "settings.shortcut.windowBottomRightQuarter",
-  windowFirstThird: "settings.shortcut.windowFirstThird",
-  windowCenterThird: "settings.shortcut.windowCenterThird",
-  windowLastThird: "settings.shortcut.windowLastThird",
-  windowFirstTwoThirds: "settings.shortcut.windowFirstTwoThirds",
-  windowLastTwoThirds: "settings.shortcut.windowLastTwoThirds",
 };
 
 /** Shown while the saved shortcut is not registered, until a save fixes it. */
@@ -121,40 +102,42 @@ export function ShortcutsSection({
 }: ShortcutsSectionProps) {
   const defaults = defaultSettings(platform).shortcuts;
   return (
-    <section
-      id="shortcuts"
-      className="settings-section"
-      aria-labelledby="shortcuts-heading"
-    >
-      <h2 id="shortcuts-heading">{t("settings.shortcuts")}</h2>
-      <p className="section-hint">{t("settings.shortcutsHint")}</p>
+    <SettingsSection id="shortcuts" title={t("settings.shortcuts")}>
       {windowManagers.map((app) => (
         <p key={app} className="notice" role="status">
           {t("settings.windowManagerRunning", { app })}
         </p>
       ))}
-      {SHORTCUT_ACTIONS.map((action) => {
-        const taken = unavailable.includes(action);
-        return (
-          <div key={action}>
-            {taken && (
-              <ShortcutProblem
-                action={action}
-                saved={saved}
-                platform={platform}
-              />
-            )}
-            <ShortcutField
-              label={t(SHORTCUT_LABELS[action])}
-              value={draft.shortcuts[action]}
-              defaultValue={defaults[action]}
-              platform={platform}
-              problemId={taken ? PROBLEM_IDS[action] : undefined}
-              onChange={(accelerator) => onChange(action, accelerator)}
-            />
+      {SHORTCUT_GROUPS.map((group) => (
+        <SettingsBlock key={group.title} title={t(group.title)}>
+          <div className="settings-group">
+            {group.entries.map(({ action, label, short }) => {
+              const taken = unavailable.includes(action);
+              return (
+                <ShortcutField
+                  key={action}
+                  label={t(label)}
+                  shortLabel={t(short)}
+                  value={draft.shortcuts[action]}
+                  defaultValue={defaults[action]}
+                  platform={platform}
+                  problemId={taken ? PROBLEM_IDS[action] : undefined}
+                  problem={
+                    taken ? (
+                      <ShortcutProblem
+                        action={action}
+                        saved={saved}
+                        platform={platform}
+                      />
+                    ) : null
+                  }
+                  onChange={(accelerator) => onChange(action, accelerator)}
+                />
+              );
+            })}
           </div>
-        );
-      })}
-    </section>
+        </SettingsBlock>
+      ))}
+    </SettingsSection>
   );
 }

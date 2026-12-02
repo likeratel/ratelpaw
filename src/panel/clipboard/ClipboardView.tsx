@@ -40,7 +40,7 @@ const CLOCK_TICK_MS = 30_000;
  */
 export const ENTRY_KEY_GUARD_MS = 400;
 
-type ItemAction = "paste" | "delete";
+type ItemAction = "copy" | "delete";
 
 /** What the footer shows instead of the key hints: an error. */
 export interface Notice {
@@ -91,7 +91,8 @@ interface ClipboardViewProps {
 
 /**
  * Clipboard history in the panel: search, a list with a preview of the
- * selected item, paste (⏎, which closes the panel), delete and clear all.
+ * selected item, copy (⏎, which closes the panel so the user can paste the
+ * item wherever they want), delete and clear all.
  */
 export function ClipboardView({
   platform,
@@ -119,8 +120,8 @@ export function ClipboardView({
   const now = useNow();
   const inputRef = useRef<HTMLInputElement>(null);
   const composition = useRef<CompositionState>(IDLE_COMPOSITION);
-  const pastePending = useRef(false);
-  const compositionPasteAt = useRef<number | null>(null);
+  const copyPending = useRef(false);
+  const compositionCopyAt = useRef<number | null>(null);
   const queued = useRef<QueuedAction | null>(null);
   const busy = useRef(false);
   const keys = clipboardKeyLabels(platform);
@@ -140,9 +141,8 @@ export function ClipboardView({
   }, [confirming, focusInput]);
 
   /**
-   * Pastes (once the item is on the clipboard the core closes the panel
-   * whatever happens: an item it could only copy is there to paste) or
-   * deletes the item. A paste that could not even copy leaves the panel
+   * Copies the item (once it is on the clipboard the core closes the panel;
+   * nothing is pasted) or deletes it. A copy that failed leaves the panel
    * open, and that failure is shown like a failed delete.
    */
   const act = useCallback(
@@ -151,10 +151,8 @@ export function ClipboardView({
       busy.current = true;
       setNotice(null);
       try {
-        if (action === "paste") {
-          const outcome = await bridge.pasteClip(item.id);
-          if (!outcome.pasted)
-            console.info("The clipboard item was only copied", outcome.reason);
+        if (action === "copy") {
+          await bridge.copyClip(item.id);
         } else {
           await bridge.deleteClip(item.id);
         }
@@ -164,7 +162,7 @@ export function ClipboardView({
         if (live.current)
           setNotice(
             failure(
-              action === "paste"
+              action === "copy"
                 ? "clipboard.copyFailed"
                 : "clipboard.deleteFailed",
               error,
@@ -233,15 +231,6 @@ export function ClipboardView({
     }
   };
 
-  const requestPermission = async () => {
-    try {
-      await bridge.requestPastePermission();
-    } catch (error) {
-      console.error("Requesting the Accessibility permission failed", error);
-      setNotice(failure("clipboard.permissionFailed", error));
-    }
-  };
-
   const clearAll = async () => {
     try {
       await bridge.clearClipboard();
@@ -297,18 +286,18 @@ export function ClipboardView({
       case "move":
         setSelected(moveSelection(current, action.delta, items.length));
         return;
-      case "paste":
-        if (pastePending.current) return;
-        if (isDuplicateEnter(performance.now(), compositionPasteAt.current)) {
-          compositionPasteAt.current = null;
+      case "copy":
+        if (copyPending.current) return;
+        if (isDuplicateEnter(performance.now(), compositionCopyAt.current)) {
+          compositionCopyAt.current = null;
           return;
         }
-        compositionPasteAt.current = null;
-        request("paste", true);
+        compositionCopyAt.current = null;
+        request("copy", true);
         return;
-      case "pasteAfterComposition":
-        pastePending.current = true;
-        compositionPasteAt.current = performance.now();
+      case "copyAfterComposition":
+        copyPending.current = true;
+        compositionCopyAt.current = performance.now();
         return;
       case "delete":
         request("delete", true);
@@ -323,8 +312,8 @@ export function ClipboardView({
   };
 
   const onCompositionStart = () => {
-    pastePending.current = false;
-    compositionPasteAt.current = null;
+    copyPending.current = false;
+    compositionCopyAt.current = null;
     composition.current = { active: true, hangul: false };
   };
 
@@ -337,15 +326,15 @@ export function ClipboardView({
       active: false,
       hangul: composition.current.hangul || isHangul(event.data),
     };
-    if (!pastePending.current) return;
-    pastePending.current = false;
+    if (!copyPending.current) return;
+    copyPending.current = false;
     // Let the committed text reach the query first.
-    window.setTimeout(() => latestRequest.current("paste", true), 0);
+    window.setTimeout(() => latestRequest.current("copy", true), 0);
   };
 
   const onBlur = () => {
-    pastePending.current = false;
-    compositionPasteAt.current = null;
+    copyPending.current = false;
+    compositionCopyAt.current = null;
     composition.current = IDLE_COMPOSITION;
   };
 
@@ -434,7 +423,7 @@ export function ClipboardView({
             onHover={setSelected}
             onPick={(index) => {
               setSelected(index);
-              void act("paste", items[index]);
+              void act("copy", items[index]);
             }}
           />
           {selectedItem && (
@@ -447,7 +436,7 @@ export function ClipboardView({
               >
                 {(
                   [
-                    ["paste", "clipboard.action.paste"],
+                    ["copy", "clipboard.action.copy"],
                     ["delete", "clipboard.action.delete"],
                   ] as const
                 ).map(([action, label]) => (
@@ -505,14 +494,7 @@ export function ClipboardView({
         ) : (
           <div className="clipboard-hints">
             <p className="panel-hints">
-              <KeyHint
-                keys={["↵"]}
-                label={
-                  list.pasteAllowed
-                    ? t("clipboard.hint.paste")
-                    : t("clipboard.hint.copy")
-                }
-              />{" "}
+              <KeyHint keys={["↵"]} label={t("clipboard.hint.copy")} />{" "}
               <KeyHint
                 keys={[keys.delete]}
                 label={t("clipboard.hint.delete")}
@@ -523,19 +505,6 @@ export function ClipboardView({
               />{" "}
               <KeyHint keys={["esc"]} label={t("clipboard.hint.close")} />
             </p>
-            {!list.pasteAllowed && (
-              <p className="clipboard-permission">
-                {t("clipboard.pasteNeedsPermission")}{" "}
-                <button
-                  type="button"
-                  className="link-button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => void requestPermission()}
-                >
-                  {t("clipboard.openAccessibility")}
-                </button>
-              </p>
-            )}
           </div>
         )}
       </footer>

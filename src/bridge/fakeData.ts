@@ -116,6 +116,18 @@ export const FAKE_WINDOW_COMMANDS: readonly FakeCommand[] = [
     keywords: ["display", "monitor", "디스플레이", "모니터"],
   },
   {
+    key: "previous-display",
+    titles: { en: "Move to Previous Display", ko: "이전 디스플레이로 이동" },
+    keywords: [
+      "display",
+      "monitor",
+      "previous",
+      "디스플레이",
+      "모니터",
+      "이전",
+    ],
+  },
+  {
     key: "top-left-quarter",
     titles: { en: "Top Left Quarter", ko: "왼쪽 위 1/4" },
     keywords: ["quarter", "corner", "1/4", "모서리", "4분할"],

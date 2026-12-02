@@ -9,9 +9,11 @@ import {
   type WebSearchSettings,
 } from "../bridge";
 import { t, type MessageKey } from "../i18n";
+import { FIELD_KEYS } from "./fields";
+import { SettingsBlock, SettingsRow, SettingsSection } from "./layout";
 
 /** `setFieldValid` key of the custom search URL. */
-const CUSTOM_URL_FIELD = "webSearch.customUrl";
+const CUSTOM_URL_FIELD = FIELD_KEYS.customUrl;
 
 const ENGINE_LABELS: Readonly<Record<SearchEngine, MessageKey>> = {
   google: "settings.webSearch.engine.google",
@@ -70,6 +72,7 @@ export function WebSearchSection({
   const translatorId = useId();
   const urlId = useId();
   const problemId = `${urlId}-problem`;
+  const translatorNoteId = `${translatorId}-note`;
   const custom = webSearch.engine === "custom";
   const problem = custom ? webTemplateProblem(webSearch.customUrl) : null;
 
@@ -83,77 +86,92 @@ export function WebSearchSection({
   );
 
   return (
-    <section
-      id="web-search"
-      className="settings-section"
-      aria-labelledby="web-search-heading"
-    >
-      <h2 id="web-search-heading">{t("settings.webSearch")}</h2>
-      <p className="section-hint">{t("settings.webSearch.hint")}</p>
-      <div className="inline-form">
-        <div className="number-field">
-          <label htmlFor={engineId}>{t("settings.webSearch.engine")}</label>
-          <select
-            id={engineId}
-            value={webSearch.engine}
-            onChange={(event) =>
-              onChange({
-                ...webSearch,
-                engine: event.target.value as SearchEngine,
-              })
+    <SettingsSection id="web-search" title={t("settings.webSearch")}>
+      <SettingsBlock>
+        <div className="settings-group">
+          <SettingsRow
+            label={
+              <label htmlFor={engineId}>{t("settings.webSearch.engine")}</label>
             }
-          >
-            {SEARCH_ENGINES.map((engine) => (
-              <option key={engine} value={engine}>
-                {t(ENGINE_LABELS[engine])}
-              </option>
-            ))}
-          </select>
-        </div>
-        {custom && (
-          <div className="number-field grow-field">
-            <label htmlFor={urlId}>{t("settings.webSearch.customUrl")}</label>
-            <input
-              id={urlId}
-              type="text"
-              spellCheck={false}
-              autoComplete="off"
-              maxLength={MAX_QUICKLINK_URL * UNITS_PER_CHARACTER}
-              placeholder="https://example.com/search?q={query}"
-              value={webSearch.customUrl}
-              aria-invalid={problem === null ? undefined : true}
-              aria-describedby={problem === null ? undefined : problemId}
-              onChange={(event) =>
-                onChange({ ...webSearch, customUrl: event.target.value })
+            control={
+              <select
+                id={engineId}
+                value={webSearch.engine}
+                onChange={(event) =>
+                  onChange({
+                    ...webSearch,
+                    engine: event.target.value as SearchEngine,
+                  })
+                }
+              >
+                {SEARCH_ENGINES.map((engine) => (
+                  <option key={engine} value={engine}>
+                    {t(ENGINE_LABELS[engine])}
+                  </option>
+                ))}
+              </select>
+            }
+          />
+          {custom && (
+            <SettingsRow
+              label={
+                <label htmlFor={urlId}>
+                  {t("settings.webSearch.customUrl")}
+                </label>
+              }
+              control={
+                <input
+                  id={urlId}
+                  type="text"
+                  spellCheck={false}
+                  autoComplete="off"
+                  maxLength={MAX_QUICKLINK_URL * UNITS_PER_CHARACTER}
+                  placeholder="https://example.com/search?q={query}"
+                  value={webSearch.customUrl}
+                  aria-invalid={problem === null ? undefined : true}
+                  aria-describedby={problem === null ? undefined : problemId}
+                  onChange={(event) =>
+                    onChange({ ...webSearch, customUrl: event.target.value })
+                  }
+                />
+              }
+              messages={
+                problem !== null && (
+                  <p id={problemId} className="field-error" role="alert">
+                    {t(PROBLEMS[problem])}
+                  </p>
+                )
               }
             />
-          </div>
-        )}
-      </div>
-      {problem !== null && (
-        <p id={problemId} className="field-error" role="alert">
-          {t(PROBLEMS[problem])}
-        </p>
-      )}
-      <p className="section-hint">{t("settings.translator.hint")}</p>
-      <div className="inline-form">
-        <div className="number-field">
-          <label htmlFor={translatorId}>{t("settings.translator")}</label>
-          <select
-            id={translatorId}
-            value={translator}
-            onChange={(event) =>
-              onTranslatorChange(event.target.value as Translator)
+          )}
+          <SettingsRow
+            label={
+              <label htmlFor={translatorId}>{t("settings.translator")}</label>
             }
-          >
-            {TRANSLATORS.map((site) => (
-              <option key={site} value={site}>
-                {t(TRANSLATOR_LABELS[site])}
-              </option>
-            ))}
-          </select>
+            control={
+              <select
+                id={translatorId}
+                value={translator}
+                aria-describedby={translatorNoteId}
+                onChange={(event) =>
+                  onTranslatorChange(event.target.value as Translator)
+                }
+              >
+                {TRANSLATORS.map((site) => (
+                  <option key={site} value={site}>
+                    {t(TRANSLATOR_LABELS[site])}
+                  </option>
+                ))}
+              </select>
+            }
+            messages={
+              <p id={translatorNoteId} className="row-note">
+                {t("settings.translator.hint")}
+              </p>
+            }
+          />
         </div>
-      </div>
-    </section>
+      </SettingsBlock>
+    </SettingsSection>
   );
 }

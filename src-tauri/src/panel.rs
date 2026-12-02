@@ -196,8 +196,8 @@ pub async fn show(app: &AppHandle) -> IpcResult<()> {
     show_window(app, &window, PanelMode::Launcher)
 }
 
-/// Hides the panel to act on the app that was in front before it (pasting,
-/// arranging its window), and gives that app the focus back. Returns it, or
+/// Hides the panel to act on the app that was in front before it (arranging
+/// its window), and gives that app the focus back. Returns it, or
 /// `None` (and leaves the panel open) when there is none.
 pub async fn hide_returning_focus(app: &AppHandle) -> IpcResult<Option<PreviousFocus>> {
     let state = app.state::<AppState>();

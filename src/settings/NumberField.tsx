@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { t } from "../i18n";
 import { wholeNumberIn } from "./clipboardDraft";
+import { SettingsRow } from "./layout";
 
 interface NumberFieldProps {
   readonly label: string;
@@ -43,33 +44,37 @@ export function NumberField({
   useEffect(() => () => onValidity(true), [onValidity]);
 
   return (
-    <div className="number-field">
-      <label htmlFor={id}>{label}</label>
-      <input
-        id={id}
-        type="number"
-        inputMode="numeric"
-        min={range.min}
-        max={range.max}
-        step={1}
-        value={text}
-        aria-invalid={valid ? undefined : true}
-        aria-describedby={valid ? undefined : problemId}
-        onChange={(event) => {
-          const next = event.target.value;
-          setText(next);
-          const parsed = wholeNumberIn(next, range);
-          if (parsed !== null) onChange(parsed);
-        }}
-      />
-      {!valid && (
-        <p id={problemId} className="field-error" role="alert">
-          {t("settings.clipboard.numberProblem", {
-            min: range.min,
-            max: range.max,
-          })}
-        </p>
-      )}
-    </div>
+    <SettingsRow
+      label={<label htmlFor={id}>{label}</label>}
+      control={
+        <input
+          id={id}
+          type="number"
+          inputMode="numeric"
+          min={range.min}
+          max={range.max}
+          step={1}
+          value={text}
+          aria-invalid={valid ? undefined : true}
+          aria-describedby={valid ? undefined : problemId}
+          onChange={(event) => {
+            const next = event.target.value;
+            setText(next);
+            const parsed = wholeNumberIn(next, range);
+            if (parsed !== null) onChange(parsed);
+          }}
+        />
+      }
+      messages={
+        !valid && (
+          <p id={problemId} className="field-error" role="alert">
+            {t("settings.clipboard.numberProblem", {
+              min: range.min,
+              max: range.max,
+            })}
+          </p>
+        )
+      }
+    />
   );
 }

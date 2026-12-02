@@ -12,7 +12,6 @@ import {
   scriptFolderChoiceSchema,
   clipboardItemSchema,
   clipboardPageSchema,
-  pasteOutcomeSchema,
   panelModePayloadSchema,
   defaultSettings,
   inputSourceListSchema,
@@ -50,9 +49,11 @@ describe("bridge schemas", () => {
       windowMaximize: "CmdOrCtrl+Alt+Enter",
       windowCenter: "CmdOrCtrl+Alt+C",
       windowNextDisplay: "CmdOrCtrl+Ctrl+Alt+Right",
+      windowPreviousDisplay: "CmdOrCtrl+Ctrl+Alt+Left",
     });
     for (const action of WINDOW_SHORTCUT_ACTIONS) {
-      if (action === "windowNextDisplay") continue;
+      if (action === "windowNextDisplay" || action === "windowPreviousDisplay")
+        continue;
       expect(macDefaults.shortcuts[action]).toMatch(
         /^CmdOrCtrl\+Alt\+[A-Za-z]+$/,
       );
@@ -60,6 +61,10 @@ describe("bridge schemas", () => {
     const mac = SHORTCUT_ACTIONS.map((action) => macDefaults.shortcuts[action]);
     expect(new Set(mac).size).toBe(mac.length);
     const windows = defaultSettings("windows").shortcuts;
+    expect(windows).toMatchObject({
+      windowNextDisplay: "Ctrl+Alt+Shift+PageDown",
+      windowPreviousDisplay: "Ctrl+Alt+Shift+PageUp",
+    });
     for (const action of WINDOW_SHORTCUT_ACTIONS) {
       expect(windows[action]).toMatch(/^Ctrl\+Alt\+Shift\+/);
     }
@@ -360,19 +365,11 @@ describe("tauri bridge helpers", () => {
       clipboardPageSchema.safeParse({
         items: [item],
         recording: true,
-        pasteAllowed: false,
       }).success,
     ).toBe(true);
   });
 
-  it("validates paste outcomes and panel modes", () => {
-    expect(
-      pasteOutcomeSchema.safeParse({ pasted: false, reason: "accessibility" })
-        .success,
-    ).toBe(true);
-    expect(
-      pasteOutcomeSchema.safeParse({ pasted: false, reason: "nope" }).success,
-    ).toBe(false);
+  it("validates panel modes", () => {
     for (const mode of ["launcher", "files", "clipboard"])
       expect(panelModePayloadSchema.safeParse({ mode }).success).toBe(true);
     expect(panelModePayloadSchema.safeParse({ mode: "apps" }).success).toBe(

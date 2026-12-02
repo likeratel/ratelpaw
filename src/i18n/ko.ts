@@ -96,22 +96,17 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "clipboard.paused":
     "기록이 일시 중지되었습니다. 새로 복사한 항목은 저장하지 않습니다.",
   "clipboard.recordingFailed": "기록 상태를 바꾸지 못했습니다.",
-  "clipboard.hint.paste": "붙여넣기",
   "clipboard.hint.copy": "복사",
   "clipboard.hint.delete": "삭제",
   "clipboard.hint.clear": "모두 지우기",
   "clipboard.hint.close": "닫기",
-  "clipboard.action.paste": "붙여넣기",
+  "clipboard.action.copy": "복사",
   "clipboard.action.delete": "삭제",
   "clipboard.action.clearAll": "모두 지우기…",
   "clipboard.confirmClear":
     "클립보드 기록의 모든 항목을 삭제할까요? 되돌릴 수 없습니다.",
   "clipboard.confirmClearAction": "모두 삭제",
   "clipboard.cancel": "취소",
-  "clipboard.openAccessibility": "손쉬운 사용 설정 열기",
-  "clipboard.pasteNeedsPermission":
-    "ratelpaw에 손쉬운 사용 권한이 생길 때까지 ↵는 복사만 합니다.",
-  "clipboard.permissionFailed": "손쉬운 사용 설정을 열지 못했습니다.",
   "clipboard.copyFailed": "항목을 클립보드에 넣지 못했습니다.",
   "clipboard.deleteFailed": "항목을 삭제하지 못했습니다.",
   "clipboard.clearFailed": "클립보드 기록을 지우지 못했습니다.",
@@ -128,8 +123,6 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.unsaved": "저장하지 않은 변경 사항",
 
   "settings.shortcuts": "단축키",
-  "settings.shortcutsHint":
-    "어디서든 누르면 검색 패널, 파일 검색, 클립보드 기록을 열거나 앞에 있는 창을 배치합니다. 키 위치로 인식하므로 입력 언어와 관계없이 동작합니다.",
   "settings.shortcut.togglePanel": "ratelpaw 열기",
   "settings.shortcut.disabled": "사용 안 함",
   "settings.shortcut.recording": "키를 누르세요…",
@@ -159,6 +152,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.shortcut.windowMaximize": "창: 최대화",
   "settings.shortcut.windowCenter": "창: 가운데로",
   "settings.shortcut.windowNextDisplay": "창: 다음 디스플레이",
+  "settings.shortcut.windowPreviousDisplay": "창: 이전 디스플레이",
   "settings.shortcut.windowTopLeftQuarter": "창: 왼쪽 위 1/4",
   "settings.shortcut.windowTopRightQuarter": "창: 오른쪽 위 1/4",
   "settings.shortcut.windowBottomLeftQuarter": "창: 왼쪽 아래 1/4",
@@ -168,18 +162,38 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.shortcut.windowLastThird": "창: 마지막 1/3",
   "settings.shortcut.windowFirstTwoThirds": "창: 첫 2/3",
   "settings.shortcut.windowLastTwoThirds": "창: 마지막 2/3",
+  "settings.shortcutGroup.search": "검색",
+  "settings.shortcutGroup.halves": "창 – 절반·최대화·가운데",
+  "settings.shortcutGroup.displays": "화면 이동",
+  "settings.shortcutGroup.quarters": "4분할",
+  "settings.shortcutGroup.thirds": "3분할",
+  "settings.shortcut.short.leftHalf": "왼쪽 절반",
+  "settings.shortcut.short.rightHalf": "오른쪽 절반",
+  "settings.shortcut.short.topHalf": "위쪽 절반",
+  "settings.shortcut.short.bottomHalf": "아래쪽 절반",
+  "settings.shortcut.short.maximize": "최대화",
+  "settings.shortcut.short.center": "가운데로",
+  "settings.shortcut.short.nextDisplay": "다음 디스플레이",
+  "settings.shortcut.short.previousDisplay": "이전 디스플레이",
+  "settings.shortcut.short.topLeft": "왼쪽 위",
+  "settings.shortcut.short.topRight": "오른쪽 위",
+  "settings.shortcut.short.bottomLeft": "왼쪽 아래",
+  "settings.shortcut.short.bottomRight": "오른쪽 아래",
+  "settings.shortcut.short.firstThird": "첫 1/3",
+  "settings.shortcut.short.centerThird": "가운데 1/3",
+  "settings.shortcut.short.lastThird": "마지막 1/3",
+  "settings.shortcut.short.firstTwoThirds": "첫 2/3",
+  "settings.shortcut.short.lastTwoThirds": "마지막 2/3",
   "settings.shortcut.unavailableWindow":
     "{shortcut} 단축키가 동작하지 않습니다. 다른 앱이 사용 중이라 ratelpaw가 등록하지 못했습니다. 해결할 때까지 검색 패널의 창 명령을 사용하세요.",
   "settings.windowManagerRunning":
     "실행 중인 창 관리 앱: {app}. 창 단축키가 겹칠 수 있습니다.",
   "settings.clipboard": "클립보드 기록",
   "settings.clipboard.record": "클립보드 기록 저장",
-  "settings.clipboard.hint":
-    "복사한 텍스트와 이미지는 이 컴퓨터의 ratelpaw 데이터 폴더에 암호화하지 않고 {days}일 또는 최근 {items}개까지 보관합니다. 복사한 앱이 비공개로 표시한 항목과 제외 앱이 앞에 있을 때 복사한 내용은 저장하지 않습니다. 다만 브라우저 확장이나 명령줄 도구로 복사한 비밀번호 등은 저장될 수 있습니다. README의 한계를 참고하세요.",
 
   "settings.scripts": "스크립트 명령",
   "settings.scripts.hint":
-    "이 폴더에서 맨 위 근처에 “# @ratelpaw.title 내 스크립트” 같은 주석 줄이 있는 스크립트가 검색 패널에 나타납니다. macOS에서는 실행 권한(chmod +x)이 있어야 하고 다른 사용자가 수정할 수 없어야 합니다.",
+    "맨 위 근처에 “# @ratelpaw.title 이름” 줄이 있는 스크립트가 패널에 나타납니다.",
   "settings.scripts.folder": "폴더",
   "settings.scripts.shared":
     "이 폴더는 다운로드 폴더, 동기화 폴더(iCloud Drive, Dropbox, OneDrive 등), 또는 다른 계정과 공유하는 폴더 안에 있습니다. 그곳에 들어온 파일이 명령이 될 수 있으니 나만 쓰는 폴더를 사용하세요.",
@@ -191,8 +205,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.quicklinks.dropped":
     "퀵링크 {count}개를 불러오지 못해 제외했습니다. 여기서 저장하기 전까지는 설정 파일에 남아 있고, 그동안 클립보드 기록 일시 중지는 이번 세션에만 적용됩니다.",
   "settings.quicklinks": "퀵링크",
-  "settings.quicklinks.hint":
-    "검색 패널에서 여는 링크입니다. 입력한 내용이 들어갈 자리에 {query}를 넣으세요. 키워드, 공백, 내용을 이어서 입력하면 바로 열 수 있습니다. http, https, mailto 링크만 허용합니다.",
+  "settings.quicklinks.hint": "입력한 내용이 들어갈 자리에 {query}를 넣으세요.",
   "settings.quicklinks.empty": "아직 퀵링크가 없습니다.",
   "settings.quicklinks.list": "내 퀵링크",
   "settings.quicklinks.name": "이름",
@@ -218,8 +231,6 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.language": "언어",
   "settings.language.system": "시스템 언어",
   "settings.inputSource": "패널을 열 때 입력 소스",
-  "settings.inputSource.hint":
-    "패널이 열려 있는 동안 이 입력 소스로 바꾸고, 패널이 닫히면 전에 쓰던 입력 소스로 되돌립니다.",
   "settings.inputSource.none": "바꾸지 않음",
   "settings.inputSource.goneOption": "{id} (사용할 수 없음)",
   "settings.inputSource.gone":
@@ -228,22 +239,21 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.inputSource.empty":
     "이 컴퓨터에는 고를 수 있는 입력 소스가 없습니다.",
   "settings.sections": "섹션",
-  "settings.invalid": "저장하기 전에 위에 표시된 항목을 고치세요.",
+  "settings.sections.problem": "(확인 필요)",
+  "settings.shortcutProblem.one": "단축키 하나가 동작하지 않습니다.",
+  "settings.shortcutProblem.many": "단축키 {count}개가 동작하지 않습니다.",
+  "settings.shortcutProblem.show": "단축키 보기",
+  "settings.invalid": "저장하기 전에 표시된 항목을 고치세요.",
   "settings.pending":
     "입력했지만 아직 추가하지 않은 제외 앱이나 퀵링크가 있습니다. 저장하기 전에 추가하거나 입력란을 비우세요. 퀵링크를 수정하는 중이면 수정을 마치거나 취소하세요.",
   "settings.shortcut.reset": "{name} 단축키를 기본값({shortcut})으로 되돌리기",
   "settings.shortcut.resetDisabled": "{name} 단축키를 기본값으로 되돌리기",
 
-  "settings.clipboard.retention": "보관 기준",
   "settings.clipboard.maxDays": "보관 기간(일)",
   "settings.clipboard.maxItems": "최대 보관 개수",
   "settings.clipboard.numberProblem":
     "{min}부터 {max}까지의 정수를 입력하세요.",
   "settings.clipboard.excluded": "제외 앱",
-  "settings.clipboard.excludedHint.macos":
-    "이 앱들이 앞에 있을 때 복사한 내용은 저장하지 않습니다. 앞에 있는 앱은 500ms마다 확인하므로, 복사한 뒤 바로 다른 앱으로 넘어가면 저장될 수 있습니다(README의 한계 참고). 앱은 번들 ID(예: com.1password.1password)로 적습니다.",
-  "settings.clipboard.excludedHint.windows":
-    "이 앱들이 앞에 있을 때 복사한 내용은 저장하지 않습니다. 앞에 있는 앱은 500ms마다 확인하므로, 복사한 뒤 바로 다른 앱으로 넘어가면 저장될 수 있습니다(README의 한계 참고). 앱은 실행 파일 이름(예: 1Password.exe)으로 적습니다.",
   "settings.clipboard.excludedList": "제외 앱({count}개)",
   "settings.clipboard.excludedEmpty": "제외한 앱이 없습니다.",
   "settings.clipboard.excludedNew.macos": "번들 ID",
@@ -291,12 +301,9 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "settings.quicklinks.cancelEdit": "취소",
 
   "settings.webSearch": "웹 검색",
-  "settings.webSearch.hint":
-    "검색 패널에 입력하면 결과 아래에 입력한 내용으로 웹을 검색하는 항목이 나옵니다. 기본 브라우저 항목이 먼저 나오고, 다른 브라우저 항목이 이어집니다. 입력하는 동안에는 아무것도 보내지 않으며, 항목을 실행해야 브라우저에서 검색이 열립니다.",
   "settings.webSearch.engine": "검색 엔진",
   "settings.translator": "번역 사이트",
-  "settings.translator.hint":
-    "tr이나 번역, 공백, 문장을 입력하면 이 사이트에서 번역합니다. 한국어는 영어로, 그 밖의 언어는 한국어로 옮깁니다. 행을 실행하기 전에는 아무것도 보내지 않습니다.",
+  "settings.translator.hint": "tr 또는 번역, 공백, 문장을 입력하면 번역합니다.",
   "settings.translator.google": "Google 번역",
   "settings.translator.papago": "파파고",
   "settings.translator.deepl": "DeepL",
@@ -318,8 +325,6 @@ export const ko: Readonly<Record<MessageKey, string>> = {
 
   "settings.about": "정보",
   "settings.about.version": "버전 {version}",
-  "settings.about.description":
-    "오프라인에서 동작하는 키보드 런처입니다. 퀵링크나 웹 검색 항목을 실행할 때만 네트워크를 사용합니다.",
   "settings.about.license": "MIT 라이선스",
   "settings.about.copyright":
     "Copyright © 2026 likeratel and ratelpaw contributors",

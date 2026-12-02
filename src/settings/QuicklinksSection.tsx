@@ -13,9 +13,11 @@ import {
   EMPTY_DRAFT,
   type Draft,
 } from "./quicklinkDraft";
-import { PENDING_PREFIX } from "./useSettingsForm";
+import { FIELD_KEYS } from "./fields";
+import { SettingsBlock, SettingsRow, SettingsSection } from "./layout";
 
-const PENDING_KEY = `${PENDING_PREFIX}quicklink`;
+const PENDING_KEY = FIELD_KEYS.quicklinkPending;
+const ICON_SIZE = 14;
 
 function newId(): string {
   return `link-${crypto.randomUUID()}`;
@@ -66,6 +68,10 @@ export function QuicklinksSection({
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const problemId = useId();
   const formHeadingId = useId();
+  const nameId = useId();
+  const urlId = useId();
+  const keywordId = useId();
+  const urlNoteId = `${urlId}-note`;
   const nameInput = useRef<HTMLInputElement>(null);
   /** Buttons by `<id>:<action>`, to keep the focus on a moved row. */
   const buttons = useRef(new Map<string, HTMLButtonElement>());
@@ -147,155 +153,197 @@ export function QuicklinksSection({
   };
 
   return (
-    <section
-      id="quicklinks"
-      className="settings-section"
-      aria-labelledby="quicklinks-heading"
-    >
-      <h2 id="quicklinks-heading">{t("settings.quicklinks")}</h2>
-      <p className="section-hint">{t("settings.quicklinks.hint")}</p>
-      {links.length === 0 ? (
-        <p className="section-hint">{t("settings.quicklinks.empty")}</p>
-      ) : (
-        <ul
-          className="quicklink-list"
-          aria-label={t("settings.quicklinks.list")}
-        >
-          {links.map((link, index) => (
-            <li
-              key={link.id}
-              className={
-                link.id === editing
-                  ? "quicklink-row is-editing"
-                  : "quicklink-row"
-              }
-            >
-              <div className="quicklink-text">
-                <span className="quicklink-name">{link.name}</span>
-                {link.keyword !== undefined && (
-                  <kbd className="quicklink-keyword">{link.keyword}</kbd>
-                )}
-                <span className="quicklink-url" title={link.url}>
-                  {link.url}
+    <SettingsSection id="quicklinks" title={t("settings.quicklinks")}>
+      <SettingsBlock>
+        <div className="settings-group">
+          {links.length === 0 ? (
+            <SettingsRow
+              label={
+                <span className="row-muted">
+                  {t("settings.quicklinks.empty")}
                 </span>
-              </div>
-              <div className="quicklink-actions">
-                <button
-                  ref={register(`${link.id}:up`)}
-                  type="button"
-                  className="icon-button"
-                  aria-label={t("settings.quicklinks.moveUp", {
-                    name: link.name,
-                  })}
-                  title={t("settings.quicklinks.moveUp", { name: link.name })}
-                  disabled={index === 0}
-                  onClick={() => move(index, -1)}
-                >
-                  <ArrowUp size={14} aria-hidden />
-                </button>
-                <button
-                  ref={register(`${link.id}:down`)}
-                  type="button"
-                  className="icon-button"
-                  aria-label={t("settings.quicklinks.moveDown", {
-                    name: link.name,
-                  })}
-                  title={t("settings.quicklinks.moveDown", { name: link.name })}
-                  disabled={index === links.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  <ArrowDown size={14} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t("settings.quicklinks.edit", {
-                    name: link.name,
-                  })}
-                  title={t("settings.quicklinks.edit", { name: link.name })}
-                  aria-pressed={link.id === editing}
-                  onClick={() => startEditing(link)}
-                >
-                  <Pencil size={14} aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t("settings.quicklinks.remove", {
-                    name: link.name,
-                  })}
-                  title={t("settings.quicklinks.remove", { name: link.name })}
-                  onClick={() => {
-                    if (link.id === editing) reset();
-                    onChange(links.filter((other) => other.id !== link.id));
-                  }}
-                >
-                  <Trash2 size={14} aria-hidden />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div
-        className="quicklink-form"
-        role="group"
-        aria-labelledby={formHeadingId}
-        onKeyDown={(event) => {
-          if (!(event.target instanceof HTMLInputElement)) return;
-          if (event.nativeEvent.isComposing) return;
-          if (event.key === "Escape" && editing !== null) {
-            event.preventDefault();
-            reset();
-            return;
-          }
-          // Enter in these fields adds the link instead of saving the form.
-          const enter = event.code === "Enter" || event.code === "NumpadEnter";
-          if (!enter) return;
-          event.preventDefault();
-          submit();
-        }}
-      >
-        <h3 id={formHeadingId}>
-          {edited === null
-            ? t("settings.quicklinks.newLink")
-            : t("settings.quicklinks.editing", { name: edited.name })}
-        </h3>
-        <div className="quicklink-fields">
-          <label>
-            <span>{t("settings.quicklinks.name")}</span>
-            <input
-              ref={nameInput}
-              type="text"
-              value={draft.name}
-              maxLength={MAX_QUICKLINK_NAME * UNITS_PER_CHARACTER}
-              onChange={(event) => edit({ name: event.target.value })}
+              }
             />
-          </label>
-          <label className="quicklink-add-url">
-            <span>{t("settings.quicklinks.url")}</span>
-            <input
-              type="text"
-              value={draft.url}
-              maxLength={MAX_QUICKLINK_URL * UNITS_PER_CHARACTER}
-              placeholder="https://www.google.com/search?q={query}"
-              spellCheck={false}
-              aria-describedby={problem === null ? undefined : problemId}
-              onChange={(event) => edit({ url: event.target.value })}
-            />
-          </label>
-          <label>
-            <span>{t("settings.quicklinks.keyword")}</span>
-            <input
-              type="text"
-              value={draft.keyword}
-              maxLength={MAX_QUICKLINK_KEYWORD * UNITS_PER_CHARACTER}
-              spellCheck={false}
-              onChange={(event) => edit({ keyword: event.target.value })}
-            />
-          </label>
+          ) : (
+            <ul
+              className="group-list"
+              aria-label={t("settings.quicklinks.list")}
+            >
+              {links.map((link, index) => (
+                <li
+                  key={link.id}
+                  className={
+                    link.id === editing
+                      ? "settings-row quicklink-row is-editing"
+                      : "settings-row quicklink-row"
+                  }
+                >
+                  <div className="row-label quicklink-text">
+                    <span className="quicklink-name">{link.name}</span>
+                    {link.keyword !== undefined && (
+                      <kbd className="quicklink-keyword">{link.keyword}</kbd>
+                    )}
+                    <span className="quicklink-url" title={link.url}>
+                      {link.url}
+                    </span>
+                  </div>
+                  <div className="row-control">
+                    <button
+                      ref={register(`${link.id}:up`)}
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("settings.quicklinks.moveUp", {
+                        name: link.name,
+                      })}
+                      title={t("settings.quicklinks.moveUp", {
+                        name: link.name,
+                      })}
+                      disabled={index === 0}
+                      onClick={() => move(index, -1)}
+                    >
+                      <ArrowUp size={ICON_SIZE} aria-hidden />
+                    </button>
+                    <button
+                      ref={register(`${link.id}:down`)}
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("settings.quicklinks.moveDown", {
+                        name: link.name,
+                      })}
+                      title={t("settings.quicklinks.moveDown", {
+                        name: link.name,
+                      })}
+                      disabled={index === links.length - 1}
+                      onClick={() => move(index, 1)}
+                    >
+                      <ArrowDown size={ICON_SIZE} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("settings.quicklinks.edit", {
+                        name: link.name,
+                      })}
+                      title={t("settings.quicklinks.edit", { name: link.name })}
+                      aria-pressed={link.id === editing}
+                      onClick={() => startEditing(link)}
+                    >
+                      <Pencil size={ICON_SIZE} aria-hidden />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t("settings.quicklinks.remove", {
+                        name: link.name,
+                      })}
+                      title={t("settings.quicklinks.remove", {
+                        name: link.name,
+                      })}
+                      onClick={() => {
+                        if (link.id === editing) reset();
+                        onChange(links.filter((other) => other.id !== link.id));
+                      }}
+                    >
+                      <Trash2 size={ICON_SIZE} aria-hidden />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        <div className="button-row">
+      </SettingsBlock>
+      <SettingsBlock
+        titleId={formHeadingId}
+        title={
+          edited === null
+            ? t("settings.quicklinks.newLink")
+            : t("settings.quicklinks.editing", { name: edited.name })
+        }
+      >
+        <div
+          className="settings-group"
+          role="group"
+          aria-labelledby={formHeadingId}
+          onKeyDown={(event) => {
+            if (!(event.target instanceof HTMLInputElement)) return;
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape" && editing !== null) {
+              event.preventDefault();
+              reset();
+              return;
+            }
+            // Enter in these fields adds the link instead of saving the form.
+            const enter =
+              event.code === "Enter" || event.code === "NumpadEnter";
+            if (!enter) return;
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <SettingsRow
+            label={
+              <label htmlFor={nameId}>{t("settings.quicklinks.name")}</label>
+            }
+            control={
+              <input
+                ref={nameInput}
+                id={nameId}
+                type="text"
+                value={draft.name}
+                maxLength={MAX_QUICKLINK_NAME * UNITS_PER_CHARACTER}
+                onChange={(event) => edit({ name: event.target.value })}
+              />
+            }
+          />
+          <SettingsRow
+            label={
+              <label htmlFor={urlId}>{t("settings.quicklinks.url")}</label>
+            }
+            control={
+              <input
+                id={urlId}
+                type="text"
+                value={draft.url}
+                maxLength={MAX_QUICKLINK_URL * UNITS_PER_CHARACTER}
+                placeholder="https://www.google.com/search?q={query}"
+                spellCheck={false}
+                aria-describedby={
+                  problem === null ? urlNoteId : `${urlNoteId} ${problemId}`
+                }
+                onChange={(event) => edit({ url: event.target.value })}
+              />
+            }
+            messages={
+              <p id={urlNoteId} className="row-note">
+                {t("settings.quicklinks.hint")}
+              </p>
+            }
+          />
+          <SettingsRow
+            label={
+              <label htmlFor={keywordId}>
+                {t("settings.quicklinks.keyword")}
+              </label>
+            }
+            control={
+              <input
+                id={keywordId}
+                type="text"
+                value={draft.keyword}
+                maxLength={MAX_QUICKLINK_KEYWORD * UNITS_PER_CHARACTER}
+                spellCheck={false}
+                onChange={(event) => edit({ keyword: event.target.value })}
+              />
+            }
+          />
+        </div>
+        <div className="group-actions">
+          {editing !== null && (
+            <button type="button" className="secondary-button" onClick={reset}>
+              {t("settings.quicklinks.cancelEdit")}
+            </button>
+          )}
           <button type="button" className="secondary-button" onClick={submit}>
             {t(
               editing === null
@@ -303,18 +351,13 @@ export function QuicklinksSection({
                 : "settings.quicklinks.update",
             )}
           </button>
-          {editing !== null && (
-            <button type="button" className="secondary-button" onClick={reset}>
-              {t("settings.quicklinks.cancelEdit")}
-            </button>
-          )}
         </div>
-      </div>
-      {problem !== null && (
-        <p id={problemId} className="notice is-error" role="alert">
-          {t(problem)}
-        </p>
-      )}
-    </section>
+        {problem !== null && (
+          <p id={problemId} className="notice is-error" role="alert">
+            {t(problem)}
+          </p>
+        )}
+      </SettingsBlock>
+    </SettingsSection>
   );
 }

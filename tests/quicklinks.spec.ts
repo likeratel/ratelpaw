@@ -91,13 +91,14 @@ test.describe("in the panel", () => {
 
 test.describe("in the settings", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/?view=settings");
+    await page.goto("/?view=settings#quicklinks");
     await expect(
       page.getByRole("heading", { name: "Quicklinks" }),
     ).toBeVisible();
   });
 
   test("shows the script folder", async ({ page }) => {
+    await page.getByRole("link", { name: "Script commands" }).click();
     await expect(page.getByLabel("Folder")).toContainText(
       "dev.harry.ratelpaw/scripts",
     );
@@ -150,7 +151,7 @@ test.describe("in the settings", () => {
 test("says how many stored quicklinks could not be loaded", async ({
   page,
 }) => {
-  await page.goto("/?view=settings&fake-dropped-quicklinks=2");
+  await page.goto("/?view=settings&fake-dropped-quicklinks=2#quicklinks");
   const notice = page.getByRole("alert");
   await expect(notice).toHaveText(
     "2 quicklinks could not be loaded and were left out. They stay in the settings file until you save here; until then, pausing clipboard recording lasts for this session only.",
@@ -165,14 +166,14 @@ test("says how many stored quicklinks could not be loaded", async ({
 });
 
 test("names the script files that were left out and why", async ({ page }) => {
-  await page.goto("/?view=settings&fake-scripts-left-out");
+  await page.goto("/?view=settings&fake-scripts-left-out#scripts");
   await expect(page.getByRole("alert")).toHaveText(
     "2 files were left out: x.sh (chmod go-w needed), elsewhere.sh (links outside the folder).",
   );
 });
 
 test("warns about a script folder inside Downloads", async ({ page }) => {
-  await page.goto("/?view=settings&fake-shared-script-folder");
+  await page.goto("/?view=settings&fake-shared-script-folder#scripts");
   await expect(page.getByRole("alert")).toContainText(
     "This folder is inside Downloads",
   );
@@ -181,7 +182,7 @@ test("warns about a script folder inside Downloads", async ({ page }) => {
 test("refuses a quicklink whose query would choose the host", async ({
   page,
 }) => {
-  await page.goto("/?view=settings");
+  await page.goto("/?view=settings#quicklinks");
   await page.getByLabel("Name", { exact: true }).fill("Host");
   await page.getByLabel("URL").fill("https://{query}.example.com");
   await page.getByRole("button", { name: "Add quicklink" }).click();

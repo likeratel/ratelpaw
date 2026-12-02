@@ -299,7 +299,7 @@ pub async fn accessibility_status(window: Window) -> IpcResult<bool> {
 /// The Accessibility notice, at the user's request: macOS adds ratelpaw to
 /// the list and System Settings opens at Privacy & Security › Accessibility.
 /// macOS may also show its own Accessibility prompt on top (the request goes
-/// through `AXIsProcessTrustedWithOptions`, as clipboard history's does).
+/// through `AXIsProcessTrustedWithOptions`).
 #[tauri::command]
 pub async fn open_accessibility_settings(window: Window) -> IpcResult<()> {
     require_permission_window(&window)?;

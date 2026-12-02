@@ -1,4 +1,4 @@
-//! Windows: the clipboard API, the foreground window and `SendInput`
+//! Windows: the clipboard API and the foreground window
 //! (experimental; verified by CI builds only).
 
 use std::{
@@ -20,13 +20,7 @@ use windows_sys::Win32::{
             PROCESS_QUERY_LIMITED_INFORMATION,
         },
     },
-    UI::{
-        Input::KeyboardAndMouse::{
-            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
-            KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_V,
-        },
-        WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
-    },
+    UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
 };
 
 use crate::clipboard::{
@@ -300,52 +294,4 @@ impl ClipboardSystem for WindowsClipboard {
 
 pub fn system() -> Arc<dyn ClipboardSystem> {
     Arc::new(WindowsClipboard)
-}
-
-/// Windows needs no permission to send keystrokes to other apps (except
-/// to elevated ones, which `SendInput` cannot reach).
-pub fn paste_permitted() -> bool {
-    true
-}
-
-pub fn request_paste_permission() -> io::Result<()> {
-    Ok(())
-}
-
-fn key(code: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS) -> INPUT {
-    INPUT {
-        r#type: INPUT_KEYBOARD,
-        Anonymous: INPUT_0 {
-            ki: KEYBDINPUT {
-                wVk: code,
-                wScan: 0,
-                dwFlags: flags,
-                time: 0,
-                dwExtraInfo: 0,
-            },
-        },
-    }
-}
-
-/// Presses Ctrl+V in the foreground window.
-pub fn synthesize_paste() -> io::Result<()> {
-    let inputs = [
-        key(VK_CONTROL, 0),
-        key(VK_V, 0),
-        key(VK_V, KEYEVENTF_KEYUP),
-        key(VK_CONTROL, KEYEVENTF_KEYUP),
-    ];
-    // SAFETY: the array and its element size describe valid INPUTs.
-    let sent = unsafe {
-        SendInput(
-            inputs.len() as u32,
-            inputs.as_ptr(),
-            std::mem::size_of::<INPUT>() as i32,
-        )
-    };
-    if sent as usize == inputs.len() {
-        Ok(())
-    } else {
-        Err(io::Error::last_os_error())
-    }
 }

@@ -9,10 +9,8 @@ import {
   type ShortcutAction,
 } from "../bridge";
 import { useBridgeEvent } from "../shared/useBridgeEvent";
+import { PENDING_PREFIX } from "./fields";
 import { rebaseDraft } from "./rebaseDraft";
-
-/** `setFieldValid` keys for sub-forms with an entry not yet added. */
-export const PENDING_PREFIX = "pending:";
 
 export type SaveStatus =
   | { readonly kind: "idle" }
@@ -24,6 +22,8 @@ export type SaveStatus =
       readonly kind: "invalid";
       readonly invalid: boolean;
       readonly pending: boolean;
+      /** The `setFieldValid` keys that stopped it. */
+      readonly fields: readonly string[];
     }
   | { readonly kind: "saving" }
   | { readonly kind: "saved" }
@@ -210,6 +210,7 @@ export function useSettingsForm() {
         kind: "invalid",
         invalid: fields.some((field) => !field.startsWith(PENDING_PREFIX)),
         pending: fields.some((field) => field.startsWith(PENDING_PREFIX)),
+        fields,
       });
       return;
     }

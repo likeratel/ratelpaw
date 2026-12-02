@@ -92,22 +92,17 @@ export const en = {
   "clipboard.resume": "Resume recording",
   "clipboard.paused": "Recording is paused: new copies are not saved.",
   "clipboard.recordingFailed": "Couldn't change recording.",
-  "clipboard.hint.paste": "Paste",
   "clipboard.hint.copy": "Copy",
   "clipboard.hint.delete": "Delete",
   "clipboard.hint.clear": "Clear all",
   "clipboard.hint.close": "Close",
-  "clipboard.action.paste": "Paste",
+  "clipboard.action.copy": "Copy",
   "clipboard.action.delete": "Delete",
   "clipboard.action.clearAll": "Clear all…",
   "clipboard.confirmClear":
     "Delete every item in clipboard history? This can't be undone.",
   "clipboard.confirmClearAction": "Delete all",
   "clipboard.cancel": "Cancel",
-  "clipboard.openAccessibility": "Open Accessibility settings",
-  "clipboard.pasteNeedsPermission":
-    "↵ only copies until ratelpaw has the Accessibility permission.",
-  "clipboard.permissionFailed": "Couldn't open the Accessibility settings.",
   "clipboard.copyFailed": "Couldn't put the item on the clipboard.",
   "clipboard.deleteFailed": "Couldn't delete the item.",
   "clipboard.clearFailed": "Couldn't clear clipboard history.",
@@ -124,8 +119,6 @@ export const en = {
   "settings.unsaved": "Unsaved changes",
 
   "settings.shortcuts": "Shortcuts",
-  "settings.shortcutsHint":
-    "Press these anywhere to open the search panel, file search or clipboard history, or to arrange the window in front. Keys are read by position, so the input language doesn't matter.",
   "settings.shortcut.togglePanel": "Open ratelpaw",
   "settings.shortcut.disabled": "Disabled",
   "settings.shortcut.recording": "Press keys…",
@@ -155,6 +148,7 @@ export const en = {
   "settings.shortcut.windowMaximize": "Window: maximize",
   "settings.shortcut.windowCenter": "Window: center",
   "settings.shortcut.windowNextDisplay": "Window: next display",
+  "settings.shortcut.windowPreviousDisplay": "Window: previous display",
   "settings.shortcut.windowTopLeftQuarter": "Window: top left quarter",
   "settings.shortcut.windowTopRightQuarter": "Window: top right quarter",
   "settings.shortcut.windowBottomLeftQuarter": "Window: bottom left quarter",
@@ -164,18 +158,38 @@ export const en = {
   "settings.shortcut.windowLastThird": "Window: last third",
   "settings.shortcut.windowFirstTwoThirds": "Window: first two thirds",
   "settings.shortcut.windowLastTwoThirds": "Window: last two thirds",
+  "settings.shortcutGroup.search": "Search",
+  "settings.shortcutGroup.halves": "Window – halves, maximize, center",
+  "settings.shortcutGroup.displays": "Move to display",
+  "settings.shortcutGroup.quarters": "Quarters",
+  "settings.shortcutGroup.thirds": "Thirds",
+  "settings.shortcut.short.leftHalf": "Left half",
+  "settings.shortcut.short.rightHalf": "Right half",
+  "settings.shortcut.short.topHalf": "Top half",
+  "settings.shortcut.short.bottomHalf": "Bottom half",
+  "settings.shortcut.short.maximize": "Maximize",
+  "settings.shortcut.short.center": "Center",
+  "settings.shortcut.short.nextDisplay": "Next display",
+  "settings.shortcut.short.previousDisplay": "Previous display",
+  "settings.shortcut.short.topLeft": "Top left",
+  "settings.shortcut.short.topRight": "Top right",
+  "settings.shortcut.short.bottomLeft": "Bottom left",
+  "settings.shortcut.short.bottomRight": "Bottom right",
+  "settings.shortcut.short.firstThird": "First third",
+  "settings.shortcut.short.centerThird": "Center third",
+  "settings.shortcut.short.lastThird": "Last third",
+  "settings.shortcut.short.firstTwoThirds": "First two thirds",
+  "settings.shortcut.short.lastTwoThirds": "Last two thirds",
   "settings.shortcut.unavailableWindow":
     "{shortcut} isn't working: another app is using it, so ratelpaw couldn't register it. Until this is fixed, use the window commands in the search panel.",
   "settings.windowManagerRunning":
     "{app} is running; the window shortcuts may overlap.",
   "settings.clipboard": "Clipboard history",
   "settings.clipboard.record": "Record clipboard history",
-  "settings.clipboard.hint":
-    "Text and images you copy are kept unencrypted in ratelpaw's data folder on this computer, for {days} days or the last {items} items. Copies the app marks as private, and copies made while an excluded app is in front, are not saved. Some passwords are still recorded, such as those copied from a browser extension or a command-line tool: see Limits in the README.",
 
   "settings.scripts": "Script commands",
   "settings.scripts.hint":
-    "Scripts in this folder with a comment line like “# @ratelpaw.title My Script” near the top appear in the search panel. On macOS they must be executable (chmod +x) and not writable by other users.",
+    "Scripts with a “# @ratelpaw.title Name” line near the top appear in the panel.",
   "settings.scripts.folder": "Folder",
   "settings.scripts.shared":
     "This folder is inside Downloads, a synced folder (iCloud Drive, Dropbox, OneDrive, …) or a folder other accounts share. Files that arrive there could become commands; use a folder only you write to.",
@@ -187,8 +201,7 @@ export const en = {
   "settings.quicklinks.dropped":
     "{count} quicklinks could not be loaded and were left out. They stay in the settings file until you save here; until then, pausing clipboard recording lasts for this session only.",
   "settings.quicklinks": "Quicklinks",
-  "settings.quicklinks.hint":
-    "Links you open from the search panel. Put {query} where the text you type should go; type the keyword, a space and the text to open it at once. Only http, https and mailto links are allowed.",
+  "settings.quicklinks.hint": "Put {query} where the text you type should go.",
   "settings.quicklinks.empty": "No quicklinks yet.",
   "settings.quicklinks.list": "Your quicklinks",
   "settings.quicklinks.name": "Name",
@@ -215,8 +228,6 @@ export const en = {
   "settings.language": "Language",
   "settings.language.system": "System language",
   "settings.inputSource": "Input source when the panel opens",
-  "settings.inputSource.hint":
-    "While the panel is open ratelpaw switches to this input source, and switches back to the one you used before when it closes.",
   "settings.inputSource.none": "Don't change",
   "settings.inputSource.goneOption": "{id} (not available)",
   "settings.inputSource.gone":
@@ -225,22 +236,21 @@ export const en = {
   "settings.inputSource.empty":
     "There are no input sources to choose from on this computer.",
   "settings.sections": "Sections",
-  "settings.invalid": "Fix the fields marked above before saving.",
+  "settings.sections.problem": "(needs attention)",
+  "settings.shortcutProblem.one": "A shortcut isn't working.",
+  "settings.shortcutProblem.many": "{count} shortcuts aren't working.",
+  "settings.shortcutProblem.show": "Show shortcuts",
+  "settings.invalid": "Fix the marked fields before saving.",
   "settings.pending":
     "An excluded app or quicklink you typed hasn't been added yet. Before saving, add it or clear the fields; while editing a quicklink, finish or cancel the edit.",
   "settings.shortcut.reset": "Reset {name} to {shortcut}",
   "settings.shortcut.resetDisabled": "Reset {name} to its default",
 
-  "settings.clipboard.retention": "Retention",
   "settings.clipboard.maxDays": "Keep items for (days)",
   "settings.clipboard.maxItems": "Keep at most (items)",
   "settings.clipboard.numberProblem":
     "Enter a whole number from {min} to {max}.",
   "settings.clipboard.excluded": "Excluded apps",
-  "settings.clipboard.excludedHint.macos":
-    "Copies made while one of these apps is in front are not saved. The app in front is checked every 500 ms, so a copy followed by a quick switch to another app may still be saved (see Limits in the README). Apps are listed by bundle ID (for example com.1password.1password).",
-  "settings.clipboard.excludedHint.windows":
-    "Copies made while one of these apps is in front are not saved. The app in front is checked every 500 ms, so a copy followed by a quick switch to another app may still be saved (see Limits in the README). Apps are listed by program file name (for example 1Password.exe).",
   "settings.clipboard.excludedList": "Excluded apps ({count})",
   "settings.clipboard.excludedEmpty": "No apps are excluded.",
   "settings.clipboard.excludedNew.macos": "Bundle ID",
@@ -288,12 +298,10 @@ export const en = {
   "settings.quicklinks.cancelEdit": "Cancel",
 
   "settings.webSearch": "Web search",
-  "settings.webSearch.hint":
-    "When you type in the search panel, web search items for your text follow the results: one for your default browser, then one for each other browser. Nothing is sent while you type; the search opens in the browser only when you run an item.",
   "settings.webSearch.engine": "Search engine",
   "settings.translator": "Translation site",
   "settings.translator.hint":
-    "Type tr or 번역, a space and some text to translate it on this site: Korean into English, anything else into Korean. Nothing is sent until you run the row.",
+    "Type tr or 번역, a space and the text to translate.",
   "settings.translator.google": "Google Translate",
   "settings.translator.papago": "Papago",
   "settings.translator.deepl": "DeepL",
@@ -315,8 +323,6 @@ export const en = {
 
   "settings.about": "About",
   "settings.about.version": "Version {version}",
-  "settings.about.description":
-    "A keyboard launcher that works offline. It uses the network only when you run a quicklink or a web search item.",
   "settings.about.license": "MIT License",
   "settings.about.copyright":
     "Copyright © 2026 likeratel and ratelpaw contributors",

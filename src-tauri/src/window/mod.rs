@@ -1,5 +1,6 @@
 //! Window management: snapping the front window to halves, quarters and
-//! thirds, maximizing, centring and moving it to the next display
+//! thirds, maximizing, centring and moving it to the next or previous
+//! display
 //! (`CONTRACT.md`, _Window management_).
 //!
 //! `layout` computes frames and `cycle` decides when a half's shortcut
@@ -14,9 +15,8 @@
 //!   the focused one of the app that was in front before the panel opened.
 //!   What can be checked is checked while the panel is still open, so the
 //!   error shows there; then the panel hides, that app gets the focus back
-//!   and the frame is applied. A failure after that follows the rule of
-//!   pasting: the panel comes back with the error, unless the user has
-//!   moved on to another app.
+//!   and the frame is applied. A failure after that brings the panel back
+//!   with the error, unless the user has moved on to another app.
 //! - From a global shortcut (`run_from_shortcut`): the focused window of the
 //!   frontmost app. A failure opens the panel with the error, since there is
 //!   nowhere else to show it.
@@ -140,8 +140,9 @@ pub(crate) trait NativeWindow {
     fn frame(&self) -> Result<Rect, WindowError>;
     fn resizable(&self) -> bool;
     /// A dialog (macOS subrole `AXDialog`, Windows class `#32770`): only
-    /// `WindowCommand::suits_dialogs` presets apply, Center and Next
-    /// Display. Next Display keeps its size relative to the visible area, so
+    /// `WindowCommand::suits_dialogs` presets apply, Center and Next and
+    /// Previous Display. The display moves keep the size relative to the
+    /// visible area, so
     /// a resizable dialog may grow or shrink on a display of another size;
     /// halves and maximize are refused.
     fn is_dialog(&self) -> bool {
@@ -476,9 +477,9 @@ async fn run_over_panel(app: &AppHandle, command: WindowCommand, repeat: Repeat)
     }
 }
 
-/// A failure after the panel hid and gave `previous` the focus back, with
-/// the rule of pasting: the panel comes back with the error while ratelpaw
-/// or `previous` is in front; otherwise it stays closed and the answer is
+/// A failure after the panel hid and gave `previous` the focus back: the
+/// panel comes back with the error while ratelpaw or `previous` is in
+/// front; otherwise it stays closed and the answer is
 /// `window_missed`, told at the next opening.
 async fn failed_after_hiding(
     app: &AppHandle,
@@ -934,6 +935,10 @@ mod tests {
         );
         assert_eq!(
             check(&window, WindowCommand::NextDisplay, &[retina()]),
+            Err(WindowError::OnlyOneDisplay)
+        );
+        assert_eq!(
+            check(&window, WindowCommand::PreviousDisplay, &[retina()]),
             Err(WindowError::OnlyOneDisplay)
         );
         assert_eq!(check(&window, WindowCommand::Center, &[retina()]), Ok(()));

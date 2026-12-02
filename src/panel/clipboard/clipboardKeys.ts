@@ -16,10 +16,10 @@ export interface ClipboardKeyInput extends PanelKeyInput {
 
 export type ClipboardKeyAction =
   | { readonly type: "move"; readonly delta: 1 | -1 }
-  /** Enter: paste into the app that was in front, and close. */
-  | { readonly type: "paste" }
-  /** Enter mid-syllable: paste once the IME has committed the text. */
-  | { readonly type: "pasteAfterComposition" }
+  /** Enter: copy the selected item, and close (nothing is pasted). */
+  | { readonly type: "copy" }
+  /** Enter mid-syllable: copy once the IME has committed the text. */
+  | { readonly type: "copyAfterComposition" }
   /** ⌘⌫ / Ctrl+Backspace: delete the selected item. */
   | { readonly type: "delete" }
   /** ⌘⇧⌫ / Ctrl+Shift+Backspace: clear all, after confirmation. */
@@ -35,7 +35,7 @@ function isEnter(code: string): boolean {
  * The clipboard action for a key press, or null to leave the key alone.
  * As in the launcher, a non-Hangul IME that is composing owns every key.
  * A held Enter or Backspace acts once: its repeats are ignored, so holding
- * the Enter that opened clipboard history does not paste, and holding
+ * the Enter that opened clipboard history does not copy, and holding
  * ⌘⌫ does not delete one item after another.
  */
 export function clipboardKeyAction(
@@ -68,8 +68,8 @@ export function clipboardKeyAction(
     case "Enter":
     case "NumpadEnter":
       return composition.active
-        ? { type: "pasteAfterComposition" }
-        : { type: "paste" };
+        ? { type: "copyAfterComposition" }
+        : { type: "copy" };
     case "Escape":
       return { type: "close" };
     default:

@@ -11,10 +11,10 @@ use crate::{
 
 pub const SETTINGS_LABEL: &str = "settings";
 const SETTINGS_URL: &str = "index.html?view=settings";
-const SETTINGS_WIDTH: f64 = 600.0;
+const SETTINGS_WIDTH: f64 = 820.0;
 const SETTINGS_HEIGHT: f64 = 640.0;
-const SETTINGS_MIN_WIDTH: f64 = 420.0;
-const SETTINGS_MIN_HEIGHT: f64 = 360.0;
+const SETTINGS_MIN_WIDTH: f64 = 680.0;
+const SETTINGS_MIN_HEIGHT: f64 = 480.0;
 
 /// Shows the settings window in front, creating it when needed. Must run on
 /// an async task: creating a window waits for the main thread.

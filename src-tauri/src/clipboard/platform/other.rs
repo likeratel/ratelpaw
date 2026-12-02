@@ -1,5 +1,5 @@
 //! Platforms without a clipboard backend (not supported): nothing changes,
-//! nothing is recorded, and pasting is never available.
+//! and nothing is recorded.
 
 use std::{io, sync::Arc};
 
@@ -33,22 +33,4 @@ impl ClipboardSystem for Unsupported {
 
 pub fn system() -> Arc<dyn ClipboardSystem> {
     Arc::new(Unsupported)
-}
-
-pub fn paste_permitted() -> bool {
-    false
-}
-
-pub fn request_paste_permission() -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "not supported on this platform",
-    ))
-}
-
-pub fn synthesize_paste() -> io::Result<()> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "not supported on this platform",
-    ))
 }

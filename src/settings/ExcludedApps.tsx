@@ -11,9 +11,11 @@ import {
 } from "../bridge";
 import { t, type MessageKey } from "../i18n";
 import { addExcludedApp } from "./clipboardDraft";
-import { PENDING_PREFIX } from "./useSettingsForm";
+import { FIELD_KEYS } from "./fields";
+import { SettingsBlock, SettingsRow } from "./layout";
 
-const PENDING_KEY = `${PENDING_PREFIX}excludedApp`;
+const PENDING_KEY = FIELD_KEYS.excludedAppPending;
+const ICON_SIZE = 14;
 
 /**
  * Inputs limit UTF-16 units; the rule counts characters, which take up to
@@ -51,6 +53,7 @@ export function ExcludedApps({
   const [problem, setProblem] = useState<Problem | null>(null);
   const [choosing, setChoosing] = useState(false);
   const problemId = useId();
+  const inputId = useId();
   const mac = platform === "macos";
   const defaults = defaultExcludedApps(platform);
 
@@ -104,90 +107,101 @@ export function ExcludedApps({
   };
 
   return (
-    <div className="excluded-apps">
-      <h3 id="excluded-heading">{t("settings.clipboard.excluded")}</h3>
-      <p className="section-hint">
-        {t(
-          mac
-            ? "settings.clipboard.excludedHint.macos"
-            : "settings.clipboard.excludedHint.windows",
-        )}
-      </p>
-      {apps.length === 0 ? (
-        <p className="section-hint">{t("settings.clipboard.excludedEmpty")}</p>
-      ) : (
-        <ul
-          className="excluded-list"
-          aria-label={t("settings.clipboard.excludedList", {
-            count: apps.length,
-          })}
-        >
-          {apps.map((app, index) => (
-            // A stored list may hold the same entry twice.
-            <li key={`${index}:${app}`} className="excluded-row">
-              <span className="excluded-app" title={app}>
-                {app}
+    <SettingsBlock title={t("settings.clipboard.excluded")}>
+      <div className="settings-group">
+        {apps.length === 0 ? (
+          <SettingsRow
+            label={
+              <span className="row-muted">
+                {t("settings.clipboard.excludedEmpty")}
               </span>
+            }
+          />
+        ) : (
+          <ul
+            className="group-list"
+            aria-label={t("settings.clipboard.excludedList", {
+              count: apps.length,
+            })}
+          >
+            {apps.map((app, index) => (
+              // A stored list may hold the same entry twice.
+              <li key={`${index}:${app}`} className="settings-row">
+                <div className="row-label">
+                  <span className="excluded-app" title={app}>
+                    {app}
+                  </span>
+                </div>
+                <div className="row-control">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t("settings.clipboard.excludedRemove", { app })}
+                    title={t("settings.clipboard.excludedRemove", { app })}
+                    onClick={() => {
+                      setProblem(null);
+                      onChange((latest) =>
+                        latest.filter((_, other) => other !== index),
+                      );
+                    }}
+                  >
+                    <Trash2 size={ICON_SIZE} aria-hidden />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <SettingsRow
+          label={
+            <label htmlFor={inputId}>
+              {t(
+                mac
+                  ? "settings.clipboard.excludedNew.macos"
+                  : "settings.clipboard.excludedNew.windows",
+              )}
+            </label>
+          }
+          control={
+            <>
+              <input
+                id={inputId}
+                type="text"
+                value={text}
+                maxLength={MAX_EXCLUDED_APP_CHARS * UNITS_PER_CHARACTER}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                placeholder={mac ? "com.example.app" : "Example.exe"}
+                aria-invalid={problem === null ? undefined : true}
+                aria-describedby={problem === null ? undefined : problemId}
+                onChange={(event) => {
+                  setText(event.target.value);
+                  setProblem(null);
+                }}
+                onKeyDown={(event) => {
+                  // Enter adds the app instead of saving the form.
+                  const enter =
+                    event.code === "Enter" || event.code === "NumpadEnter";
+                  if (!enter || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  if (add(text)) setText("");
+                }}
+              />
               <button
                 type="button"
-                className="icon-button"
-                aria-label={t("settings.clipboard.excludedRemove", { app })}
-                title={t("settings.clipboard.excludedRemove", { app })}
+                className="secondary-button"
                 onClick={() => {
-                  setProblem(null);
-                  onChange((latest) =>
-                    latest.filter((_, other) => other !== index),
-                  );
+                  if (add(text)) setText("");
                 }}
               >
-                <Trash2 size={14} aria-hidden />
+                {t("settings.clipboard.excludedAdd")}
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="inline-form">
-        <label className="grow-field">
-          <span>
-            {t(
-              mac
-                ? "settings.clipboard.excludedNew.macos"
-                : "settings.clipboard.excludedNew.windows",
-            )}
-          </span>
-          <input
-            type="text"
-            value={text}
-            maxLength={MAX_EXCLUDED_APP_CHARS * UNITS_PER_CHARACTER}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            placeholder={mac ? "com.example.app" : "Example.exe"}
-            aria-invalid={problem === null ? undefined : true}
-            aria-describedby={problem === null ? undefined : problemId}
-            onChange={(event) => {
-              setText(event.target.value);
-              setProblem(null);
-            }}
-            onKeyDown={(event) => {
-              // Enter adds the app instead of saving the form.
-              const enter =
-                event.code === "Enter" || event.code === "NumpadEnter";
-              if (!enter || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              if (add(text)) setText("");
-            }}
-          />
-        </label>
-        <button
-          type="button"
-          className="secondary-button"
-          onClick={() => {
-            if (add(text)) setText("");
-          }}
-        >
-          {t("settings.clipboard.excludedAdd")}
-        </button>
+            </>
+          }
+        />
+      </div>
+      <div className="group-actions">
         <button
           type="button"
           className="secondary-button"
@@ -215,6 +229,6 @@ export function ExcludedApps({
             : problem.detail}
         </p>
       )}
-    </div>
+    </SettingsBlock>
   );
 }

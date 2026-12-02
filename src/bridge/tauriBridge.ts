@@ -18,7 +18,6 @@ import {
   clipIdSchema,
   inputSourceListSchema,
   panelModePayloadSchema,
-  pasteOutcomeSchema,
   ipcErrorSchema,
   resultIdSchema,
   runOutcomeSchema,
@@ -119,10 +118,8 @@ export function createTauriBridge(): Bridge {
       call("clipboard_list", clipboardPageSchema, {
         request: clipboardQuerySchema.parse({ query }),
       }),
-    pasteClip: (id) =>
-      call("clipboard_paste", pasteOutcomeSchema, {
-        id: clipIdSchema.parse(id),
-      }),
+    copyClip: (id) =>
+      call("clipboard_copy", nothing, { id: clipIdSchema.parse(id) }),
     deleteClip: (id) =>
       call("clipboard_delete", nothing, { id: clipIdSchema.parse(id) }),
     clearClipboard: () => call("clipboard_clear", nothing),
@@ -130,7 +127,6 @@ export function createTauriBridge(): Bridge {
       call("set_clipboard_recording", settingsSchema, {
         enabled: z.boolean().parse(enabled),
       }),
-    requestPastePermission: () => call("request_paste_permission", nothing),
     chooseScriptFolder: () =>
       call("choose_script_folder", scriptFolderChoiceSchema),
     chooseExcludedApp: () =>

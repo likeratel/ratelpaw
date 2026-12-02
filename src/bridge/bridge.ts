@@ -4,7 +4,6 @@ import type {
   InputSource,
   IpcError,
   PanelModePayload,
-  PasteOutcome,
   ScriptOutput,
   SearchRequest,
   SearchResponse,
@@ -31,16 +30,14 @@ export interface Bridge {
   quitApp(): Promise<void>;
   /** Clipboard items whose text or source app contains `query`, newest first. */
   listClipboard(query: string): Promise<ClipboardPage>;
-  /** Puts the item on the clipboard and pastes it into the previous app. */
-  pasteClip(id: string): Promise<PasteOutcome>;
+  /**
+   * Puts the item on the clipboard and closes the panel; nothing is pasted,
+   * so the user pastes it wherever they want.
+   */
+  copyClip(id: string): Promise<void>;
   deleteClip(id: string): Promise<void>;
   clearClipboard(): Promise<void>;
   setClipboardRecording(enabled: boolean): Promise<Settings>;
-  /**
-   * macOS: asks for the Accessibility permission (at the user's request),
-   * which pasting and window commands need.
-   */
-  requestPastePermission(): Promise<void>;
   /**
    * Settings window: lets the user pick the script folder with the system
    * dialog. The folder (not saved yet), or null if they cancelled.

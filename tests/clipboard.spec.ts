@@ -76,7 +76,7 @@ test("opens from the launcher's Clipboard history command", async ({
   expect((await snapshot(page)).hidden).toBe(0);
 });
 
-test("a doubled or held Enter on the command does not paste", async ({
+test("a doubled or held Enter on the command does not copy", async ({
   page,
 }) => {
   await openPanel(page);
@@ -97,13 +97,12 @@ test("a doubled or held Enter on the command does not paste", async ({
     repeat: true,
   });
   let after = await snapshot(page);
-  expect(after.clipsPasted).toEqual([]);
   expect(after.clipsCopied).toEqual([]);
   expect(after.hidden).toBe(0);
-  // A fresh Enter, once the user has seen the list, pastes.
+  // A fresh Enter, once the user has seen the list, copies.
   await page.keyboard.press("Enter");
   await expect
-    .poll(async () => (await snapshot(page)).clipsPasted)
+    .poll(async () => (await snapshot(page)).clipsCopied)
     .toEqual(["5"]);
   after = await snapshot(page);
   expect(after.hidden).toBe(1);
@@ -185,114 +184,93 @@ test("the clipboard shortcut switches modes, or closes the panel", async ({
   await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
 });
 
-test("Enter pastes the selected item into the previous app", async ({
+test("Enter copies the selected item and closes the panel without pasting", async ({
   page,
 }) => {
   await openClipboard(page);
+  await expect(page.locator(".panel-footer")).toContainText("Copy");
+  await expect(page.locator(".panel-footer")).not.toContainText("Paste");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await expect
-    .poll(async () => (await snapshot(page)).clipsPasted)
+    .poll(async () => (await snapshot(page)).clipsCopied)
     .toEqual(["3"]);
   expect((await snapshot(page)).hidden).toBe(1);
 });
 
-test("a composing Enter pastes once the syllable is in, and closes the panel", async ({
+test("a composing Enter copies once the syllable is in, and closes the panel", async ({
   page,
 }) => {
   await openClipboard(page);
   await composeSyllable(page, "회의", "록");
   await expect(found(page)).toHaveText([/회의록/]);
   await pressComposingEnter(page);
-  expect((await snapshot(page)).clipsPasted).toEqual([]);
+  expect((await snapshot(page)).clipsCopied).toEqual([]);
   await endComposition(page);
   await expect
-    .poll(async () => (await snapshot(page)).clipsPasted)
+    .poll(async () => (await snapshot(page)).clipsCopied)
     .toHaveLength(1);
   await page.waitForTimeout(300);
   const after = await snapshot(page);
-  expect(after.clipsPasted).toHaveLength(1);
+  expect(after.clipsCopied).toHaveLength(1);
   expect(after.hidden).toBe(1);
 });
 
-test("Enter pastes with Korean input on", async ({ page }) => {
+test("Enter copies with Korean input on", async ({ page }) => {
   await openClipboard(page);
   await pressPhysical(page, INPUT, { code: "Enter", key: "Enter" });
   await expect
-    .poll(async () => (await snapshot(page)).clipsPasted)
+    .poll(async () => (await snapshot(page)).clipsCopied)
     .toEqual(["5"]);
 });
 
-test("there is no copy-only key", async ({ page }) => {
+test("the modifier with Enter does nothing", async ({ page }) => {
   await openClipboard(page);
   await page.keyboard.press("ControlOrMeta+Enter");
   await page.waitForTimeout(200);
   const after = await snapshot(page);
   expect(after.clipsCopied).toEqual([]);
-  expect(after.clipsPasted).toEqual([]);
   expect(after.hidden).toBe(0);
   const footer = page.locator(".panel-footer");
   await expect(footer).not.toContainText("⌘↵");
   await expect(footer).not.toContainText("Ctrl+↵");
 });
-test("the buttons paste and delete too", async ({ page }) => {
+test("the buttons copy and delete too", async ({ page }) => {
   await openClipboard(page);
   const actions = page.getByRole("group", { name: "Item actions" });
-  await expect(actions.getByRole("button", { name: "Copy" })).toHaveCount(0);
+  await expect(actions.getByRole("button", { name: "Paste" })).toHaveCount(0);
   await actions.getByRole("button", { name: "Delete", exact: true }).click();
   await expect
     .poll(async () => (await snapshot(page)).clipsDeleted)
     .toEqual(["5"]);
   await expect(page.getByRole("combobox", { name: SEARCH })).toBeFocused();
-  await actions.getByRole("button", { name: "Paste", exact: true }).click();
+  await actions.getByRole("button", { name: "Copy", exact: true }).click();
   await expect
-    .poll(async () => (await snapshot(page)).clipsPasted)
+    .poll(async () => (await snapshot(page)).clipsCopied)
     .toEqual(["4"]);
   expect((await snapshot(page)).hidden).toBe(1);
 });
-test("without Accessibility Enter only copies and closes the panel", async ({
+test("without Accessibility Enter still copies and closes the panel", async ({
   page,
 }) => {
   await openPanel(page);
   await page.evaluate(() => {
-    window.__ratelpawFake?.setPasteAllowed(false);
+    window.__ratelpawFake?.setAccessibilityGranted(false);
     window.__ratelpawFake?.emitPanelShown("clipboard");
   });
   await expect(found(page).first()).toBeVisible();
   const footer = page.locator(".panel-footer");
-  await expect(footer).toContainText(
-    "↵ only copies until ratelpaw has the Accessibility permission.",
+  await expect(footer).not.toContainText("Accessibility");
+  await expect(page.getByRole("button", { name: /Accessibility/ })).toHaveCount(
+    0,
   );
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await snapshot(page)).hidden).toBe(1);
   const after = await snapshot(page);
   expect(after.clipsCopied).toEqual(["5"]);
-  expect(after.clipsPasted).toEqual([]);
   expect(after.permissionRequests).toBe(0);
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  // The footer still offers the settings.
-  await footer
-    .getByRole("button", { name: "Open Accessibility settings" })
-    .click();
-  await expect
-    .poll(async () => (await snapshot(page)).permissionRequests)
-    .toBe(1);
-});
-test("without an app to paste into Enter only copies and closes the panel", async ({
-  page,
-}) => {
-  await openPanel(page);
-  await page.evaluate(() => {
-    window.__ratelpawFake?.setPasteTarget(false);
-    window.__ratelpawFake?.emitPanelShown("clipboard");
-  });
-  await expect(found(page).first()).toBeVisible();
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await snapshot(page)).hidden).toBe(1);
-  const after = await snapshot(page);
-  expect(after.clipsCopied).toEqual(["5"]);
-  expect(after.clipsPasted).toEqual([]);
+  expect(after.permissionNotices).toBe(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 test("deletes the selected item", async ({ page }) => {
@@ -342,7 +320,7 @@ test("pauses and resumes recording", async ({ page }) => {
   expect((await snapshot(page)).settings.clipboard.enabled).toBe(true);
 });
 
-test("a paste that could not even copy keeps the panel open and says so", async ({
+test("a copy that failed keeps the panel open and says so", async ({
   page,
 }) => {
   await openClipboard(page);
@@ -358,28 +336,11 @@ test("a paste that could not even copy keeps the panel open and says so", async 
   );
   const after = await snapshot(page);
   expect(after.hidden).toBe(0);
-  expect(after.clipsPasted).toEqual([]);
   expect(after.clipsCopied).toEqual([]);
   // The list is still there to try again.
   await expect(page.getByRole("option").first()).toBeVisible();
 });
-test("a paste that fails after hiding leaves the item copied and the panel closed", async ({
-  page,
-}) => {
-  await openClipboard(page);
-  await page.evaluate(() => window.__ratelpawFake?.failNextPasteAfterHide());
-  await page.keyboard.press("Enter");
-  await expect.poll(async () => (await snapshot(page)).hidden).toBe(1);
-  const after = await snapshot(page);
-  expect(after.reshown).toBe(0);
-  expect(after.clipsPasted).toEqual([]);
-  expect(after.clipsCopied).toEqual(["5"]);
-  // Nothing is told at the next opening either.
-  await page.evaluate(() => window.__ratelpawFake?.emitPanelShown());
-  await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
-  await expect(page.getByRole("alert")).toHaveCount(0);
-});
-test("Enter typed ahead after the shortcut pastes once the list is in", async ({
+test("Enter typed ahead after the shortcut copies once the list is in", async ({
   page,
 }) => {
   await openPanel(page);
@@ -388,8 +349,8 @@ test("Enter typed ahead after the shortcut pastes once the list is in", async ({
   await expect(page.getByRole("combobox", { name: SEARCH })).toBeFocused();
   await expect(page.getByRole("status")).toHaveText("Loading…");
   await page.keyboard.press("Enter");
-  expect((await snapshot(page)).clipsPasted).toEqual([]);
+  expect((await snapshot(page)).clipsCopied).toEqual([]);
   await expect
-    .poll(async () => (await snapshot(page)).clipsPasted)
+    .poll(async () => (await snapshot(page)).clipsCopied)
     .toEqual(["5"]);
 });

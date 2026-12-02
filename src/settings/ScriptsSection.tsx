@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { bridge, errorMessage, type Bootstrap, type Platform } from "../bridge";
 import { t, type MessageKey } from "../i18n";
+import { SettingsBlock, SettingsRow, SettingsSection } from "./layout";
 import { leftOutMessage } from "./leftOut";
 
 interface ScriptsSectionProps {
@@ -68,83 +69,93 @@ export function ScriptsSection({
     act("settings.scripts.openFailed", () => bridge.openScriptFolder());
 
   return (
-    <section
-      id="scripts"
-      className="settings-section"
-      aria-labelledby="scripts-heading"
-    >
-      <h2 id="scripts-heading">{t("settings.scripts")}</h2>
-      <p className="section-hint">{t("settings.scripts.hint")}</p>
-      <div className="folder-field">
-        <span className="field-label" id="script-folder-label">
-          {t(
-            draftFolder === null
-              ? "settings.scripts.default"
-              : "settings.scripts.custom",
-          )}
-        </span>
-        <p
-          className="script-folder"
-          aria-labelledby="script-folder-label"
-          aria-describedby={pending ? "script-folder-pending" : undefined}
-        >
-          {shown}
-        </p>
-        {pending && (
-          <p id="script-folder-pending" className="field-note" role="status">
-            {t("settings.scripts.pending")}
+    <SettingsSection id="scripts" title={t("settings.scripts")}>
+      <SettingsBlock>
+        <div className="settings-group">
+          <SettingsRow
+            wide
+            label={
+              <span id="script-folder-label">
+                {t(
+                  draftFolder === null
+                    ? "settings.scripts.default"
+                    : "settings.scripts.custom",
+                )}
+              </span>
+            }
+            control={
+              <p
+                className="script-folder"
+                aria-labelledby="script-folder-label"
+                aria-describedby={pending ? "script-folder-pending" : undefined}
+              >
+                {shown}
+              </p>
+            }
+            messages={
+              pending && (
+                <p
+                  id="script-folder-pending"
+                  className="row-note"
+                  role="status"
+                >
+                  {t("settings.scripts.pending")}
+                </p>
+              )
+            }
+          />
+        </div>
+        <p className="block-note">{t("settings.scripts.hint")}</p>
+        <div className="group-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy}
+            onClick={() => void choose()}
+          >
+            {t("settings.scripts.choose")}
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy || pending}
+            title={pending ? t("settings.scripts.openPending") : undefined}
+            onClick={() => void open()}
+          >
+            {t(
+              platform === "windows"
+                ? "settings.scripts.openExplorer"
+                : "settings.scripts.openFinder",
+            )}
+          </button>
+          <button
+            type="button"
+            className="secondary-button"
+            disabled={busy || draftFolder === null}
+            onClick={() => {
+              setProblem(null);
+              onChange(null);
+            }}
+          >
+            {t("settings.scripts.useDefault")}
+          </button>
+        </div>
+        {problem !== null && (
+          <p className="notice is-error" role="alert">
+            {problem}
           </p>
         )}
-      </div>
-      <div className="button-row">
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={busy}
-          onClick={() => void choose()}
-        >
-          {t("settings.scripts.choose")}
-        </button>
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={busy || pending}
-          title={pending ? t("settings.scripts.openPending") : undefined}
-          onClick={() => void open()}
-        >
-          {t(
-            platform === "windows"
-              ? "settings.scripts.openExplorer"
-              : "settings.scripts.openFinder",
-          )}
-        </button>
-        <button
-          type="button"
-          className="secondary-button"
-          disabled={busy || draftFolder === null}
-          onClick={() => {
-            setProblem(null);
-            onChange(null);
-          }}
-        >
-          {t("settings.scripts.useDefault")}
-        </button>
-      </div>
-      {problem !== null && (
-        <p className="notice is-error" role="alert">
-          {problem}
-        </p>
-      )}
-      {shared && (
-        <p className="notice is-error" role="alert">
-          {t("settings.scripts.shared")}
-        </p>
-      )}
-      {leftOut.length > 0 && (
-        <p className="notice is-error" role="alert">
-          {leftOutMessage(leftOut, leftOutTotal)}
-        </p>
-      )}
-    </section>
+        {shared && (
+          <p className="notice is-error" role="alert">
+            {t("settings.scripts.shared")}
+          </p>
+        )}
+        {leftOut.length > 0 && (
+          <p className="notice is-error" role="alert">
+            {leftOutMessage(leftOut, leftOutTotal)}
+          </p>
+        )}
+      </SettingsBlock>
+    </SettingsSection>
   );
 }

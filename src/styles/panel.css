@@ -359,17 +359,6 @@
   outline-offset: 1px;
 }
 
-.link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--honey-ink);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
 /* A script's output, in place of the results. */
 
 .panel-output {
@@ -624,9 +613,4 @@
 
 .clipboard-confirm .is-danger {
   border-color: var(--error);
-}
-
-.clipboard-permission {
-  margin-top: 4px !important;
-  color: var(--text-muted);
 }

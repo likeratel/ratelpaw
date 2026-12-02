@@ -49,6 +49,7 @@ export const WINDOW_SHORTCUT_ACTIONS = [
   "windowMaximize",
   "windowCenter",
   "windowNextDisplay",
+  "windowPreviousDisplay",
   "windowTopLeftQuarter",
   "windowTopRightQuarter",
   "windowBottomLeftQuarter",
@@ -73,11 +74,6 @@ export const PANEL_MODES = ["launcher", "files", "clipboard"] as const;
  */
 export const SEARCH_SCOPES = ["apps", "files"] as const;
 export const CLIP_KINDS = ["text", "image"] as const;
-export const NOT_PASTED_REASONS = [
-  "accessibility",
-  "noTarget",
-  "pasteFailed",
-] as const;
 
 /** Mirrors the core's limits; the core rejects anything longer. */
 export const MAX_QUERY_LENGTH = 256;
@@ -175,6 +171,7 @@ export const shortcutsSchema = z.object({
   windowMaximize: z.string(),
   windowCenter: z.string(),
   windowNextDisplay: z.string(),
+  windowPreviousDisplay: z.string(),
   windowTopLeftQuarter: z.string(),
   windowTopRightQuarter: z.string(),
   windowBottomLeftQuarter: z.string(),
@@ -477,12 +474,6 @@ export const clipboardItemSchema = z.object({
 export const clipboardPageSchema = z.object({
   items: z.array(clipboardItemSchema).max(MAX_CLIPBOARD_ITEMS),
   recording: z.boolean(),
-  pasteAllowed: z.boolean(),
-});
-
-export const pasteOutcomeSchema = z.object({
-  pasted: z.boolean(),
-  reason: z.enum(NOT_PASTED_REASONS).nullable(),
 });
 
 export const ipcErrorSchema = z.object({
@@ -503,7 +494,6 @@ export type SearchScope = z.infer<typeof searchScopeSchema>;
 export type PanelModePayload = z.infer<typeof panelModePayloadSchema>;
 export type ClipboardItem = z.infer<typeof clipboardItemSchema>;
 export type ClipboardPage = z.infer<typeof clipboardPageSchema>;
-export type PasteOutcome = z.infer<typeof pasteOutcomeSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type Bootstrap = z.infer<typeof bootstrapSchema>;
 export type SearchRequest = z.infer<typeof searchRequestSchema>;
@@ -563,9 +553,10 @@ export type WindowShortcutAction = (typeof WINDOW_SHORTCUT_ACTIONS)[number];
 /**
  * Default window shortcuts, as `DEFAULT_WINDOW_SHORTCUTS` in
  * `src-tauri/src/settings.rs`. macOS: ⌥⌘ with the arrows,
- * Return, C and ⌃⌥⌘→, and ⌥⌘ with U I J K (quarters), D F G (thirds) and
- * E T (two thirds). Elsewhere: Ctrl+Alt+Shift with the arrows, Enter,
- * Home, PageDown and F1 to F9, keys AltGr (Ctrl+Alt) cannot type with
+ * Return, C, ⌃⌥⌘→ and ⌃⌥⌘← (next and previous display), and ⌥⌘ with
+ * U I J K (quarters), D F G (thirds) and E T (two thirds). Elsewhere:
+ * Ctrl+Alt+Shift with the arrows, Enter, Home, PageDown, PageUp (next and
+ * previous display) and F1 to F9, keys AltGr (Ctrl+Alt) cannot type with
  * (Win+arrows are Snap).
  */
 export function defaultWindowShortcuts(
@@ -580,6 +571,7 @@ export function defaultWindowShortcuts(
         windowMaximize: "CmdOrCtrl+Alt+Enter",
         windowCenter: "CmdOrCtrl+Alt+C",
         windowNextDisplay: "CmdOrCtrl+Ctrl+Alt+Right",
+        windowPreviousDisplay: "CmdOrCtrl+Ctrl+Alt+Left",
         windowTopLeftQuarter: "CmdOrCtrl+Alt+U",
         windowTopRightQuarter: "CmdOrCtrl+Alt+I",
         windowBottomLeftQuarter: "CmdOrCtrl+Alt+J",
@@ -598,6 +590,7 @@ export function defaultWindowShortcuts(
         windowMaximize: "Ctrl+Alt+Shift+Enter",
         windowCenter: "Ctrl+Alt+Shift+Home",
         windowNextDisplay: "Ctrl+Alt+Shift+PageDown",
+        windowPreviousDisplay: "Ctrl+Alt+Shift+PageUp",
         windowTopLeftQuarter: "Ctrl+Alt+Shift+F1",
         windowTopRightQuarter: "Ctrl+Alt+Shift+F2",
         windowBottomLeftQuarter: "Ctrl+Alt+Shift+F3",

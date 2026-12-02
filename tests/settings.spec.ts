@@ -8,8 +8,9 @@ const FIELD = "input[data-accelerator] >> nth=0";
 async function openSettings(
   page: import("@playwright/test").Page,
   query = "",
+  section = "shortcuts",
 ): Promise<void> {
-  await page.goto(`/?view=settings${query}`);
+  await page.goto(`/?view=settings${query}#${section}`);
   await expect(
     page.getByRole("heading", { name: "ratelpaw settings" }),
   ).toBeVisible();
@@ -34,6 +35,7 @@ test("records a shortcut and saves the settings", async ({ page }) => {
   await page.keyboard.press("Alt+Shift+KeyK");
   await expect(field).toHaveAttribute("data-accelerator", "Alt+Shift+K");
 
+  await page.getByRole("link", { name: "General" }).click();
   await page.getByLabel("Open ratelpaw at login").check();
   await expect(page.getByText("Unsaved changes")).toBeVisible();
   await page.getByRole("button", { name: "Save" }).click();
@@ -210,7 +212,7 @@ test("records the clipboard shortcut and pauses recording", async ({
   await field.click();
   await page.keyboard.press("Alt+Shift+KeyC");
   await expect(field).toHaveAttribute("data-accelerator", "Alt+Shift+C");
-  await expect(page.getByText("unencrypted", { exact: false })).toBeVisible();
+  await page.getByRole("link", { name: "Clipboard history" }).click();
   await page.getByLabel("Record clipboard history").uncheck();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
@@ -222,14 +224,16 @@ test("records the clipboard shortcut and pauses recording", async ({
 test("a pause from the panel survives saving other unsaved edits", async ({
   page,
 }) => {
-  await openSettings(page);
+  await openSettings(page, "", "general");
   await page.getByLabel("Open ratelpaw at login").check();
+  await page.getByRole("link", { name: "Clipboard history" }).click();
   await expect(page.getByLabel("Record clipboard history")).toBeChecked();
   await page.evaluate(() =>
     window.__ratelpawFake?.setRecordingFromPanel(false),
   );
   // The untouched checkbox follows the pause; the edit stays.
   await expect(page.getByLabel("Record clipboard history")).not.toBeChecked();
+  await page.getByRole("link", { name: "General" }).click();
   await expect(page.getByLabel("Open ratelpaw at login")).toBeChecked();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
@@ -257,6 +261,9 @@ test("shows the window shortcuts with the platform's defaults", async ({
   const mac = await isMac(page);
   const left = page.getByLabel("Window: left half", { exact: true });
   const next = page.getByLabel("Window: next display", { exact: true });
+  const previous = page.getByLabel("Window: previous display", {
+    exact: true,
+  });
   if (mac) {
     await expect(left).toHaveAttribute(
       "data-accelerator",
@@ -267,6 +274,10 @@ test("shows the window shortcuts with the platform's defaults", async ({
       "data-accelerator",
       "CmdOrCtrl+Ctrl+Alt+Right",
     );
+    await expect(previous).toHaveAttribute(
+      "data-accelerator",
+      "CmdOrCtrl+Ctrl+Alt+Left",
+    );
   } else {
     await expect(left).toHaveAttribute(
       "data-accelerator",
@@ -275,6 +286,10 @@ test("shows the window shortcuts with the platform's defaults", async ({
     await expect(next).toHaveAttribute(
       "data-accelerator",
       "Ctrl+Alt+Shift+PageDown",
+    );
+    await expect(previous).toHaveAttribute(
+      "data-accelerator",
+      "Ctrl+Alt+Shift+PageUp",
     );
   }
 });

@@ -125,6 +125,8 @@ pub enum WindowCommand {
     Center,
     /// Keeps the position and size relative to the visible area.
     NextDisplay,
+    /// `NextDisplay` in the opposite direction.
+    PreviousDisplay,
     TopLeftQuarter,
     TopRightQuarter,
     BottomLeftQuarter,
@@ -140,7 +142,7 @@ pub enum WindowCommand {
 
 impl WindowCommand {
     #[cfg(test)]
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::LeftHalf,
         Self::RightHalf,
         Self::TopHalf,
@@ -148,6 +150,7 @@ impl WindowCommand {
         Self::Maximize,
         Self::Center,
         Self::NextDisplay,
+        Self::PreviousDisplay,
         Self::TopLeftQuarter,
         Self::TopRightQuarter,
         Self::BottomLeftQuarter,
@@ -161,12 +164,18 @@ impl WindowCommand {
 
     /// Whether a dialog may be arranged this way: moved, never resized.
     pub fn suits_dialogs(self) -> bool {
-        matches!(self, Self::Center | Self::NextDisplay)
+        matches!(
+            self,
+            Self::Center | Self::NextDisplay | Self::PreviousDisplay
+        )
     }
 
     /// Whether the preset only makes sense for a window that can be resized.
     fn needs_resizing(self) -> bool {
-        !matches!(self, Self::Center | Self::NextDisplay)
+        !matches!(
+            self,
+            Self::Center | Self::NextDisplay | Self::PreviousDisplay
+        )
     }
 
     /// Whether pressing the preset's shortcut again changes its size
@@ -282,8 +291,9 @@ pub fn display_of(window: &Rect, displays: &[Display]) -> Option<usize> {
 }
 
 /// The display after `current`, left to right (top to bottom for displays
-/// in a column), wrapping around. `None` with fewer than two displays.
-fn next_display(current: usize, displays: &[Display]) -> Option<usize> {
+/// in a column), wrapping around; with `backwards`, the one before it in
+/// the same order. `None` with fewer than two displays.
+fn next_display(current: usize, displays: &[Display], backwards: bool) -> Option<usize> {
     let mut order: Vec<usize> = (0..displays.len())
         .filter(|&index| displays[index].is_usable())
         .collect();
@@ -295,7 +305,8 @@ fn next_display(current: usize, displays: &[Display]) -> Option<usize> {
         a.x.total_cmp(&b.x).then(a.y.total_cmp(&b.y))
     });
     let position = order.iter().position(|&index| index == current)?;
-    Some(order[(position + 1) % order.len()])
+    let step = if backwards { order.len() - 1 } else { 1 };
+    Some(order[(position + step) % order.len()])
 }
 
 /// Moves `rect` into `area`, shrinking it to fit when `resizable`. A window
@@ -416,8 +427,10 @@ pub fn plan_with(
                 height,
             )
         }
-        WindowCommand::NextDisplay => {
-            let next = next_display(current, displays).ok_or(LayoutError::OnlyOneDisplay)?;
+        WindowCommand::NextDisplay | WindowCommand::PreviousDisplay => {
+            let backwards = command == WindowCommand::PreviousDisplay;
+            let next =
+                next_display(current, displays, backwards).ok_or(LayoutError::OnlyOneDisplay)?;
             let target = &displays[next];
             let to = target.visible;
             let (scale_x, scale_y) = (to.width / area.width, to.height / area.height);
@@ -876,6 +889,9 @@ mod tests {
         // And back, wrapping around.
         let back = placed(WindowCommand::NextDisplay, moved.frame, &displays);
         assert!(back.approx_eq(&window, 1.0), "{back:?}");
+        // With two displays the previous one is the next one.
+        let previous = plan(WindowCommand::PreviousDisplay, window, &displays, true).unwrap();
+        assert_eq!(previous, moved);
     }
 
     #[test]
@@ -883,6 +899,10 @@ mod tests {
         let window = Rect::new(0.0, 30.0, 300.0, 300.0);
         assert_eq!(
             plan(WindowCommand::NextDisplay, window, &[retina()], true),
+            Err(LayoutError::OnlyOneDisplay)
+        );
+        assert_eq!(
+            plan(WindowCommand::PreviousDisplay, window, &[retina()], true),
             Err(LayoutError::OnlyOneDisplay)
         );
         assert_eq!(
@@ -939,6 +959,13 @@ mod tests {
         assert_eq!(on_portrait, Rect::new(1920.0, -300.0, 540.0, 1920.0));
         let wrapped = placed(WindowCommand::NextDisplay, on_portrait, &displays);
         assert_eq!(wrapped, on_left);
+        // Previous display goes the same way back, right to left.
+        let back_wrapped = placed(WindowCommand::PreviousDisplay, on_left, &displays);
+        assert_eq!(back_wrapped, on_portrait);
+        let back_primary = placed(WindowCommand::PreviousDisplay, on_portrait, &displays);
+        assert_eq!(back_primary, on_primary);
+        let back_left = placed(WindowCommand::PreviousDisplay, on_primary, &displays);
+        assert_eq!(back_left, on_left);
     }
 
     #[test]
@@ -1082,6 +1109,8 @@ mod tests {
         assert_eq!(on_upper, Rect::new(0.0, -1055.0, 960.0, 1055.0));
         let back = placed(WindowCommand::NextDisplay, on_upper, &displays);
         assert_eq!(back, on_lower);
+        let previous = placed(WindowCommand::PreviousDisplay, on_lower, &displays);
+        assert_eq!(previous, on_upper);
     }
 
     #[test]
@@ -1136,6 +1165,15 @@ mod tests {
         assert_eq!(
             plan(
                 WindowCommand::NextDisplay,
+                window,
+                &[broken, retina()],
+                true
+            ),
+            Err(LayoutError::OnlyOneDisplay)
+        );
+        assert_eq!(
+            plan(
+                WindowCommand::PreviousDisplay,
                 window,
                 &[broken, retina()],
                 true

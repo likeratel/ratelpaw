@@ -454,8 +454,12 @@ describe("fake window commands", () => {
       "Maximize Window",
     ]);
     expect(found((await find(bridge, "window", "en")).results)).toHaveLength(
-      16,
+      17,
     );
+    const previous = await find(bridge, "previous display", "ko");
+    expect(found(previous.results).map((r) => [r.id, r.title])).toEqual([
+      ["window:previous-display", "이전 디스플레이로 이동"],
+    ]);
     const quarters = await find(bridge, "quarter", "ko");
     const windowRows = quarters.results.filter((r) =>
       r.id.startsWith("window:"),
@@ -494,7 +498,7 @@ describe("fake window commands", () => {
     });
     expect(bridge.controls.snapshot().hidden).toBe(2);
 
-    bridge.controls.setPasteAllowed(false);
+    bridge.controls.setAccessibilityGranted(false);
     await expect(bridge.runResult("window:maximize")).rejects.toMatchObject({
       code: "accessibility_required",
     });
@@ -593,7 +597,7 @@ describe("fake window commands", () => {
     const bridge = createFakeBridge("macos", { accessibilityGranted: false });
     expect(await bridge.accessibilityStatus()).toBe(false);
     await bridge.openAccessibilitySettings();
-    bridge.controls.setPasteAllowed(true);
+    bridge.controls.setAccessibilityGranted(true);
     expect(await bridge.accessibilityStatus()).toBe(true);
     await bridge.closePermissionWindow();
     const after = bridge.controls.snapshot();
@@ -685,7 +689,6 @@ describe("fake clipboard history", () => {
     const all = await bridge.listClipboard("");
     expect(all.items.length).toBeGreaterThan(3);
     expect(all.recording).toBe(true);
-    expect(all.pasteAllowed).toBe(true);
     const times = all.items.map((item) => item.copiedAt);
     expect(times).toEqual([...times].sort((a, b) => b - a));
     const safari = await bridge.listClipboard("safari");
@@ -697,7 +700,7 @@ describe("fake clipboard history", () => {
 
   it("accepts only ids a list returned", async () => {
     const bridge = createFakeBridge();
-    await expect(bridge.pasteClip("1")).rejects.toMatchObject({
+    await expect(bridge.copyClip("1")).rejects.toMatchObject({
       code: "unknown_result",
     });
     // Nothing was copied: the panel stays open to show the error.
@@ -706,40 +709,25 @@ describe("fake clipboard history", () => {
       code: "invalid_argument",
     });
     const [first] = (await bridge.listClipboard("")).items;
-    await bridge.pasteClip(first.id);
+    await bridge.copyClip(first.id);
     expect(bridge.controls.snapshot().clipsCopied).toEqual([first.id]);
   });
 
-  it("pastes, or says why it only copied, and always closes the panel", async () => {
+  it("copies and closes the panel, with or without Accessibility", async () => {
     const bridge = createFakeBridge();
     const items = (await bridge.listClipboard("")).items;
     const second = items[1];
-    expect(await bridge.pasteClip(second.id)).toEqual({
-      pasted: true,
-      reason: null,
-    });
-    // Pasting puts it on top.
+    await bridge.copyClip(second.id);
+    // Copying puts it on top.
     expect((await bridge.listClipboard("")).items[0].id).toBe(second.id);
-    bridge.controls.setPasteAllowed(false);
-    expect(await bridge.pasteClip(second.id)).toEqual({
-      pasted: false,
-      reason: "accessibility",
-    });
-    bridge.controls.setPasteAllowed(true);
-    bridge.controls.setPasteTarget(false);
-    expect(await bridge.pasteClip(second.id)).toEqual({
-      pasted: false,
-      reason: "noTarget",
-    });
-    bridge.controls.setPasteTarget(true);
-    bridge.controls.failNextPasteAfterHide();
-    expect(await bridge.pasteClip(second.id)).toEqual({
-      pasted: false,
-      reason: "pasteFailed",
-    });
+    // Copying needs no permission and no app to paste into.
+    bridge.controls.setAccessibilityGranted(false);
+    bridge.controls.setPreviousApp(false);
+    await bridge.copyClip(second.id);
     const after = bridge.controls.snapshot();
-    expect(after.clipsPasted).toEqual([second.id]);
-    expect(after.hidden).toBe(4);
+    expect(after.clipsCopied).toEqual([second.id, second.id]);
+    expect(after.hidden).toBe(2);
+    expect(after.permissionNotices).toBe(0);
   });
 
   it("deletes one item or clears everything", async () => {

@@ -50,16 +50,18 @@ export function ClearHistory() {
   };
 
   return (
-    <div className="clear-history">
-      <button
-        ref={trigger}
-        type="button"
-        className="danger-button"
-        disabled={busy}
-        onClick={() => setState({ kind: "confirming" })}
-      >
-        {t("settings.clipboard.clear")}
-      </button>
+    <>
+      <div className="group-actions">
+        <button
+          ref={trigger}
+          type="button"
+          className="danger-button"
+          disabled={busy}
+          onClick={() => setState({ kind: "confirming" })}
+        >
+          {t("settings.clipboard.clear")}
+        </button>
+      </div>
       {confirming && (
         <div
           className="confirm-box"
@@ -109,6 +111,6 @@ export function ClearHistory() {
           })}
         </p>
       )}
-    </div>
+    </>
   );
 }

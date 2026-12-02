@@ -76,6 +76,22 @@ const ENTRIES: &[Entry] = &[
         ],
     },
     Entry {
+        key: "previous-display",
+        command: WindowCommand::PreviousDisplay,
+        title_en: "Move to Previous Display",
+        title_ko: "이전 디스플레이로 이동",
+        keywords: &[
+            "display",
+            "monitor",
+            "screen",
+            "previous",
+            "디스플레이",
+            "모니터",
+            "화면",
+            "이전",
+        ],
+    },
+    Entry {
         key: "top-left-quarter",
         command: WindowCommand::TopLeftQuarter,
         title_en: "Top Left Quarter",
@@ -242,6 +258,9 @@ mod tests {
             ("가운데", Locale::Ko, "center"),
             ("next display", Locale::En, "next-display"),
             ("모니터", Locale::Ko, "next-display"),
+            ("previous display", Locale::En, "previous-display"),
+            ("이전 디스플레이", Locale::Ko, "previous-display"),
+            ("이전", Locale::Ko, "previous-display"),
             // Initial consonants, as for apps: ㅇㅉ → 왼쪽.
             ("ㅇㅉ", Locale::Ko, "left-half"),
             // Typed with the other keyboard layout: dhlsWHr → 왼쪽.

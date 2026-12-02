@@ -40,8 +40,6 @@ use crate::{
     settings::{ClipboardSettings, MAX_DAYS_RANGE, MAX_ITEMS_RANGE},
 };
 
-pub use self::platform::{paste_permitted, request_paste_permission, synthesize_paste};
-
 /// How often the clipboard's change counter is checked.
 pub const POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// How often retention is enforced while nothing is copied, so items

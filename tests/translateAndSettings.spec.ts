@@ -107,7 +107,7 @@ test("apps lead settings panes; panes are found in Korean too", async ({
 });
 
 test("the translation site is chosen in Settings", async ({ page }) => {
-  await page.goto("/?view=settings");
+  await page.goto("/?view=settings#web-search");
   const site = page.getByLabel("Translation site");
   await expect(site).toHaveValue("google");
   await site.selectOption({ label: "DeepL" });

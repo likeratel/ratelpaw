@@ -28,10 +28,9 @@ describe("clipboard keys", () => {
     composition = IDLE_COMPOSITION,
   ) => clipboardKeyAction(input, composition, platform);
 
-  it("pastes with Enter; the modifier with Enter does nothing", () => {
-    expect(act(key("Enter"))).toEqual({ type: "paste" });
-    expect(act(key("NumpadEnter"), "windows")).toEqual({ type: "paste" });
-    // There is no copy-only key.
+  it("copies with Enter; the modifier with Enter does nothing", () => {
+    expect(act(key("Enter"))).toEqual({ type: "copy" });
+    expect(act(key("NumpadEnter"), "windows")).toEqual({ type: "copy" });
     expect(act(key("Enter", { metaKey: true }))).toBeNull();
     expect(act(key("NumpadEnter", { ctrlKey: true }), "windows")).toBeNull();
     expect(act(key("Enter", { altKey: true }), "windows")).toBeNull();
@@ -80,7 +79,7 @@ describe("clipboard keys", () => {
   it("follows IME rules: Hangul keeps working, other IMEs own the keys", () => {
     const hangul = { active: true, hangul: true };
     expect(act(key("Enter", { composing: true }), "macos", hangul)).toEqual({
-      type: "pasteAfterComposition",
+      type: "copyAfterComposition",
     });
     expect(act(key("ArrowDown", { composing: true }), "macos", hangul)).toEqual(
       { type: "move", delta: 1 },

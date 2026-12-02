@@ -1,13 +1,42 @@
 /*
  * Settings view: a normal window following the system light/dark theme. A
- * sidebar of section links, then one scrolling page of grouped sections.
+ * sidebar of sections; the chosen one fills the rest, as groups of rows
+ * (label on the left, control on the right) above a pinned save bar.
  * Honey marks focus, switches, the primary button and the current section.
+ *
+ * Every gap and inset below is one of the spacing tokens (4px steps).
  */
 
 :root[data-view="settings"] {
+  /* Spacing, 4px steps. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* Sizes. */
+  --sidebar-width: 200px;
+  --page-max-width: 640px;
+  --row-height: 44px;
+  --nav-item-height: 32px;
+  --control-height: 28px;
+  --radius-group: 10px;
+  --radius-control: 6px;
+
+  /* Control widths: the same kind of control has the same width. */
+  --width-select: 200px;
+  --width-text: 260px;
+  --width-number: 88px;
+  --width-shortcut: 148px;
+
   --page-bg: var(--surface);
   --sidebar-bg: rgba(20, 20, 20, 0.035);
+  --group-bg: var(--surface-raised);
   --field-bg: var(--surface-raised);
+  --field-bg-in-group: var(--surface);
   background: var(--page-bg);
   color: var(--text);
 }
@@ -18,24 +47,41 @@
   }
 }
 
+:root[data-view="settings"] body {
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* Korean breaks between words, not inside them. */
+:root[data-view="settings"]:lang(ko) body {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.settings [hidden] {
+  display: none !important;
+}
+
 .settings {
-  padding: 24px;
+  padding: var(--space-6);
 }
 
 .settings.has-sidebar {
   display: grid;
-  grid-template-columns: 196px minmax(0, 1fr);
-  min-height: 100vh;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  height: 100vh;
   padding: 0;
+  overflow: hidden;
 }
 
 /* Sidebar */
 
 .settings-sidebar {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  padding: 18px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: var(--space-4) var(--space-3);
   overflow-y: auto;
   border-right: 1px solid var(--line);
   background: var(--sidebar-bg);
@@ -44,8 +90,8 @@
 .settings-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 10px 18px;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
 }
 
 .settings-brand .paw-glyph {
@@ -56,25 +102,24 @@
 
 .settings h1 {
   margin: 0;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .section-nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
 }
 
 .section-nav a {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: 7px;
+  gap: var(--space-2);
+  min-height: var(--nav-item-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
   color: var(--text);
-  font-size: 13px;
   text-decoration: none;
 }
 
@@ -89,67 +134,179 @@
   height: 16px;
 }
 
+/* A problem in the section (a shortcut that isn't working). */
+.nav-problem {
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--error);
+}
+
 .section-nav a:hover {
   background: var(--key-bg);
 }
 
-.section-nav a[aria-current="location"] {
+.section-nav a[aria-current="page"] {
   background: var(--honey-tint);
-  font-weight: 500;
+  font-weight: 600;
 }
 
-.section-nav a[aria-current="location"] svg,
-.section-nav a[aria-current="location"] .paw-glyph {
+.section-nav a[aria-current="page"] svg,
+.section-nav a[aria-current="page"] .paw-glyph {
   color: var(--honey-ink);
 }
 
-/* Content */
+/* Content: only this part scrolls; the save bar stays below it. */
+
+.settings-form {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
 
 .settings-content {
-  width: 100%;
-  max-width: 640px;
-  padding: 4px 28px 0;
+  min-height: 0;
+  padding: var(--space-6);
+  overflow-y: auto;
 }
 
+.settings-page,
 .settings-section {
-  padding: 22px 0 24px;
-  scroll-margin-top: 0;
-}
-
-.settings-section + .settings-section {
-  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: var(--page-max-width);
 }
 
 .settings-section h2 {
-  margin: 0 0 6px;
-  font-size: 16px;
+  margin: 0;
+  font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 1.3;
 }
 
-.settings-section h3 {
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 600;
+/* A group with its title, the buttons under it and its messages. */
+.settings-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
-.section-hint {
-  margin: 0 0 14px;
+.group-title {
+  margin: 0;
+  padding: 0 var(--space-4);
   color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: 12px;
+  font-weight: 600;
 }
+
+.settings-group,
+.group-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-group);
+  background: var(--group-bg);
+}
+
+.settings-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--row-height);
+  padding: var(--space-2) var(--space-4);
+}
+
+/* Hairlines between rows, inset like the labels. */
+.settings-row::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--space-4);
+  border-top: 1px solid var(--line);
+  content: "";
+}
+
+.settings-group > .settings-row:first-child::before,
+.settings-group > .group-list:first-child > .settings-row:first-child::before {
+  display: none;
+}
+
+/* A long value (a path): it takes what the label leaves. */
+.settings-row.is-wide {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.settings-row.is-wide .row-control {
+  justify-content: flex-end;
+  min-width: 0;
+  text-align: end;
+}
+
+.row-label {
+  min-width: 0;
+}
+
+.row-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.row-value,
+.row-muted {
+  color: var(--text-muted);
+}
+
+/* Notes and errors under a row, across its width. */
+.settings-row > p,
+.settings-row > .notice {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.row-note {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.field-error {
+  margin: 0;
+  color: var(--error);
+  font-size: 12px;
+}
+
+/* A note about the group above, under it. */
+.block-note {
+  margin: 0;
+  padding: 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Notices */
 
 .notice {
-  margin: 16px 0 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  font-size: 13px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
   line-height: 1.45;
-}
-
-.settings-content > .notice + form {
-  margin-top: 4px;
 }
 
 .notice:not(.is-error) {
@@ -162,7 +319,12 @@
 }
 
 .notice p + p {
-  margin-top: 6px;
+  margin-top: var(--space-1);
+}
+
+.notice a {
+  color: inherit;
+  font-weight: 600;
 }
 
 .notice.is-error {
@@ -171,64 +333,56 @@
   color: var(--text);
 }
 
-/* Fields */
+/* Controls */
 
-.shortcut-field {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 8px 0;
+.settings input[type="text"],
+.settings input[type="number"],
+.settings select,
+.shortcut-input {
+  height: var(--control-height);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--field-bg-in-group);
+  color: var(--text);
+  font: inherit;
 }
 
-.field-error {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
-  color: var(--error);
-  font-size: 13px;
+.settings select {
+  width: var(--width-select);
+  max-width: 100%;
+}
+
+.settings input[type="text"] {
+  width: var(--width-text);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings input[type="number"] {
+  width: var(--width-number);
+  font-variant-numeric: tabular-nums;
 }
 
 .shortcut-input {
-  display: flex;
-  gap: 6px;
-}
-
-.shortcut-field label {
-  min-width: 0;
-}
-
-.shortcut-input input {
-  width: 180px;
-  min-height: 30px;
-  padding: 4px 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--field-bg);
-  color: var(--text);
+  width: var(--width-shortcut);
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
 
-.shortcut-input input:focus {
+.settings input:focus,
+.settings select:focus {
   border-color: var(--honey);
 }
 
-.settings input[aria-invalid="true"] {
+.settings input[aria-invalid="true"],
+.settings select[aria-invalid="true"] {
   border-color: var(--error);
 }
 
-/* A checkbox drawn as a switch: label on the left, switch on the right. */
-.checkbox-field {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 8px 0;
-}
-
-.checkbox-field input[type="checkbox"] {
+/* A checkbox drawn as a switch. */
+.switch {
   position: relative;
   flex-shrink: 0;
   width: 34px;
@@ -242,7 +396,7 @@
   appearance: none;
 }
 
-.checkbox-field input[type="checkbox"]::before {
+.switch::before {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -255,31 +409,32 @@
   transition: transform 120ms ease;
 }
 
-.checkbox-field input[type="checkbox"]:checked {
+.switch:checked {
   background: var(--switch-on);
 }
 
-.checkbox-field input[type="checkbox"]:checked::before {
+.switch:checked::before {
   background: var(--switch-knob-on);
   transform: translateX(14px);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .checkbox-field input[type="checkbox"],
-  .checkbox-field input[type="checkbox"]::before {
+  .switch,
+  .switch::before {
     transition: none;
   }
 }
 
 .icon-button {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: var(--control-height);
+  height: var(--control-height);
   padding: 0;
   border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--field-bg);
+  border-radius: var(--radius-control);
+  background: var(--field-bg-in-group);
   color: var(--text);
   cursor: pointer;
 }
@@ -289,47 +444,48 @@
   cursor: default;
 }
 
-.script-folder {
-  margin: 0;
-  padding: 6px 8px;
-  overflow-wrap: anywhere;
+.secondary-button,
+.danger-button {
+  height: var(--control-height);
+  padding: 0 var(--space-3);
   border: 1px solid var(--line-strong);
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: var(--field-bg);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  user-select: text;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.quicklink-list,
-.excluded-list {
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
+.settings-group .secondary-button {
+  background: var(--field-bg-in-group);
 }
 
-.excluded-list {
-  max-height: 200px;
-  overflow-y: auto;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--field-bg);
+.secondary-button:hover:not(:disabled),
+.icon-button:hover:not(:disabled) {
+  border-color: var(--text-muted);
 }
 
-.excluded-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 4px 3px 10px;
+.danger-button {
+  border-color: var(--error);
+  color: var(--error);
 }
 
-.excluded-row + .excluded-row {
-  border-top: 1px solid var(--line);
+.danger-button.is-strong {
+  background: var(--error);
+  color: var(--surface);
 }
+
+.secondary-button:disabled,
+.danger-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Clipboard */
 
 .excluded-app {
-  flex: 1;
-  min-width: 0;
+  display: block;
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: 12px;
@@ -338,44 +494,41 @@
   user-select: text;
 }
 
-.excluded-row .icon-button {
-  width: 26px;
-  height: 26px;
-  border-color: transparent;
-  background: transparent;
+.confirm-box {
+  padding: var(--space-3);
+  border: 1px solid var(--error);
+  border-radius: var(--radius-control);
+  background: var(--error-bg);
 }
 
-.quicklink-row {
+.confirm-box p {
+  margin: 0 0 var(--space-3);
+}
+
+.confirm-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px;
-  border-radius: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
-.quicklink-row + .quicklink-row {
-  border-top: 1px solid var(--line);
-  border-radius: 0;
+/* Scripts */
+
+.script-folder {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  user-select: text;
 }
 
-.quicklink-row.is-editing {
-  border-radius: 8px;
-  outline: 1px solid var(--honey);
-  background: var(--honey-tint);
-}
+/* Quicklinks */
 
 .quicklink-text {
   display: flex;
-  flex: 1;
   align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.quicklink-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .quicklink-name {
@@ -401,187 +554,34 @@
   white-space: nowrap;
 }
 
-.quicklink-form {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+.quicklink-row .row-control {
+  gap: var(--space-1);
 }
 
-.quicklink-fields,
-.inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
+.quicklink-row.is-editing {
+  background: var(--honey-tint);
 }
 
-.quicklink-fields label,
-.inline-form label,
-.number-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
+.group-list:first-child > .quicklink-row.is-editing:first-child {
+  border-radius: var(--radius-group) var(--radius-group) 0 0;
 }
 
-.quicklink-fields label {
-  flex: 1 1 120px;
-  min-width: 0;
+.group-list:last-child > .quicklink-row.is-editing:last-child {
+  border-radius: 0 0 var(--radius-group) var(--radius-group);
 }
 
-.quicklink-add-url,
-.grow-field {
-  flex: 3 1 200px;
-  min-width: 0;
+.group-list:only-child > .quicklink-row.is-editing:only-child {
+  border-radius: var(--radius-group);
 }
 
-.settings input[type="text"],
-.settings input[type="number"],
-.settings select {
-  min-height: 30px;
-  padding: 4px 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--field-bg);
-  color: var(--text);
-  font: inherit;
-}
-
-.settings input[type="text"] {
-  width: 100%;
-}
-
-.settings input[type="number"] {
-  width: 120px;
-  font-variant-numeric: tabular-nums;
-}
-
-.secondary-button,
-.danger-button {
-  min-height: 30px;
-  padding: 4px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 7px;
-  background: var(--field-bg);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.secondary-button:hover:not(:disabled),
-.icon-button:hover:not(:disabled) {
-  border-color: var(--text-muted);
-}
-
-.danger-button {
-  border-color: var(--error);
-  color: var(--error);
-}
-
-.danger-button.is-strong {
-  background: var(--error);
-  color: var(--surface);
-}
-
-.secondary-button:disabled,
-.danger-button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.button-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 10px 0 0;
-}
-
-.button-row + .notice,
-.inline-form + .notice {
-  margin-top: 10px;
-}
-
-.retention {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  margin: 14px 0 0;
-  padding: 0;
-  border: 0;
-}
-
-.retention legend {
-  margin-bottom: 6px;
-  padding: 0;
-  font-weight: 600;
-}
-
-.number-field .field-error {
-  max-width: 220px;
-}
-
-.excluded-apps,
-.clear-history {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-.confirm-box {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--error);
-  border-radius: 8px;
-  background: var(--error-bg);
-}
-
-.confirm-box p {
-  margin: 0 0 8px;
-}
-
-.confirm-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.clear-history .save-status,
-.clear-history .notice {
-  margin-top: 8px;
-}
-
-.folder-field {
-  display: grid;
-  gap: 4px;
-}
-
-.field-label {
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.field-note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.about-version {
-  margin: 0 0 8px;
-}
-
-/* Save bar, pinned to the bottom of the window. */
+/* Save bar, below the scrolling content. */
 
 .settings-footer {
-  position: sticky;
-  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin: 0 -28px;
-  padding: 12px 28px 14px;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-6);
   border-top: 1px solid var(--line);
   background: var(--page-bg);
 }
@@ -607,10 +607,10 @@
 .primary-button {
   flex-shrink: 0;
   min-width: 88px;
-  min-height: 32px;
-  padding: 0 16px;
+  height: var(--control-height);
+  padding: 0 var(--space-4);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--honey);
   color: var(--on-honey);
   font-weight: 600;
@@ -625,68 +625,4 @@
 .settings :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-/* A narrow window: the sidebar becomes a strip of links above the page,
-   labels go above their fields and inputs take the full width. */
-@media (max-width: 520px) {
-  .settings.has-sidebar {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-sidebar {
-    position: static;
-    height: auto;
-    padding: 14px 12px 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .settings-brand {
-    padding: 0 4px 10px;
-  }
-
-  .section-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  .section-nav a {
-    gap: 6px;
-    min-height: 28px;
-    padding: 0 8px;
-    font-size: 12px;
-  }
-
-  .settings-content {
-    padding: 0 14px;
-  }
-
-  .settings-footer {
-    margin: 0 -14px;
-    padding: 10px 14px 12px;
-  }
-
-  .shortcut-field {
-    grid-template-columns: 1fr;
-  }
-
-  .shortcut-input input {
-    flex: 1;
-    width: auto;
-    min-width: 0;
-  }
-
-  .quicklink-row {
-    flex-wrap: wrap;
-  }
-
-  .quicklink-text {
-    flex-basis: 100%;
-  }
-
-  .quicklink-actions {
-    margin-left: auto;
-  }
 }

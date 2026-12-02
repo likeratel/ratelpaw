@@ -66,7 +66,6 @@ import {
   type Locale,
   type PanelMode,
   type PanelModePayload,
-  type PasteOutcome,
   type Platform,
   type Quicklink,
   type SearchEngine,
@@ -105,16 +104,14 @@ export interface FakeSnapshot {
   readonly hidden: number;
   /** Queries the UI searched for, oldest first. */
   readonly queries: readonly string[];
-  /** Clipboard ids put back on the clipboard (paste or copy), oldest first. */
+  /** Clipboard ids put back on the clipboard, oldest first. */
   readonly clipsCopied: readonly string[];
-  /** Clipboard ids pasted into the previous app, oldest first. */
-  readonly clipsPasted: readonly string[];
   readonly clipsDeleted: readonly string[];
   /** How many times the whole history was cleared. */
   readonly clipboardCleared: number;
   /**
    * How many times the UI asked for the Accessibility permission (the
-   * clipboard's button, the Accessibility notice's "Open System Settings").
+   * Accessibility notice's "Open System Settings").
    */
   readonly permissionRequests: number;
   /** How many times the core opened the Accessibility notice. */
@@ -127,7 +124,7 @@ export interface FakeSnapshot {
   readonly scopes: readonly SearchScope[];
   /** Clipboard searches, oldest first. */
   readonly clipboardQueries: readonly string[];
-  /** How many times the panel came back after a paste or window command failed once hidden. */
+  /** How many times the panel came back after a window command failed once hidden. */
   readonly reshown: number;
   /** Window command ids that were applied, oldest first. */
   readonly windowsArranged: readonly string[];
@@ -175,12 +172,12 @@ export interface FakeBridgeControls {
    */
   pressModeShortcut(mode: PanelMode): void;
   /**
-   * Whether Accessibility is granted (macOS): pasting and window commands,
-   * and what the Accessibility notice's check answers.
+   * Whether Accessibility is granted (macOS): window commands, and what the
+   * Accessibility notice's check answers.
    */
-  setPasteAllowed(allowed: boolean): void;
+  setAccessibilityGranted(granted: boolean): void;
   /** Whether an app was in front before the panel opened. */
-  setPasteTarget(present: boolean): void;
+  setPreviousApp(present: boolean): void;
   /** The next window command fails at `stage`. */
   failNextWindowCommand(stage: FakeWindowFailure): void;
   /**
@@ -196,16 +193,8 @@ export interface FakeBridgeControls {
    * permission it hides the panel and opens the notice instead.
    */
   emitWindowCommandFailed(code: string, message: string): void;
-  /** The next paste or delete fails with this error. */
+  /** The next copy or delete fails with this error. */
   failNextClipAction(code: string, message: string): void;
-  /**
-   * The next paste fails after the panel was hidden for it (the previous
-   * app did not come back, or the keys could not be sent): the item is
-   * only copied (`pasteFailed`) and the panel stays hidden.
-   */
-  failNextPasteAfterHide(): void;
-  /** Makes every later paste answer after `ms` milliseconds (the focus wait). */
-  setPasteDelay(ms: number): void;
   /** Makes every later clipboard list answer after `ms` milliseconds. */
   setClipboardListDelay(ms: number): void;
   /** Recording is paused or resumed from the panel (another window). */
@@ -734,10 +723,9 @@ export function createFakeBridge(
   let clips: ClipboardItem[] = fakeClipboardItems(Date.now());
   /** Clipboard ids returned by lists; only these are accepted. */
   const issuedClips = new Set<string>();
-  let pasteAllowed = options.accessibilityGranted ?? true;
-  let pasteTarget = true;
+  let accessibilityGranted = options.accessibilityGranted ?? true;
+  let previousApp = true;
   let clipsCopied: string[] = [];
-  let clipsPasted: string[] = [];
   let clipsDeleted: string[] = [];
   let clipboardCleared = 0;
   let permissionRequests = 0;
@@ -746,9 +734,7 @@ export function createFakeBridge(
   let accessibilityChecks = 0;
   let clipboardQueries: string[] = [];
   let nextClipError: BridgeError | null = null;
-  let failPasteAfterHide = false;
   let clipboardListDelayMs = 0;
-  let pasteDelayMs = 0;
   let settingsUnreadable = options.settingsUnreadable ?? false;
   let droppedQuicklinks = options.droppedQuicklinks ?? 0;
   let reshown = 0;
@@ -792,11 +778,11 @@ export function createFakeBridge(
         performance.now() - modeSince < FAKE_CLIPBOARD_REPEAT_GUARD_MS;
       if (!repeated) hidden += 1;
     },
-    setPasteAllowed: (allowed) => {
-      pasteAllowed = allowed;
+    setAccessibilityGranted: (granted) => {
+      accessibilityGranted = granted;
     },
-    setPasteTarget: (present) => {
-      pasteTarget = present;
+    setPreviousApp: (present) => {
+      previousApp = present;
     },
     failNextWindowCommand: (stage) => {
       nextWindowFailure = stage;
@@ -819,12 +805,6 @@ export function createFakeBridge(
     },
     failNextClipAction: (code, message) => {
       nextClipError = new BridgeError(code, message);
-    },
-    failNextPasteAfterHide: () => {
-      failPasteAfterHide = true;
-    },
-    setPasteDelay: (ms) => {
-      pasteDelayMs = ms;
     },
     setClipboardListDelay: (ms) => {
       clipboardListDelayMs = ms;
@@ -915,7 +895,6 @@ export function createFakeBridge(
       queries,
       scopes,
       clipsCopied,
-      clipsPasted,
       clipsDeleted,
       clipboardCleared,
       permissionRequests,
@@ -1157,14 +1136,14 @@ export function createFakeBridge(
 
   /** A window command, as `window::run_from_panel` runs it. */
   function arrangeWindow(id: string): void {
-    if (!pasteAllowed) {
+    if (!accessibilityGranted) {
       openPermissionNotice();
       throw new BridgeError(
         ACCESSIBILITY_REQUIRED_CODE,
         "ratelpaw needs the Accessibility permission to move windows.",
       );
     }
-    if (!pasteTarget)
+    if (!previousApp)
       throw new BridgeError(
         WINDOW_COMMAND_FAILED_CODE,
         "There is no window to arrange.",
@@ -1462,25 +1441,14 @@ export function createFakeBridge(
       return {
         items,
         recording: settings.clipboard.enabled,
-        pasteAllowed,
       };
     },
-    // As in the core: once the item is copied the panel closes whatever happens.
-    pasteClip: async (id): Promise<PasteOutcome> => {
+    // As in the core: once the item is copied the panel closes; nothing is pasted.
+    copyClip: async (id) => {
       // Nothing copied: the panel stays open to show the error.
       const clip = issuedClip(id);
       putBack(clip);
       hidden += 1;
-      if (!pasteAllowed) return { pasted: false, reason: "accessibility" };
-      if (!pasteTarget) return { pasted: false, reason: "noTarget" };
-      if (pasteDelayMs > 0)
-        await new Promise((resolve) => setTimeout(resolve, pasteDelayMs));
-      if (failPasteAfterHide) {
-        failPasteAfterHide = false;
-        return { pasted: false, reason: "pasteFailed" };
-      }
-      clipsPasted = [...clipsPasted, clip.id];
-      return { pasted: true, reason: null };
     },
     deleteClip: async (id) => {
       const clip = issuedClip(id);
@@ -1499,10 +1467,6 @@ export function createFakeBridge(
       clipboardCleared += 1;
     },
     setClipboardRecording: async (enabled) => saveRecording(enabled),
-    requestPastePermission: async () => {
-      permissionRequests += 1;
-      hidden += 1;
-    },
     chooseScriptFolder: async () => choose(FAKE_CHOSEN_FOLDER),
     chooseExcludedApp: async () =>
       choose(platform === "macos" ? "com.example.Vault" : "Vault.exe"),
@@ -1513,7 +1477,7 @@ export function createFakeBridge(
     listInputSources: async () => [...inputSources],
     accessibilityStatus: async () => {
       accessibilityChecks += 1;
-      return pasteAllowed;
+      return accessibilityGranted;
     },
     openAccessibilitySettings: async () => {
       permissionRequests += 1;

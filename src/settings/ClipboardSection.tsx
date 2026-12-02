@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useId } from "react";
 import {
   MAX_DAYS_RANGE,
   MAX_ITEMS_RANGE,
@@ -8,6 +8,8 @@ import {
 import { t } from "../i18n";
 import { ClearHistory } from "./ClearHistory";
 import { ExcludedApps } from "./ExcludedApps";
+import { FIELD_KEYS } from "./fields";
+import { SettingsBlock, SettingsRow, SettingsSection } from "./layout";
 import { NumberField } from "./NumberField";
 
 interface ClipboardSectionProps {
@@ -29,59 +31,60 @@ export function ClipboardSection({
   onExcludedAppsChange,
   onFieldValidity,
 }: ClipboardSectionProps) {
+  const recordId = useId();
   const daysValidity = useCallback(
-    (valid: boolean) => onFieldValidity("clipboard.maxDays", valid),
+    (valid: boolean) => onFieldValidity(FIELD_KEYS.maxDays, valid),
     [onFieldValidity],
   );
   const itemsValidity = useCallback(
-    (valid: boolean) => onFieldValidity("clipboard.maxItems", valid),
+    (valid: boolean) => onFieldValidity(FIELD_KEYS.maxItems, valid),
     [onFieldValidity],
   );
   return (
-    <section
-      id="clipboard"
-      className="settings-section"
-      aria-labelledby="clipboard-heading"
-    >
-      <h2 id="clipboard-heading">{t("settings.clipboard")}</h2>
-      <p className="section-hint">
-        {t("settings.clipboard.hint", {
-          days: clipboard.maxDays,
-          items: clipboard.maxItems,
-        })}
-      </p>
-      <label className="checkbox-field">
-        <input
-          type="checkbox"
-          checked={clipboard.enabled}
-          onChange={(event) => onChange({ enabled: event.target.checked })}
-        />
-        <span>{t("settings.clipboard.record")}</span>
-      </label>
-      <fieldset className="retention">
-        <legend>{t("settings.clipboard.retention")}</legend>
-        <NumberField
-          label={t("settings.clipboard.maxDays")}
-          value={clipboard.maxDays}
-          range={MAX_DAYS_RANGE}
-          onChange={(maxDays) => onChange({ maxDays })}
-          onValidity={daysValidity}
-        />
-        <NumberField
-          label={t("settings.clipboard.maxItems")}
-          value={clipboard.maxItems}
-          range={MAX_ITEMS_RANGE}
-          onChange={(maxItems) => onChange({ maxItems })}
-          onValidity={itemsValidity}
-        />
-      </fieldset>
+    <SettingsSection id="clipboard" title={t("settings.clipboard")}>
+      <SettingsBlock>
+        <div className="settings-group">
+          <SettingsRow
+            label={
+              <label htmlFor={recordId}>{t("settings.clipboard.record")}</label>
+            }
+            control={
+              <input
+                id={recordId}
+                type="checkbox"
+                className="switch"
+                checked={clipboard.enabled}
+                onChange={(event) =>
+                  onChange({ enabled: event.target.checked })
+                }
+              />
+            }
+          />
+          <NumberField
+            label={t("settings.clipboard.maxDays")}
+            value={clipboard.maxDays}
+            range={MAX_DAYS_RANGE}
+            onChange={(maxDays) => onChange({ maxDays })}
+            onValidity={daysValidity}
+          />
+          <NumberField
+            label={t("settings.clipboard.maxItems")}
+            value={clipboard.maxItems}
+            range={MAX_ITEMS_RANGE}
+            onChange={(maxItems) => onChange({ maxItems })}
+            onValidity={itemsValidity}
+          />
+        </div>
+      </SettingsBlock>
       <ExcludedApps
         apps={clipboard.excludedApps}
         platform={platform}
         onChange={onExcludedAppsChange}
         onPendingChange={onFieldValidity}
       />
-      <ClearHistory />
-    </section>
+      <SettingsBlock>
+        <ClearHistory />
+      </SettingsBlock>
+    </SettingsSection>
   );
 }

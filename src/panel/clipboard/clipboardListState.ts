@@ -7,7 +7,6 @@ export interface ClipboardListState {
   /** The reload `items` answer (see `useClipboardList`'s `revision`). */
   readonly answeredRevision: number;
   readonly recording: boolean;
-  readonly pasteAllowed: boolean;
   readonly error: string | null;
 }
 
@@ -16,14 +15,13 @@ export const INITIAL_CLIPBOARD_LIST: ClipboardListState = {
   answered: null,
   answeredRevision: 0,
   recording: true,
-  pasteAllowed: true,
   error: null,
 };
 
 /**
  * Whether the rows on screen answer exactly `query` as of the latest reload
  * (`revision`), so they may be acted on. Rows from before a reload (after a
- * paste, delete or clear) may be gone or in another order.
+ * copy, delete or clear) may be gone or in another order.
  */
 export function isClipboardFresh(
   state: ClipboardListState,

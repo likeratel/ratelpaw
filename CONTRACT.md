@@ -11,7 +11,7 @@ camelCase keys.
 | Label | URL | Purpose |
 | --- | --- | --- |
 | `panel` | `index.html?view=panel` | The search panel. 680×440 logical px, borderless, transparent (on macOS with the native `popover` vibrancy material behind the page, corner radius 14 px), always on top, not in the taskbar or window cycle. Created hidden at launch. Shown centred on the monitor under the cursor; on macOS it opens on the current Space, also over full-screen apps. |
-| `settings` | `index.html?view=settings` | Normal window, 600×640 (at least 420×360), created on demand. Titled "ratelpaw settings" / "ratelpaw 설정" by `Settings.language`, retitled when it is saved. |
+| `settings` | `index.html?view=settings` | Normal window, 820×640 (at least 680×480), created on demand. Titled "ratelpaw settings" / "ratelpaw 설정" by `Settings.language`, retitled when it is saved. |
 | `permission` | `index.html?view=permission` | The Accessibility notice (macOS): a normal window, 420×280, not resizable, centred, created on demand and given the focus. Titled "Accessibility permission" / "손쉬운 사용 권한" by `Settings.language`, retitled when it is saved. See _Accessibility notice_. |
 
 The app lives in the menu bar (macOS, no Dock icon) or the system tray (Windows). The tray menu has
@@ -68,7 +68,7 @@ still work; macOS may give `fileSearch`'s default, ⌥⌘Space, to Finder's sear
   placeholder, and until the query has 2 characters (when files are looked up) shows "Type to
   search files." / "파일 이름을 입력하세요." instead of rows.
 - When the panel appears (from hidden, by any path: the shortcuts, the tray, a second launch, coming
-  back after a failed paste or window command) it switches the input source to
+  back after a failed window command) it switches the input source to
   `Settings.inputSource`, and puts the previous one back when it hides (by any path). See _Input
   source_.
 - Showing the panel also rebuilds the app index (and the Windows file index) in the background when it
@@ -91,6 +91,7 @@ type ShortcutAction =
   | "windowMaximize"
   | "windowCenter"
   | "windowNextDisplay"
+  | "windowPreviousDisplay"
   | "windowTopLeftQuarter"
   | "windowTopRightQuarter"
   | "windowBottomLeftQuarter"
@@ -137,6 +138,8 @@ interface Settings {
     windowMaximize: string;           // "CmdOrCtrl+Alt+Enter" / "Ctrl+Alt+Shift+Enter"
     windowCenter: string;             // "CmdOrCtrl+Alt+C"     / "Ctrl+Alt+Shift+Home"
     windowNextDisplay: string;        // "CmdOrCtrl+Ctrl+Alt+Right" (⌃⌥⌘→) / "Ctrl+Alt+Shift+PageDown"
+    // Added after file mode; files written before it get the default:
+    windowPreviousDisplay: string;    // "CmdOrCtrl+Ctrl+Alt+Left" (⌃⌥⌘←) / "Ctrl+Alt+Shift+PageUp"
     // Quarters and thirds, added after 0.1.0 (⌥⌘ on macOS):
     windowTopLeftQuarter: string;     // "CmdOrCtrl+Alt+U" / "Ctrl+Alt+Shift+F1"
     windowTopRightQuarter: string;    // "CmdOrCtrl+Alt+I" / "Ctrl+Alt+Shift+F2"
@@ -336,16 +339,6 @@ interface ClipboardItem {
 interface ClipboardPage {
   items: ClipboardItem[];             // most recently copied first, at most 200
   recording: boolean;                 // Settings.clipboard.enabled
-  pasteAllowed: boolean;              // macOS: Accessibility is granted; always true on Windows
-}
-
-interface PasteOutcome {
-  pasted: boolean;
-  // Why the item was only copied: "accessibility" (macOS permission missing), "noTarget" (no app
-  // was in front before the panel opened) or "pasteFailed" (the previous app did not come back to
-  // the front, or the keystroke could not be sent). null when pasted. The panel is closed either
-  // way, and the UI shows nothing for it.
-  reason: "accessibility" | "noTarget" | "pasteFailed" | null;
 }
 
 interface IpcError {
@@ -383,7 +376,7 @@ Error codes: `invalid_settings` (also malformed or duplicate shortcuts), `invali
 `unknown_result`, `shortcut_unavailable`, `settings_save_failed`, `autostart_failed`, `window_failed`,
 `open_failed` (the OS refused to open or reveal an item, or it no longer exists),
 `clipboard_unavailable` (the history database could not be opened at launch), `clipboard_failed`
-(reading or changing the history, writing the clipboard or opening the Accessibility settings failed), `accessibility_required` (macOS: a window command
+(reading or changing the history, or writing the clipboard failed), `accessibility_required` (macOS: a window command
 needs the Accessibility permission; by the time the UI gets it, the core has hidden the panel and
 opened the Accessibility notice, so the UI shows nothing of its own), `window_command_failed` (the window could not be arranged; the
 message says why), `window_missed` (a window command failed after the panel had closed for it and
@@ -413,7 +406,7 @@ app couldn't be used, anything else that no app could be chosen.
 | `quit_app` | – | – | |
 | `list_input_sources` | – | `InputSource[]` | Settings window only (`invalid_argument` from any other). The input sources the panel can switch to now, in the system's order, at most 200, ids unique and valid for `Settings.inputSource` (others are left out). Read on the main thread; `open_failed` if that does not answer. Always `[]` on other platforms. See _Input source_. |
 | `clipboard_list` | `{ request: ClipboardQuery }` | `ClipboardPage` | Panel only. Items whose text or source app name contains the query (trimmed, NFC, case-insensitive), newest first. `clipboard_unavailable` if the database could not be opened. |
-| `clipboard_paste` | `{ id: string }` | `PasteOutcome` | Panel only. See _Pasting_. |
+| `clipboard_copy` | `{ id: string }` | – | Panel only. See _Copying_. |
 | `clipboard_delete` | `{ id: string }` | – | Panel only. Deletes the item from the database. |
 | `clipboard_clear` | – | – | Panel or settings window (`invalid_argument` from any other). Deletes every item and compacts the database file (`VACUUM`). Each window asks for confirmation in place first (never `window.confirm`); clearing from the settings window happens at once, not on Save. |
 | `set_clipboard_recording` | `{ enabled: boolean }` | `Settings` | Pauses (`false`) or resumes recording. Changes only `clipboard.enabled` (no shortcut or launch-at-login step runs), persists it and emits `settings-changed`; `settings_save_failed` if it cannot be written. While the settings are defaults standing in for an unusable file, it is not persisted (see above). |
@@ -421,9 +414,8 @@ app couldn't be used, anything else that no app could be chosen.
 | `choose_excluded_app` | – | `string \| null` | Settings window only. The core shows the system's file dialog for an app (macOS `.app`, starting in `/Applications`; Windows `.exe`) and answers with what `clipboard.excludedApps` holds for it: macOS the bundle's `CFBundleIdentifier` from `Contents/Info.plist` (read only if it is a regular file of at most 4 MiB, the app index's limit; opened without blocking, so a FIFO swapped in is refused rather than waited on), which must be reverse-DNS characters only (`A-Z a-z 0-9 . -`); Windows the file name, which must end in `.exe` (any characters before it; the UI's check matches line separators too). Either must also fit `excludedApps`. `invalid_argument` otherwise; null if cancelled. The UI accepts an answer that is either form. |
 | `open_script_folder` | – | – | Settings window only. Shows the script folder in use (not the form's unsaved one): macOS `open -R <folder>` (selected in its parent's Finder window), Windows `explorer.exe "<folder>"` (passed raw in quotes, since Explorer splits its command line on commas; a path holding `"` is refused, as for reveal), macOS with an argument list. It is never opened with its default handler, since a folder named `….app` would be launched. `open_failed` if it does not exist or cannot be shown. |
 | `accessibility_status` | – | `boolean` | Accessibility notice only (`invalid_argument` from any other window). Whether ratelpaw has the Accessibility permission now (`AXIsProcessTrusted`, never prompting); always true on Windows. |
-| `open_accessibility_settings` | – | – | Accessibility notice only, and only when the user asks ("Open System Settings"). Asks macOS for Accessibility like `request_paste_permission` (the prompt also lists ratelpaw in the pane) and opens System Settings › Privacy & Security › Accessibility (`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`); macOS may show its own Accessibility prompt on top. The notice stays open. `open_failed` if System Settings could not be opened, and always on other platforms (no permission is needed there). |
+| `open_accessibility_settings` | – | – | Accessibility notice only, and only when the user asks ("Open System Settings"). Asks macOS for Accessibility (`AXIsProcessTrustedWithOptions` with the prompt, which also lists ratelpaw in the pane) and opens System Settings › Privacy & Security › Accessibility (`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`); macOS may show its own Accessibility prompt on top. The notice stays open. `open_failed` if System Settings could not be opened, and always on other platforms (no permission is needed there). |
 | `close_permission_window` | – | – | Accessibility notice only. Closes the notice. |
-| `request_paste_permission` | – | – | Panel only, and only when the user asks (a button in clipboard history). Hides the panel (keeping focus), asks macOS for Accessibility (`AXIsProcessTrustedWithOptions` with the prompt, which also lists ratelpaw in the pane) and opens System Settings › Privacy & Security › Accessibility. Pasting and window commands share this permission. Does nothing on Windows. |
 
 The dialogs run in the core (`tauri-plugin-dialog`'s Rust API). No capability grants the plugin's
 own commands, so the web UI cannot open a dialog or browse the disk itself; it only receives the one
@@ -588,6 +580,7 @@ Each one is found by its title in either language and by a few keywords (`settin
 | `window:maximize` | Maximize Window / 창 최대화 |
 | `window:center` | Center Window / 창 가운데로 |
 | `window:next-display` | Move to Next Display / 다음 디스플레이로 이동 |
+| `window:previous-display` | Move to Previous Display / 이전 디스플레이로 이동 |
 | `window:top-left-quarter` | Top Left Quarter / 왼쪽 위 1/4 |
 | `window:top-right-quarter` | Top Right Quarter / 오른쪽 위 1/4 |
 | `window:bottom-left-quarter` | Bottom Left Quarter / 왼쪽 아래 1/4 |
@@ -1052,7 +1045,7 @@ clipboard shortcut is unavailable; the `builtin:clipboard-history` command still
 - Copying content that is already stored (same text, or byte-identical image data as found on the
   clipboard, compared before decoding) moves that item to the top instead of adding another; its
   source app becomes the latest one.
-- What ratelpaw itself puts on the clipboard (`clipboard_paste`) is recognized by
+- What ratelpaw itself puts on the clipboard (`clipboard_copy`) is recognized by
   the change count it produced and only moves the existing item to the top.
 - Clipboard content is never written to the log.
 
@@ -1108,39 +1101,25 @@ image/png` with the thumbnail of an image item whose id a recent `clipboard_list
 for anything else; it never reads a path from the URL. Responses carry `Cache-Control: no-store`, so a
 deleted item does not stay in the web view's cache. The panel's CSP allows images from this scheme.
 
-### Pasting
+### Copying
 
-`clipboard_paste` puts the item on the clipboard first and moves it to the top, then pastes it into
-the previous app. Once the item is on the clipboard the panel closes whatever happens, giving the
-previous app the focus back; an item that could only be copied is on the clipboard for the user to
-paste, and the UI shows nothing about it. The core logs why:
+`clipboard_copy` puts the item on the clipboard and moves it to the top, then closes the panel,
+giving the previous app the focus back. It never pastes or sends keystrokes, so it needs no
+permission: the user pastes the item wherever they want. The UI shows nothing about it.
 
 - Copying fails (the item is gone, or the clipboard cannot be written; rarely, the clipboard was written but the
   history could not be updated): the error is logged and returned and the panel stays open. Clipboard history shows it as an alert
   ("Couldn't put the item on the clipboard. <message>" / "항목을 클립보드에 넣지 못했습니다.
   <message>") and keeps the list.
-- macOS without Accessibility (`AXIsProcessTrusted`, checked on every call, never prompting; the
-  same permission also lets ratelpaw move other apps' windows, see _Window management_): the
-  answer is `{ pasted: false, reason: "accessibility" }`. Clipboard history's footer says `↵` only
-  copies until the permission is granted and offers a button for `request_paste_permission`.
-- No app was in front before the panel opened: `reason: "noTarget"`.
-- Otherwise the panel hides, the previous app gets the focus back, and once it is in front (within
-  1 s) the core presses ⌘V (macOS, a Quartz keyboard event; needs Accessibility) or Ctrl+V (Windows,
-  `SendInput`). Just before the keystroke the core checks again that the previous app is in front.
-  If the app does not come back in time, another app came to the front, or the keystroke cannot be
-  sent, the item stays on the clipboard, the panel stays hidden and the answer is
-  `{ pasted: false, reason: "pasteFailed" }`. If the panel cannot even be hidden this way, the
-  answer is the same and the core still tries to close it plainly (best effort, logged).
-
-⌘V is sent as the V key of the ANSI layout, so with a layout that moves V (Dvorak) it is not ⌘V.
-Windows cannot send keystrokes to apps running as administrator.
+- If the panel cannot be hidden after copying, the item stays on the clipboard and the failure is
+  only logged (best effort).
 
 ### Keyboard (clipboard history)
 
 | Key | Action |
 | --- | --- |
 | `↑` / `↓` | Move the selection (wraps around) |
-| `Enter` | Paste the selected item into the previous app (`clipboard_paste`) and close the panel; without the permission or an app to paste into, copy it and close |
+| `Enter` | Copy the selected item to the clipboard (`clipboard_copy`) and close the panel; nothing is pasted |
 | `⌘⌫` (macOS), `Ctrl+Backspace` or `Alt+Backspace` (Windows) | Delete the selected item |
 | `⌘⇧⌫` (macOS), `Ctrl+Shift+Backspace` or `Alt+Shift+Backspace` (Windows) | Clear all, after a confirmation in the panel (Cancel is focused; `Esc` cancels) |
 | `Esc` | Close the panel (`hide_panel`), giving the previous app the focus back |
@@ -1151,11 +1130,11 @@ the new rows; typing more or a failed list drops them, and nothing waits while t
 This includes keys typed ahead after the `clipboardHistory` shortcut opened the panel, before its
 first rows arrive. When the view was opened from the launcher (by `builtin:clipboard-history`, or the
 shortcut while the launcher is shown), item keys pressed before the first rows arrive or within
-400 ms of opening are dropped instead, so the launcher's Enter pressed twice does not paste. The
-auto-repeat of a held `Enter`, `⌘⌫` or `⌘⇧⌫` (`Ctrl`/`Alt` on Windows) is ignored. There is no
-copy-only key, and no way back to the launcher from the view (`⌫` on an empty input does nothing);
+400 ms of opening are dropped instead, so the launcher's Enter pressed twice does not copy. The
+auto-repeat of a held `Enter`, `⌘⌫` or `⌘⇧⌫` (`Ctrl`/`Alt` on Windows) is ignored. `Enter` with a
+modifier does nothing, and there is no way back to the launcher from the view (`⌫` on an empty input does nothing);
 the `togglePanel` or `fileSearch` shortcut switches modes (see _Panel behaviour_). An `Enter` pressed
-mid-syllable pastes once the IME has committed the text, and closes the panel too. A key typed ahead after the shortcut acts on the
+mid-syllable copies once the IME has committed the text, and closes the panel too. A key typed ahead after the shortcut acts on the
 selection when the rows arrive, which is the first row (the newest item). The list, preview and buttons also work with the
 mouse.
 
@@ -1164,11 +1143,11 @@ mouse.
 Arranges the focused window of an app: the left, right, top or bottom half of the display's visible
 area, a quarter (top left, top right, bottom left, bottom right), a third (first, center, last) or
 two thirds (first, last), the whole visible area (maximize; not the native full screen), centred
-(same size, shrunk to the visible area if larger), or the next display (same position and size
-relative to the visible area). The visible area leaves out the menu bar and Dock (macOS
+(same size, shrunk to the visible area if larger), or the next or previous display (same position
+and size relative to the visible area). The visible area leaves out the menu bar and Dock (macOS
 `NSScreen.visibleFrame`) or the taskbar (Windows `rcWork`). A window is on the display it overlaps
 most (the nearest one if it overlaps none); "next" goes through the displays left to right (top to
-bottom for a column) and wraps around. Edges are rounded to whole device pixels, so two halves, or a
+bottom for a column) and wraps around, and "previous" goes through the same order backwards. Edges are rounded to whole device pixels, so two halves, or a
 third and the two thirds beside it, meet without a gap.
 
 Thirds depend on the shape: on a visible area at least as wide as it is tall they are columns (first =
@@ -1207,8 +1186,8 @@ left. The memory lives in the core only and is lost when ratelpaw quits.
   nothing is changed and the command fails with "There is no window to arrange." If the panel
   closed back to a different app than the one checked (it was reopened over another meanwhile),
   nothing is changed either, and the failure follows step 5.
-- Accessibility (macOS) is the permission ratelpaw already asks for to paste; with it, ratelpaw can
-  also read and set other apps' window frames. It is used for nothing else.
+- Accessibility (macOS) is the permission that lets ratelpaw read and set other apps' window
+  frames. It is used for nothing else.
 
 ### Steps and failures
 
@@ -1225,10 +1204,10 @@ left. The memory lives in the core only and is lost when ratelpaw quits.
    that the preset can apply: no app was in front, no focused window, a full-screen or minimized
    window, a sheet or other non-standard window (macOS role other than `AXWindow`, or subrole
    `AXSystemDialog`), a half, quarter, third or maximize for a dialog (macOS subrole `AXDialog`,
-   Windows class `#32770`; dialogs may only be centred or moved to the next display), a window
+   Windows class `#32770`; dialogs may only be centred or moved to the next or previous display), a window
    whose position cannot be set, a preset that resizes for a window whose size cannot be set, a
    frame that is not
-   finite or has no size, or "next display" with one display fail with `window_command_failed` and
+   finite or has no size, or "next display" or "previous display" with one display fail with `window_command_failed` and
    the panel stays open with the reason. Windows also refuses the desktop, taskbar and other shell
    surfaces, tool windows (`WS_EX_TOOLWINDOW` without `WS_EX_APPWINDOW`), and windows the system reports as hung
    (`IsHungAppWindow`, "The app didn't respond."). A Windows window counts as full screen when it
@@ -1289,7 +1268,7 @@ that cannot be registered is listed in `unavailableShortcuts` and explained in t
 (the launcher commands still work).
 
 - macOS defaults: ⌥⌘. ⌥⌘←/→/↑/↓ for the halves, ⌥⌘↩ maximize, ⌥⌘C center,
-  ⌃⌥⌘→ next display, ⌥⌘U/I/J/K for the top left, top right, bottom left and bottom right quarters,
+  ⌃⌥⌘→ next display, ⌃⌥⌘← previous display, ⌥⌘U/I/J/K for the top left, top right, bottom left and bottom right quarters,
   ⌥⌘D/F/G for the first, center and last thirds, ⌥⌘E/T for the first and last two thirds. Being
   global, they take these keys from other apps while ratelpaw runs (⌥⌘←/→ switches tabs in Chrome
   and VS Code, ⌥⌘I/J and ⌥⌘C open Chrome's developer tools, ⌥⌘U shows its page source, ⌥⌘F is find and
@@ -1298,7 +1277,7 @@ that cannot be registered is listed in `unavailableShortcuts` and explained in t
   apps may respond; the settings window names the known ones that are running
   (`Bootstrap.windowManagers`).
 - Windows defaults: Ctrl+Alt+Shift with ←/→/↑/↓, Enter (maximize), Home (center), PageDown
-  (next display), F1–F4 (quarters, in the order above), F5–F7 (thirds) and F8–F9 (two thirds).
+  (next display), PageUp (previous display), F1–F4 (quarters, in the order above), F5–F7 (thirds) and F8–F9 (two thirds).
   Win+arrows are the system's Snap keys; Ctrl+Alt is AltGr on many layouts, and AltGr+Shift with a
   letter types a character on some of them, so only keys that type no character are used (no
   letters); Shift keeps them clear of the Ctrl+Alt+arrow keys some graphics drivers use
@@ -1325,7 +1304,7 @@ source (or none) and acts on the main thread, in the order the panel is shown an
   one is selected if it differs. A source already in use is remembered without selecting anything.
   A chosen source that is not available, a source in use that cannot be read, or a refused
   selection changes nothing and remembers nothing (logged).
-- When the panel hides, by any path (Esc, the toggle shortcut, a result that ran, a paste, a window
+- When the panel hides, by any path (Esc, the toggle shortcut, a result that ran, a copied clipboard item, a window
   command, opening settings, losing focus): if a source is remembered, it is selected again if it
   is not in use, even if the user changed the source while the panel was open, and forgotten. This
   is scheduled before the previous app gets the focus back. With the setting null nothing is
@@ -1364,8 +1343,21 @@ Platforms:
 
 ## Settings window
 
-One scrolling page with a sidebar of links to its sections (the one at the top of the window is marked), in this order. Everything except clearing clipboard
-history and showing the script folder is saved with the form's Save button.
+A sidebar of links to its sections, in this order, and one section at a time beside it; the URL
+hash (`#general`, `#shortcuts`, `#clipboard`, `#scripts`, `#quicklinks`, `#web-search`, `#about`)
+picks it, and none (or an unknown one) means General. Only the section scrolls, starting at its top;
+the save bar stays at the bottom of the window. Sections not shown stay in the form, so unsaved edits
+and text typed but not added are kept while moving between them. Each section is groups of rows,
+label on the left and control on the right, with no explanatory text beyond a few format notes.
+Everything except clearing clipboard history and showing the script folder is saved with the form's
+Save button.
+
+When Save is refused, the window shows the section that says why and focuses its first invalid
+field, or its heading: the section holding a field that stopped the form, or Shortcuts when the core
+refused the save for a shortcut (`shortcut_unavailable`, or `invalid_settings` while the shortcuts
+are what changed). While `unavailableShortcuts` is not empty, the Shortcuts link is marked (named
+"Shortcuts (needs attention)") and every other section starts with a notice linking to it; a window
+opened with no section in its URL (as the core opens it at launch) shows Shortcuts.
 
 - **General**: launch at login; **Language** (_System language_ / _시스템 언어_ in the window's
   language, then _English_ and _한국어_, each in its own language); **Input source when the panel
@@ -1373,8 +1365,11 @@ history and showing the script folder is saved with the form's Save button.
   does not have is still shown ("… (not available)") with a warning that the switch is skipped;
   while the list loads or if it fails, the stored id is shown as it is (a failure says so).
   The window's own language follows the saved setting, not the unsaved choice.
-- **Shortcuts**: all nine global shortcuts. Each field records a key combination by physical key;
-  ✕ disables it and the reset button puts back the platform's default. A shortcut in
+- **Shortcuts**: every global shortcut, in five groups: Search (`togglePanel`, `fileSearch`,
+  `clipboardHistory`), halves with maximize and center, moving to the next or previous display,
+  quarters, and thirds. Rows under a group show a short label ("Bottom right"); the field's
+  accessible name stays the full one ("Window: bottom right quarter"). Each field records a key
+  combination by physical key; ✕ disables it and the reset button puts back the platform's default. A shortcut in
   `unavailableShortcuts` shows why and how to free it (Spotlight for ⌘Space); running window
   managers (`windowManagers`) are named.
 - **Clipboard history**: recording on or off, `maxDays` (1–365) and `maxItems` (1–5000), and
@@ -1383,8 +1378,7 @@ history and showing the script folder is saved with the form's Save button.
   a whole number in range says so, and Save sends nothing until it is fixed. Likewise an app
   typed but not added, or a quicklink typed or being edited but not added or updated: Save says
   so and sends nothing, rather than saving without it. _Clear clipboard
-  history…_ asks in place (Cancel focused, Esc cancels) and calls `clipboard_clear`. The hint says
-  the history is unencrypted.
+  history…_ asks in place (Cancel focused, Esc cancels) and calls `clipboard_clear`.
 - **Script commands**: the folder in use, or the form's unsaved choice with "Takes effect when you
   save"; _Choose folder…_ (`choose_script_folder`), _Show in Finder/Explorer_ (`open_script_folder`,
   disabled while a new folder is unsaved; see `open_script_folder`) and _Use default folder_. The shared-folder warning and the
@@ -1400,4 +1394,4 @@ history and showing the script folder is saved with the form's Save button.
   a test) and the MIT license.
 
 The form follows saves from elsewhere field by field (`rebaseDraft`): fields the user has not edited
-take the new values, edits stay. Below 520 px wide, the sidebar becomes a strip of links above the page and labels go above their fields.
+take the new values, edits stay.

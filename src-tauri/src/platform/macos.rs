@@ -322,8 +322,8 @@ extern "C" {
 const ACCESSIBILITY_SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
-/// Whether ratelpaw has the Accessibility permission, which pasting into
-/// other apps and moving their windows need. Only checks; never prompts.
+/// Whether ratelpaw has the Accessibility permission, which moving other
+/// apps' windows needs. Only checks; never prompts.
 pub fn accessibility_granted() -> bool {
     // SAFETY: a plain query without arguments.
     unsafe { AXIsProcessTrusted() }

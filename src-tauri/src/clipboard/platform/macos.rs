@@ -1,9 +1,9 @@
-//! macOS: `NSPasteboard`, `NSWorkspace` and Quartz keyboard events.
+//! macOS: `NSPasteboard` and `NSWorkspace`.
 //!
 //! Pasteboard and workspace calls are made from the watcher thread and from
 //! blocking command threads; each call runs in its own autorelease pool.
 
-use std::{ffi::c_void, io, sync::Arc};
+use std::{io, sync::Arc};
 
 use objc2::rc::{autoreleasepool, Retained};
 use objc2_app_kit::{NSBitmapImageRep, NSPasteboard, NSWorkspace};
@@ -164,71 +164,6 @@ impl ClipboardSystem for MacClipboard {
 
 pub fn system() -> Arc<dyn ClipboardSystem> {
     Arc::new(MacClipboard { name: None })
-}
-
-type CFTypeRef = *const c_void;
-
-#[link(name = "CoreFoundation", kind = "framework")]
-extern "C" {
-    fn CFRelease(object: CFTypeRef);
-}
-
-#[link(name = "CoreGraphics", kind = "framework")]
-extern "C" {
-    fn CGEventSourceCreate(state: i32) -> CFTypeRef;
-    fn CGEventCreateKeyboardEvent(source: CFTypeRef, key: u16, down: bool) -> CFTypeRef;
-    fn CGEventSetFlags(event: CFTypeRef, flags: u64);
-    fn CGEventPost(tap: u32, event: CFTypeRef);
-}
-
-/// `kCGEventSourceStateCombinedSessionState`.
-const COMBINED_SESSION_STATE: i32 = 0;
-/// `kCGSessionEventTap`.
-const SESSION_EVENT_TAP: u32 = 1;
-/// `kCGEventFlagMaskCommand`.
-const COMMAND_FLAG: u64 = 0x0010_0000;
-/// `kVK_ANSI_V`: the V key's position on an ANSI (QWERTY) keyboard.
-const V_KEY: u16 = 9;
-
-/// Whether ratelpaw may send keystrokes to other apps (Accessibility).
-/// Only checks; never prompts.
-pub fn paste_permitted() -> bool {
-    crate::platform::accessibility_granted()
-}
-
-/// Asks for Accessibility at the user's request: macOS adds ratelpaw to the
-/// list and shows its prompt, and the settings pane opens.
-pub fn request_paste_permission() -> io::Result<()> {
-    crate::platform::request_accessibility()
-}
-
-/// Presses ⌘V in the frontmost app. Needs Accessibility; without it macOS
-/// drops the events silently, so callers check `paste_permitted` first.
-pub fn synthesize_paste() -> io::Result<()> {
-    // SAFETY: every object created here is checked for null and released.
-    unsafe {
-        let source = CGEventSourceCreate(COMBINED_SESSION_STATE);
-        if source.is_null() {
-            return Err(io::Error::other("no keyboard event source"));
-        }
-        let down = CGEventCreateKeyboardEvent(source, V_KEY, true);
-        let up = CGEventCreateKeyboardEvent(source, V_KEY, false);
-        let result = if down.is_null() || up.is_null() {
-            Err(io::Error::other("the paste keystroke could not be created"))
-        } else {
-            CGEventSetFlags(down, COMMAND_FLAG);
-            CGEventSetFlags(up, COMMAND_FLAG);
-            CGEventPost(SESSION_EVENT_TAP, down);
-            CGEventPost(SESSION_EVENT_TAP, up);
-            Ok(())
-        };
-        for object in [down, up, source] {
-            if !object.is_null() {
-                CFRelease(object);
-            }
-        }
-        result
-    }
 }
 
 #[cfg(test)]
@@ -414,13 +349,10 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "reads the frontmost app and the Accessibility state"]
-    fn reads_the_frontmost_app_and_permission() {
+    #[ignore = "reads the frontmost app"]
+    fn reads_the_frontmost_app() {
         let front = MacClipboard { name: None }.frontmost_app();
-        eprintln!(
-            "frontmost: {front:?}, paste permitted: {}",
-            paste_permitted()
-        );
+        eprintln!("frontmost: {front:?}");
         assert!(front.is_some_and(|app| !app.id.is_empty()));
     }
 }

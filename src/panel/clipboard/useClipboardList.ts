@@ -32,7 +32,6 @@ export function useClipboardList(query: string): ClipboardList {
           answered: query,
           answeredRevision: revision,
           recording: page.recording,
-          pasteAllowed: page.pasteAllowed,
           error: null,
         });
       })

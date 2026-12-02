@@ -50,7 +50,9 @@ test("checks every second, then says Allowed and closes once granted", async ({
     .toBeGreaterThanOrEqual(3);
   await expect(page.getByRole("status")).toHaveCount(0);
 
-  await page.evaluate(() => window.__ratelpawFake?.setPasteAllowed(true));
+  await page.evaluate(() =>
+    window.__ratelpawFake?.setAccessibilityGranted(true),
+  );
   await expect(page.getByRole("status")).toHaveText(
     "Allowed. You can move windows now.",
   );

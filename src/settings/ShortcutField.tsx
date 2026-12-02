@@ -1,11 +1,14 @@
 import { RotateCcw, X } from "lucide-react";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Platform } from "../bridge";
 import { t, type MessageKey } from "../i18n";
 import { acceleratorFromEvent, formatAccelerator } from "./accelerator";
 
 interface ShortcutFieldProps {
+  /** The field's name, complete without the group's title. */
   readonly label: string;
+  /** What the row shows, under its group's title; part of `label`. */
+  readonly shortLabel: string;
   readonly value: string;
   /** What "Reset" puts back. */
   readonly defaultValue: string;
@@ -13,12 +16,16 @@ interface ShortcutFieldProps {
   readonly onChange: (value: string) => void;
   /** Id of an element that explains a problem with the saved shortcut. */
   readonly problemId?: string;
+  /** That explanation, shown under the row. */
+  readonly problem?: ReactNode;
 }
 
 const HINTS: Readonly<Record<"needsModifier" | "unsupported", MessageKey>> = {
   needsModifier: "settings.shortcut.needsModifier",
   unsupported: "settings.shortcut.unsupported",
 };
+
+const ICON_SIZE = 14;
 
 function isPlainTab(event: KeyboardEvent): boolean {
   return (
@@ -32,11 +39,13 @@ function isPlainTab(event: KeyboardEvent): boolean {
  */
 export function ShortcutField({
   label,
+  shortLabel,
   value,
   defaultValue,
   platform,
   onChange,
   problemId,
+  problem,
 }: ShortcutFieldProps) {
   const resetLabel =
     defaultValue === ""
@@ -68,11 +77,15 @@ export function ShortcutField({
   };
 
   return (
-    <div className="shortcut-field">
-      <label htmlFor={id}>{label}</label>
-      <div className="shortcut-input">
+    <div className="settings-row">
+      <div className="row-label">
+        <label htmlFor={id}>{shortLabel}</label>
+      </div>
+      <div className="row-control">
         <input
           id={id}
+          className="shortcut-input"
+          aria-label={label}
           readOnly
           value={formatAccelerator(value, platform)}
           data-accelerator={value}
@@ -98,7 +111,7 @@ export function ShortcutField({
           disabled={value === ""}
           onClick={() => onChange("")}
         >
-          <X size={16} aria-hidden />
+          <X size={ICON_SIZE} aria-hidden />
         </button>
         <button
           type="button"
@@ -111,7 +124,7 @@ export function ShortcutField({
             onChange(defaultValue);
           }}
         >
-          <RotateCcw size={15} aria-hidden />
+          <RotateCcw size={ICON_SIZE} aria-hidden />
         </button>
       </div>
       {hint && (
@@ -119,6 +132,7 @@ export function ShortcutField({
           {t(hint)}
         </p>
       )}
+      {problem}
     </div>
   );
 }

@@ -10,7 +10,7 @@ English · [한국어](README.ko.md)
 
 ratelpaw is a keyboard launcher for macOS. Press one shortcut, type a few letters, and open an app, a file, a script of your own or a web search; it also keeps a clipboard history and moves windows to halves, quarters and thirds of the screen. Search understands Korean: initial consonants (`ㅋㄹ`), syllables still being typed, and text typed with the wrong keyboard layout (`ㅊㅗㄱㅐㅡㄷ` for chrome). It lives in the menu bar (system tray on Windows), needs no account, and uses the network only when you open a quicklink, a web search item or a translation. Built with Tauri 2, React, TypeScript, and Rust.
 
-> **Verification status.** Checked by unit tests (Rust and TypeScript), browser tests of the UI against an in-memory stand-in for the core, and macOS debug and release builds of the app. The real shortcuts, pasting, window moves and the settings window have **not yet been tried by hand** in the app: that review is pending. On Windows the app is built and its tests run in CI, but it has never been run on a Windows PC. See [Limits](#limits).
+> **Verification status.** Checked by unit tests (Rust and TypeScript), browser tests of the UI against an in-memory stand-in for the core, and macOS debug and release builds of the app. The real shortcuts, clipboard copying, window moves and the settings window have **not yet been tried by hand** in the app: that review is pending. On Windows the app is built and its tests run in CI, but it has never been run on a Windows PC. See [Limits](#limits).
 
 ## Contents
 
@@ -57,7 +57,7 @@ The app is written to `src-tauri/target/release/bundle/macos/ratelpaw.app`. Move
 2. The panel's shortcut is **⌘Space**, which macOS gives to Spotlight. While Spotlight holds it, ratelpaw cannot register it and opens the settings window at launch, explaining how to turn Spotlight's shortcut off (System Settings › Keyboard › Keyboard Shortcuts › Spotlight). Do that and press **Save**, or record a different shortcut. Until then, open the panel from the menu bar icon.
 3. Type to search apps and commands, move with **↑ ↓**, press **↩** to open. **Esc** or clicking elsewhere hides the panel.
 4. Press **⌥⌘Space** to search files instead (the input is marked **Files**), or run the **Search files** command from the panel. macOS may give ⌥⌘Space to Finder's search window; if ratelpaw cannot register it, Settings explains how to turn Finder's shortcut off (System Settings › Keyboard › Keyboard Shortcuts › Spotlight › Show Finder search window) or record a different one, and the **Search files** command keeps working meanwhile. Pressing ⌘Space in file mode switches back to apps, and the other way round; pressing the same shortcut again hides the panel.
-5. Press **⌘⇧C** for clipboard history, and **⌥⌘←/→** to put the front window on a half of the screen. Opening clipboard history needs no permission; pasting an item into the previous app and moving windows need Accessibility ([Permissions](#permissions-macos)).
+5. Press **⌘⇧C** for clipboard history, and **⌥⌘←/→** to put the front window on a half of the screen. Clipboard history needs no permission; moving windows needs Accessibility ([Permissions](#permissions-macos)).
 
 The menu bar icon offers _Open ratelpaw_, _Settings…_ and _Quit ratelpaw_, in the language chosen in Settings.
 
@@ -74,12 +74,12 @@ The menu bar icon offers _Open ratelpaw_, _Settings…_ and _Quit ratelpaw_, in 
 
 ### Clipboard history
 
-- Text and images, kept for 30 days or 500 items by default (both can be changed). Search, preview, paste into the app you were using, delete, clear all, and pause recording.
+- Text and images, kept for 30 days or 500 items by default (both can be changed). Search, preview, copy back to the clipboard (paste it yourself wherever you want), delete, clear all, and pause recording.
 - Copies marked private by password managers, and copies made while an excluded app is in front, are not saved. The default exclusions are common password managers; the list can be edited in Settings. See [Privacy](#privacy) for what this does and does not catch.
 
 ### Window management
 
-Left, right, top or bottom half, a quarter, a third or two thirds, maximize, center, or move to the next display, for the front window. From the launcher (type `window` or `창`) or with the global shortcuts below; the macOS keys use ⌥⌘.
+Left, right, top or bottom half, a quarter, a third or two thirds, maximize, center, or move to the next or previous display, for the front window. From the launcher (type `window` or `창`) or with the global shortcuts below; the macOS keys use ⌥⌘.
 
 - **Press a half again to resize it**: the left half's shortcut pressed again on the same window makes it 2/3 wide, then 1/3, then a half again (likewise for the other halves). It only continues while the window stays where ratelpaw put it; moving it, another window, or another shortcut in between starts at 1/2. Launcher commands always place 1/2.
 - **Thirds** are columns on a landscape display and rows (top, middle, bottom) on a portrait one.
@@ -157,6 +157,7 @@ These can be changed or turned off in Settings.
 | Window: maximize | `⌥⌘↩` | `Ctrl+Alt+Shift+Enter` |
 | Window: center | `⌥⌘C` | `Ctrl+Alt+Shift+Home` |
 | Window: next display | `⌃⌥⌘→` | `Ctrl+Alt+Shift+PageDown` |
+| Window: previous display | `⌃⌥⌘←` | `Ctrl+Alt+Shift+PageUp` |
 | Window: top left / top right quarter | `⌥⌘U` / `⌥⌘I` | `Ctrl+Alt+Shift+F1` / `F2` |
 | Window: bottom left / bottom right quarter | `⌥⌘J` / `⌥⌘K` | `Ctrl+Alt+Shift+F3` / `F4` |
 | Window: first / center / last third | `⌥⌘D` / `⌥⌘F` / `⌥⌘G` | `Ctrl+Alt+Shift+F5` / `F6` / `F7` |
@@ -181,7 +182,7 @@ Keys work by physical position, so they do the same with the Korean input source
 
 | Key | Action |
 | --- | --- |
-| `↩` | Paste into the previous app and close the panel (without the permission or an app to paste into, it only copies, and still closes) |
+| `↩` | Copy to the clipboard and close the panel (ratelpaw does not paste; paste it yourself wherever you want) |
 | `⌘⌫` | Delete the item |
 | `⌘⇧⌫` | Clear all (asks first) |
 | `Esc` | Close the panel |
@@ -192,10 +193,10 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`. To go to the launcher, pre
 
 | Permission | Used for | Without it |
 | --- | --- | --- |
-| Accessibility | Pasting a clipboard item into the previous app (ratelpaw presses ⌘V for you), and moving and resizing other apps' windows | `↩` in clipboard history only copies, and window shortcuts and commands open a small window explaining how to allow it; everything else works |
+| Accessibility | Moving and resizing other apps' windows | Window shortcuts and commands open a small window explaining how to allow it; everything else works |
 
-- ratelpaw never asks on its own. Clipboard history offers an **Open Accessibility settings** button. A window shortcut or command without the permission closes the panel and opens a small **Allow ratelpaw to move windows** window with an **Open System Settings** button; it notices within a second when you turn ratelpaw on under System Settings › Privacy & Security › Accessibility, says so and closes itself. If ratelpaw is already on the list but still can't move windows (typical after installing a new build), remove it with − and add the ratelpaw app again with +.
-- The permission is used only for those two things. ratelpaw does not read keystrokes.
+- ratelpaw never asks on its own. A window shortcut or command without the permission closes the panel and opens a small **Allow ratelpaw to move windows** window with an **Open System Settings** button; it notices within a second when you turn ratelpaw on under System Settings › Privacy & Security › Accessibility, says so and closes itself. If ratelpaw is already on the list but still can't move windows (typical after installing a new build), remove it with − and add the ratelpaw app again with +.
+- The permission is used only to move and resize windows. ratelpaw does not read keystrokes.
 - macOS ties the permission to the app's code signature, so a rebuilt local app may need it granted again.
 
 ## Privacy
@@ -213,7 +214,7 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`. To go to the launcher, pre
 
 **Not verified**
 
-- **The GUI has not been tried by hand yet (review pending).** The panel and settings window are covered by browser tests against a stand-in core; real shortcuts, pasting, window moves and the settings window's dialogs still need a person at the keyboard.
+- **The GUI has not been tried by hand yet (review pending).** The panel and settings window are covered by browser tests against a stand-in core; real shortcuts, clipboard copying, window moves and the settings window's dialogs still need a person at the keyboard.
 - **Intel Macs.** Releases are universal builds, but the Intel half has not been run on an Intel Mac.
 - **Switching the input source** has not been tried by hand on either system. On Windows it is unclear whether the layout and IME mode set on the panel's window reach the web view's text field.
 - **Windows** has never been run on a Windows PC. CI (`verify.yml`) builds the Windows package and runs the Rust, unit and browser tests on Windows, macOS Intel and macOS Apple Silicon, but nobody has used the Windows app yet.
@@ -224,7 +225,6 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`. To go to the launcher, pre
 - Resizing a half by pressing it again recognizes the window by its process and accessibility element (macOS) or handle (Windows); this has not been tried by hand yet. If macOS gave the same window a different identity each time, the shortcut would simply place 1/2 every time.
 - macOS file search matches the literal text only: initial consonants and wrong-layout readings find no files.
 - Google Chrome has no Korean name in its bundle, so `크롬` does not find it (`chrome` and `ㅊㅗㄱㅐㅡㄷ` do).
-- Pasting sends the ⌘V of the US layout's V key; with Dvorak and similar layouts the key pressed is not ⌘V, so paste yourself.
 - Scripts started while ratelpaw was opened from Finder or the Dock get the system's short `PATH`, so `#!/usr/bin/env node` may not find a `node` installed elsewhere (Homebrew, nvm). Use the full path in the `#!` line.
 - Script folder rules: on macOS a folder whose owners or permissions don't meet the safety rules above is refused, which can include folders on some external disks; on Windows only folders inside your user folder are allowed. Windows access lists (DACL/ACL) are not checked.
 - Images are decoded inside the app; a decoder bug that panics on a crafted image would quit ratelpaw (the release build aborts on a panic).

@@ -302,7 +302,7 @@ test("a composing Enter on rows already shown runs the web item once", async ({
 
 test.describe("in the settings", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("/?view=settings");
+    await page.goto("/?view=settings#web-search");
     await expect(
       page.getByRole("heading", { name: "Web search" }),
     ).toBeVisible();
@@ -348,7 +348,7 @@ test.describe("in the settings", () => {
     );
     await page.getByRole("button", { name: "Save" }).click();
     await expect(
-      page.getByText("Fix the fields marked above before saving."),
+      page.getByText("Fix the marked fields before saving."),
     ).toBeVisible();
     expect((await snapshot(page)).settings.webSearch.engine).toBe("google");
     await url.fill("https://example.com/search?q={query}");
