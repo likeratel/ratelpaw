@@ -1,5 +1,6 @@
 import {
   AppWindow,
+  Bookmark,
   Calculator,
   FileCode,
   FileText,
@@ -26,6 +27,7 @@ const KIND_ICONS: Readonly<Record<ResultKind, LucideIcon>> = {
   setting: Settings2,
   translate: Languages,
   calculator: Calculator,
+  bookmark: Bookmark,
   web: Globe,
 };
 
@@ -38,6 +40,7 @@ const KIND_LABELS: Readonly<Record<ResultKind, MessageKey>> = {
   setting: "panel.kind.setting",
   translate: "panel.kind.translate",
   calculator: "panel.kind.calculator",
+  bookmark: "panel.kind.bookmark",
   web: "panel.kind.web",
 };
 
@@ -50,6 +53,7 @@ const KIND_SECTIONS: Readonly<Record<ResultKind, MessageKey>> = {
   setting: "panel.section.setting",
   translate: "panel.section.translate",
   calculator: "panel.section.calculator",
+  bookmark: "panel.section.bookmark",
   web: "panel.section.web",
 };
 

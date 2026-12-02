@@ -632,6 +632,76 @@ describe("fake calculator row", () => {
   });
 });
 
+describe("fake bookmarks", () => {
+  it("finds a bookmark by title, folder or URL and opens it in its browser", async () => {
+    const bridge = createFakeBridge();
+    const { results } = await find(bridge, "pull", "en");
+    const rows = found(results);
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    expect(row).toMatchObject({
+      title: "Pull requests",
+      subtitle: "Bookmarks bar/Work · https://github.com/pulls",
+      kind: "bookmark",
+      revealable: false,
+      argument: null,
+    });
+    expect(row.id).toMatch(/^bookmark:/u);
+    expect(row.id).not.toContain("github");
+    expect(row.icon).not.toBeNull();
+    // Found by its folder and by its URL too.
+    const byFolder = await find(bridge, "work", "en");
+    expect(found(byFolder.results).map((result) => result.title)).toContain(
+      "Pull requests",
+    );
+    const byUrl = await find(bridge, "notes.example", "en");
+    expect(found(byUrl.results).map((result) => result.title)).toEqual([
+      "Standup notes",
+    ]);
+    // `https` and `www` find nothing.
+    const scheme = await find(bridge, "https", "en");
+    expect(found(scheme.results)).toEqual([]);
+    await find(bridge, "pull", "en");
+    await bridge.runResult(row.id);
+    const after = bridge.controls.snapshot();
+    expect(after.bookmarksOpened).toEqual([
+      { browser: "com.google.Chrome", url: "https://github.com/pulls" },
+    ]);
+    expect(after.ran).toEqual([row.id]);
+    expect(after.hidden).toBe(1);
+    await expect(bridge.runResult(row.id, "x")).rejects.toMatchObject({
+      code: "invalid_argument",
+    });
+  });
+});
+
+describe("fake bookmark rows", () => {
+  it("keeps 10 per answer and lets one run often in", async () => {
+    const bookmarks = Array.from({ length: 12 }, (_, index) => ({
+      browser: "com.google.Chrome",
+      title: `Zebra page ${index}`,
+      folder: "Bookmarks bar",
+      url: `https://zebra.example/${index}`,
+    }));
+    const bridge = createFakeBridge("macos", { bookmarks });
+    const titles = async () =>
+      found((await find(bridge, "zebra", "en")).results).map(
+        (result) => result.title,
+      );
+    const first = await titles();
+    expect(first).toHaveLength(10);
+    expect(first[9]).toBe("Zebra page 9");
+    expect(first).not.toContain("Zebra page 11");
+    // Run the 12th, shown by a narrower search.
+    const narrow = await find(bridge, "page 11", "en");
+    const id = found(narrow.results)[0].id;
+    await bridge.runResult(id);
+    const again = await titles();
+    expect(again).toHaveLength(10);
+    expect(again[0]).toBe("Zebra page 11");
+  });
+});
+
 describe("fake translation and settings panes", () => {
   it("offers one translation row by keyword and opens the chosen site", async () => {
     const bridge = createFakeBridge();

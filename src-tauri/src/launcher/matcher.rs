@@ -103,11 +103,16 @@ impl Pattern {
         if self.variants.is_empty() {
             return None;
         }
-        let text: Vec<char> = normalize(text).chars().collect();
+        self.score_prepared(&Prepared::new(text))
+    }
+
+    /// `score` against a text prepared once, for a provider that scores the
+    /// same texts for every query.
+    pub fn score_prepared(&self, text: &Prepared) -> Option<Score> {
         self.variants
             .iter()
             .filter_map(|variant| {
-                score_chars(&variant.chars, &text, variant.allow_subsequence)
+                score_chars(&variant.chars, &text.chars, variant.allow_subsequence)
                     .map(|score| score.saturating_sub(variant.penalty))
             })
             .max()
@@ -116,6 +121,21 @@ impl Pattern {
     /// The best score against any of `texts`.
     pub fn best_score<'a>(&self, texts: impl IntoIterator<Item = &'a str>) -> Option<Score> {
         texts.into_iter().filter_map(|text| self.score(text)).max()
+    }
+}
+
+/// A text normalized (`normalize`) and split into characters once, so it
+/// can be scored against many queries (`Pattern::score_prepared`).
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Prepared {
+    chars: Vec<char>,
+}
+
+impl Prepared {
+    pub fn new(text: &str) -> Self {
+        Self {
+            chars: normalize(text).chars().collect(),
+        }
     }
 }
 
@@ -302,6 +322,42 @@ mod tests {
     fn normalizes_case_space_and_composition() {
         assert_eq!(normalize("  Open SETTINGS "), "open settings");
         assert_eq!(normalize(&nfd("계산기")), "계산기");
+    }
+
+    #[test]
+    fn a_prepared_text_scores_like_the_text() {
+        let texts = [
+            "Quit ratelpaw",
+            "계산기",
+            &nfd("계산기"),
+            "Google Chrome",
+            "  Café Menu ",
+            "시스템 설정",
+            "",
+        ];
+        let queries = [
+            "quit ratelpaw",
+            "rat",
+            "elp",
+            "qrp",
+            "ㄱㅅㄱ",
+            "계삭",
+            "ㅊㅗㄱㅐㅡㄷ",
+            "rPtksrl",
+            "café",
+            "",
+            "xyz",
+        ];
+        for query in queries {
+            let pattern = Pattern::new(query);
+            for text in texts {
+                assert_eq!(
+                    pattern.score_prepared(&Prepared::new(text)),
+                    pattern.score(text),
+                    "{query:?} in {text:?}"
+                );
+            }
+        }
     }
 
     #[test]

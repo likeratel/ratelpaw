@@ -114,6 +114,7 @@ type ResultKind =
   | "setting"
   | "translate"
   | "calculator"
+  | "bookmark"
   | "web";
 type Translator = "google" | "papago" | "deepl";
 type SearchEngine =
@@ -498,7 +499,7 @@ complete, is ignored.
 ### Searching
 
 - `SearchRequest.scope` picks the providers: `"apps"` asks every provider but files (built-in
-  commands, window commands, apps, settings panes, scripts, quicklinks, translation, calculator, web search), `"files"` only files (see
+  commands, window commands, apps, settings panes, scripts, quicklinks, translation, calculator, browser bookmarks, web search), `"files"` only files (see
   _Files_). Everything below holds for both; file mode simply has no other rows, no web search
   items and no leading group. Only file search answers late, so only `"files"` answers are ever
   incomplete. Both scopes share the `sequence` count and the remembered ids.
@@ -519,7 +520,8 @@ complete, is ignored.
   (word prefix or better, also when typed with the other keyboard layout; usage does not count toward this), a leading group comes before the
   rest: those apps, any row whose title or keyword is exactly what was typed (in either layout), a quicklink
   filled in by its keyword (`g rust`, see _Quicklinks_), the translation row (`tr hello`, see
-  _Translation_) and the calculator row (see _Calculator_); the user named the last four. Inside the
+  _Translation_) and the calculator row (see _Calculator_); the user named the last four. Bookmarks
+  never join the group, not even with an exact title (see _Bookmarks_). Inside the
   group, and among the rest, the order of score and usage stays. An app that only matches inside
   a word or by scattered letters (`quit` in QuickTime Player) is ranked with the other rows by
   score. So `sc` puts Screenshot above the screen saver command, `quit` keeps Quit RatelPaw (its
@@ -620,7 +622,7 @@ Id `app:<absolute path>`. Running opens the app (macOS `open <path>` with an arg
 
 `ratelpaw-icon://localhost/<id>` (`http://ratelpaw-icon.localhost/<id>` on Windows) answers `200
 image/png` for an `<id>` (16 lower-case hex digits) of an indexed app or of a browser web search
-found, and `404` for anything else; it never reads a path from the URL. The panel's CSP allows images from this scheme and the clipboard
+or bookmarks found, and `404` for anything else; it never reads a path from the URL. The panel's CSP allows images from this scheme and the clipboard
 thumbnail scheme only (besides `self` and `data:`).
 
 ## Files (provider `file`)
@@ -977,6 +979,59 @@ largest usage boost, and it joins the leading group (see _Searching_), so it com
   history records it like any other copy (see _Recording_): not while recording is paused, and not
   when an excluded app is in front when the watcher sees the change or was at the check before. The
   run is not counted for ranking.
+
+## Bookmarks (provider `bookmark`)
+
+The bookmarks of Chromium-based browsers, kind `bookmark`, under the heading "Bookmarks" / "북마크":
+title the bookmark's name (its URL when it has none), subtitle `<folder path> · <URL>`, e.g.
+`Bookmarks bar/Work · https://github.com/pulls`, preceded by `<profile name> · ` when the browser has
+more than one profile; icon the browser's icon (none on Windows yet). Not revealable, no argument.
+
+- Browsers read, where `browsers::discover` (see _Web search_) found them installed (macOS by
+  bundle id, Windows by `StartMenuInternet` key, also with a per-user `.<suffix>`): Google Chrome
+  (`com.google.Chrome`, `Google Chrome`), Microsoft Edge (`com.microsoft.edgemac`, `Microsoft Edge`),
+  Brave (`com.brave.Browser`, `Brave`), Vivaldi (`com.vivaldi.Vivaldi`, `Vivaldi`), Arc
+  (`company.thebrowser.Browser`, macOS only) and Chromium (`org.chromium.Chromium`, `Chromium`).
+  Data folders: macOS `~/Library/Application Support/` + `Google/Chrome`, `Microsoft Edge`,
+  `BraveSoftware/Brave-Browser`, `Vivaldi`, `Arc/User Data`, `Chromium`; Windows `%LOCALAPPDATA%\` +
+  `Google\Chrome\User Data`, `Microsoft\Edge\User Data`, `BraveSoftware\Brave-Browser\User Data`,
+  `Vivaldi\User Data`, `Chromium\User Data`. Safari and Firefox are not read. Arc's sidebar
+  (pinned tabs, spaces) is not in its `Bookmarks` file and is not found.
+- Profiles: the keys of `profile.info_cache` in the data folder's `Local State`, named by their
+  `name`; when that file is missing or cannot be used, the folders named `Default` or `Profile …`,
+  named after the folder. A profile folder must be one plain name (no `/`, `\`, `:`, `..` or control
+  and format characters). `Default` first, then `Profile 1`, `Profile 2`, … by number, then the
+  rest by name; at most 32. Each profile's `Bookmarks` file and then its `AccountBookmarks` file
+  (Chrome keeps the bookmarks of an account signed in without sync there; same format, same
+  limits, re-read the same way), JSON: the roots `bookmark_bar`,
+  `other` and `synced` in that order (named by the file, else "Bookmarks bar", "Other bookmarks",
+  "Mobile bookmarks"), `url` and `folder` nodes, children in order. The folder path joins the
+  folder names from the root down with `/`.
+- Kept: `http` and `https` URLs with a host (as the URL parser writes them, at most 4096 bytes); a
+  URL once per browser across all its profiles and both files, the first one found. Names drop control and format characters and are cut
+  to 256 characters.
+- Limits: a `Bookmarks` or `Local State` file over 16 MiB is not read; folders more than 32 levels
+  below a root are not entered; at most 100,000 nodes are looked at per file and 20,000 bookmarks
+  kept in all (browsers in the order above). A file that cannot be read or parsed is logged (as a
+  warning, without its contents) and left out whole until it changes; this includes a file with
+  folders nested more than 61 levels below a root, past the JSON parser's limit of 128 levels.
+- Matching: the title, the folder path and the URL without `https://`/`http://` and `www.` (so
+  `https` and `www` find nothing), its first 256 characters only, each scored like other rows, at least a substring (no scattered
+  letters), minus 201 for a title, 221 for a folder path and 241 for a URL; the best of the three
+  counts. 201 is the largest usage boost plus the other-layout penalty plus one, so a bookmark with
+  an exact title and the largest boost stays below any row whose name is exactly what was typed,
+  and a folder or URL match stays below the next stronger title match. A search returns up to 50
+  bookmarks (best match first), and an answer keeps at most 10 of them, the best by score plus
+  usage boost, so a bookmark run often makes it in among many equal matches, and many bookmarks
+  matching a short query never push out other rows. An empty query offers none.
+- Reading: when the indexes are rebuilt (`refresh`, which also finds the browsers again) and, in
+  the background, every time the panel opens; a file whose modification time and size are
+  unchanged is not read again, and the rows are rebuilt only when something changed.
+- The key is the first 16 hex digits of SHA-256 of the browser id, a zero byte and the URL, so a run
+  counts for ranking (under `bookmark:<key>`) without the URL in `usage.json`. The URL and browser
+  are bound to the key when the row is shown. Running it opens that URL (checked again as an
+  `http`/`https` link) in that browser, like a web search item, or with the system's default
+  browser if the browser is no longer found; the panel hides and the browser keeps the focus.
 
 ## Settings panes (provider `setting`)
 

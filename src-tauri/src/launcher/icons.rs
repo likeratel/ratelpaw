@@ -2,7 +2,7 @@
 //!
 //! A search result carries only an icon URL with an opaque id. The panel's
 //! `<img>` asks the scheme for it; the handler looks the id up in the app
-//! index and the browsers web search found (so it can only ever serve icons
+//! index and the browsers web search and bookmarks found (so it can only ever serve icons
 //! of known apps, never an arbitrary path), renders the icon on a blocking thread the first time and
 //! caches it as PNG in the app cache directory. Searching never waits for an
 //! icon.

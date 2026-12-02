@@ -6,6 +6,7 @@ import {
 } from "./bridge";
 import {
   FAKE_APPS,
+  FAKE_BOOKMARKS,
   FAKE_BROWSERS,
   FAKE_CLIPBOARD_COMMAND_ID,
   FAKE_FILE_SEARCH_COMMAND_ID,
@@ -24,6 +25,7 @@ import {
   fakeIcon,
   fakeMatches,
   fileName,
+  type FakeBookmark,
   type FakeBrowser,
   type FakeCommand,
   type FakeScript,
@@ -38,6 +40,11 @@ import {
 
 /** Control characters (Unicode Cc): a keyword's query may not hold one. */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+/**
+ * As the core's `bookmarks::MAX_ROWS`: bookmark rows per answer, kept after
+ * ordering by use.
+ */
+const FAKE_MAX_BOOKMARK_ROWS = 10;
 /** As the core's `CLIPBOARD_REPEAT_GUARD`. */
 const FAKE_CLIPBOARD_REPEAT_GUARD_MS = 500;
 import {
@@ -139,6 +146,8 @@ export interface FakeSnapshot {
   readonly translations: readonly string[];
   /** Calculation results put on the clipboard, oldest first. */
   readonly textsCopied: readonly string[];
+  /** Bookmarks opened: the browser (null: the default) and URL, oldest first. */
+  readonly bookmarksOpened: readonly FakeWebSearch[];
   /** Settings pane URIs handed to the OS opener, oldest first. */
   readonly settingsPanesOpened: readonly string[];
   /** How many times the settings window showed the script folder. */
@@ -297,6 +306,8 @@ export interface FakeBridgeOptions {
   readonly inputSource?: string | null;
   /** Whether Accessibility starts granted (the default). */
   readonly accessibilityGranted?: boolean;
+  /** The browsers' bookmarks; `FAKE_BOOKMARKS` by default. */
+  readonly bookmarks?: readonly FakeBookmark[];
 }
 
 function emit<T>(channel: Channel<T>, payload: T): void {
@@ -680,6 +691,7 @@ export function createFakeBridge(
   let inputSources: InputSource[] = fakeInputSources(platform);
   let unavailable: ShortcutAction[] = [...(options.unavailable ?? [])];
   let ran: string[] = [];
+  const bookmarks = options.bookmarks ?? FAKE_BOOKMARKS;
   let revealed: string[] = [];
   let queries: string[] = [];
   let scopes: SearchScope[] = [];
@@ -719,6 +731,9 @@ export function createFakeBridge(
   const translateTargets = new Map<string, string>();
   let translations: string[] = [];
   let textsCopied: string[] = [];
+  /** What each bookmark row opens, bound when it was shown. */
+  const bookmarkTargets = new Map<string, FakeWebSearch>();
+  let bookmarksOpened: FakeWebSearch[] = [];
   let settingsPanesOpened: string[] = [];
   let defaultBrowser: string | null = FAKE_DEFAULT_BROWSER;
   /** When each browser was last used through web search (a counter). */
@@ -913,6 +928,7 @@ export function createFakeBridge(
       webSearches,
       translations,
       textsCopied,
+      bookmarksOpened,
       settingsPanesOpened,
       scriptFolderOpens,
     }),
@@ -1013,6 +1029,7 @@ export function createFakeBridge(
     const apps = appResults(query);
     const translation = translateResults(raw, locale);
     const calculation = calculatorResults(raw);
+    const bookmarkRows = bookmarkResults(query);
     const matched = [
       ...settingResults(query, locale),
       ...scriptResults(query, locale),
@@ -1024,7 +1041,8 @@ export function createFakeBridge(
     const strongApps = apps.filter((result) => appLeads(result, query));
     const weakApps = apps.filter((result) => !strongApps.includes(result));
     // Like the core: rows named exactly what was typed come first, then a
-    // link filled in by its keyword. When an app matches the start of its
+    // link filled in by its keyword. Bookmarks rank a level below the other
+    // rows and never lead; the fake puts them after all of them. When an app matches the start of its
     // name or of a word, those rows and the apps lead together, before
     // everything else. An app matching only inside a word (`creen` in
     // Screenshot) ranks with the other rows; the fake puts it after them.
@@ -1042,6 +1060,7 @@ export function createFakeBridge(
             following: [
               ...matched.filter((result) => !isExact(result)),
               ...weakApps.filter((result) => !isExact(result)),
+              ...bookmarkRows,
             ],
           }
         : {
@@ -1053,6 +1072,7 @@ export function createFakeBridge(
               ...translation,
               ...matched.filter((result) => !isExact(result)),
               ...weakApps.filter((result) => !isExact(result)),
+              ...bookmarkRows,
             ],
           };
     // Like the core: the web search items follow every other row.
@@ -1099,6 +1119,56 @@ export function createFakeBridge(
         argument: null,
       },
     ];
+  }
+
+  /**
+   * Bookmarks matching by title, then folder path, then URL (without
+   * `https://` and `www.`), bound to their browser and URL like the core's.
+   */
+  function bookmarkResults(query: string): SearchResult[] {
+    if (query === "") return [];
+    const strength = (bookmark: FakeBookmark) => {
+      const url = bookmark.url
+        .replace(/^https?:\/\//u, "")
+        .replace(/^www\./u, "");
+      if (fakeMatches(query, bookmark.title)) return 3;
+      if (fakeMatches(query, bookmark.folder)) return 2;
+      return fakeMatches(query, url) ? 1 : 0;
+    };
+    const idOf = (bookmark: FakeBookmark) =>
+      `bookmark:${fakeHash(`${bookmark.browser}\u0000${bookmark.url}`)}`;
+    const runs = (id: string) => ran.filter((other) => other === id).length;
+    // Like the core: equal matches ordered by use, then cut to the rows an
+    // answer keeps, so a bookmark run often makes it in.
+    return bookmarks
+      .map((bookmark) => {
+        const id = idOf(bookmark);
+        return { bookmark, id, strength: strength(bookmark), runs: runs(id) };
+      })
+      .filter(({ strength }) => strength > 0)
+      .sort(
+        (left, right) =>
+          right.strength - left.strength || right.runs - left.runs,
+      )
+      .slice(0, FAKE_MAX_BOOKMARK_ROWS)
+      .map(({ bookmark, id }) => {
+        bookmarkTargets.set(id, {
+          browser: bookmark.browser,
+          url: bookmark.url,
+        });
+        const browser = FAKE_BROWSERS.find(
+          (candidate) => candidate.id === bookmark.browser,
+        );
+        return {
+          id,
+          title: bookmark.title,
+          subtitle: `${bookmark.folder} · ${bookmark.url}`,
+          kind: "bookmark",
+          icon: browser === undefined ? null : fakeIcon(browser.app),
+          revealable: false,
+          argument: null,
+        } satisfies SearchResult;
+      });
   }
 
   /** The calculator row for `raw`: first, keyed by the plain result. */
@@ -1358,6 +1428,16 @@ export function createFakeBridge(
         if (argument !== null) throw invalid("This result takes no argument.");
         // Copied, never pasted, and not counted for ranking, as in the core.
         textsCopied = [...textsCopied, result.id.slice("calc:".length)];
+        hidden += 1;
+        return null;
+      }
+      if (result.kind === "bookmark") {
+        if (argument !== null) throw invalid("This result takes no argument.");
+        const target = bookmarkTargets.get(result.id);
+        if (!target) throw unknownResult();
+        // Opened in its browser, and counted for ranking, as in the core.
+        bookmarksOpened = [...bookmarksOpened, target];
+        ran = [...ran, result.id];
         hidden += 1;
         return null;
       }

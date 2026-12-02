@@ -28,6 +28,7 @@ export const RESULT_KINDS = [
   "setting",
   "translate",
   "calculator",
+  "bookmark",
   "web",
 ] as const;
 /** `Settings.translator`: the site `tr <text>` opens. */

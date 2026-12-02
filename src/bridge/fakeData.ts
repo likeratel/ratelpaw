@@ -563,6 +563,31 @@ export const FAKE_BROWSERS: readonly FakeBrowser[] = [
 ];
 export const FAKE_DEFAULT_BROWSER = "com.apple.Safari";
 
+export interface FakeBookmark {
+  /** The id of the browser it was read from (`FAKE_BROWSERS`). */
+  readonly browser: string;
+  readonly title: string;
+  /** The folders from the root down, as the core joins them. */
+  readonly folder: string;
+  readonly url: string;
+}
+
+/** Chrome's bookmarks; Chrome has one profile, so no profile name shows. */
+export const FAKE_BOOKMARKS: readonly FakeBookmark[] = [
+  {
+    browser: "com.google.Chrome",
+    title: "Pull requests",
+    folder: "Bookmarks bar/Work",
+    url: "https://github.com/pulls",
+  },
+  {
+    browser: "com.google.Chrome",
+    title: "Standup notes",
+    folder: "Other bookmarks",
+    url: "https://notes.example.com/standup",
+  },
+];
+
 export function fakeIcon(app: FakeApp): string {
   const letter = Array.from(app.title)[0] ?? "?";
   const svg =

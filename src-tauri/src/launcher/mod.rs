@@ -20,6 +20,7 @@
 
 pub mod action;
 pub mod apps;
+pub mod bookmarks;
 pub mod builtin;
 pub mod calculator;
 pub mod files;
@@ -182,6 +183,8 @@ pub enum ResultKind {
     Translate,
     /// The result of the arithmetic typed (`calculator`).
     Calculator,
+    /// A browser bookmark (`bookmark`).
+    Bookmark,
     /// A web search with the typed query (`web`), listed after every
     /// other kind.
     Web,
@@ -293,6 +296,13 @@ pub trait Provider: Send + Sync {
     /// its result id). False for rows whose key comes from what was typed.
     fn counts_use(&self) -> bool {
         true
+    }
+    /// For a ranked provider: how many of its rows an answer keeps at most,
+    /// the best by score plus usage boost. The provider should return more
+    /// candidates than this, so a row the user runs often can still make
+    /// it in. None keeps every row that fits.
+    fn max_rows(&self) -> Option<usize> {
+        None
     }
 }
 
@@ -598,6 +608,7 @@ impl Registry {
             })
             .collect();
         boosted.sort_by(|(_, left, _), (_, right, _)| right.cmp(left));
+        self.keep_max_rows(&mut boosted);
         // The best `room` rows by score are kept first, whatever their kind,
         // so many apps matching one letter never crowd out a command that
         // matches better; the leading rows are then moved up among them.
@@ -617,6 +628,30 @@ impl Registry {
             .map(|(_, _, result)| result)
             .chain(trailing)
             .collect()
+    }
+
+    /// Drops the rows past each provider's `max_rows`, from rows sorted
+    /// best first (with the usage boost).
+    fn keep_max_rows(&self, sorted: &mut Vec<(Score, Score, SearchResult)>) {
+        let caps: Vec<(&str, usize)> = self
+            .providers
+            .iter()
+            .filter_map(|provider| provider.max_rows().map(|rows| (provider.id(), rows)))
+            .collect();
+        if caps.is_empty() {
+            return;
+        }
+        let mut kept = vec![0_usize; caps.len()];
+        sorted.retain(|(_, _, result)| {
+            let Ok((provider_id, _)) = split_result_id(&result.id) else {
+                return true;
+            };
+            let Some(position) = caps.iter().position(|(id, _)| *id == provider_id) else {
+                return true;
+            };
+            kept[position] += 1;
+            kept[position] <= caps[position].1
+        });
     }
 
     /// The action of a result a recent search returned. Ids the core did not
@@ -764,6 +799,9 @@ fn leads(match_score: Score, result: &SearchResult) -> bool {
         ResultKind::Translate => true,
         // Arithmetic is not a name: what was typed asks for its result.
         ResultKind::Calculator => true,
+        // Ranked a level below other rows (see `bookmarks`), so even an
+        // exact title stays out of the group.
+        ResultKind::Bookmark => false,
         _ => match_score >= EXACT_LEAD_SCORE,
     }
 }

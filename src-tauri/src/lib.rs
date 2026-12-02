@@ -37,6 +37,7 @@ use crate::{
     clipboard::{scheme as clipboard_scheme, store::Store as ClipboardStore, ClipboardHistory},
     launcher::{
         apps::{AppIndex, Apps},
+        bookmarks::Bookmarks,
         builtin::BuiltinCommands,
         calculator::Calculator,
         files::Files,
@@ -207,8 +208,8 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The result providers: built-in commands, window commands, apps, script
-/// commands, quicklinks, translation, the calculator, files and (after all
-/// of them) web search. The script, quicklink and web search providers are
+/// commands, quicklinks, translation, the calculator, browser bookmarks,
+/// files and (after all of them) web search. The script, quicklink and web search providers are
 /// also managed on their own, so saving settings can update them.
 fn build_launcher(
     app: &App,
@@ -240,6 +241,7 @@ fn build_launcher(
         settings.web_search.clone(),
         Arc::clone(&usage),
     ));
+    let bookmarks = Arc::new(Bookmarks::for_platform(home.clone()));
     let mut providers: Vec<Arc<dyn Provider>> = vec![
         Arc::new(BuiltinCommands),
         Arc::new(WindowCommands),
@@ -249,6 +251,7 @@ fn build_launcher(
         Arc::clone(&quicklinks) as Arc<dyn Provider>,
         Arc::clone(&translate) as Arc<dyn Provider>,
         Arc::new(Calculator),
+        Arc::clone(&bookmarks) as Arc<dyn Provider>,
     ];
     app.manage(script_provider);
     app.manage(quicklinks);
@@ -259,7 +262,8 @@ fn build_launcher(
     providers.push(Arc::clone(&web) as Arc<dyn Provider>);
     let registry = Registry::with_usage(providers, usage)?;
     let icons = IconCache::for_platform(paths.app_cache_dir()?.join("icons"), app_index)
-        .with_source(Arc::clone(&web) as Arc<dyn icons::IconSource>);
+        .with_source(Arc::clone(&web) as Arc<dyn icons::IconSource>)
+        .with_source(bookmarks as Arc<dyn icons::IconSource>);
     app.manage(web);
     Ok((registry, icons))
 }

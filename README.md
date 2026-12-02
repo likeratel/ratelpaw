@@ -125,6 +125,10 @@ Type `tr` or `번역`, a space and some text (`tr good morning`, `번역 안녕�
 
 Type arithmetic (`770000-173430-75000`) and the first row shows the result (`521,570`) under the heading Calculator; **↩** copies it without commas (`521570`) and closes the panel, so you paste it yourself. `+ - * /` (also `×` `÷`), `%` (remainder), `^` (power: `-2^2` is -4), parentheses, decimals and numbers with commas (`1,000`) work. A lone number, a division by zero or a value beyond ±9,007,199,254,740,991 offers no row. Results have at most 10 decimal places, and fewer when the result, or a number added, subtracted or taken a remainder of, is large, so that no more than about 15 digits are shown (`33000000/1.1` → `30,000,000`, `10000000.1-9999999.9` → `0.2`), and the expression is not kept for ranking.
 
+### Bookmarks
+
+Bookmarks of Google Chrome, Microsoft Edge, Brave, Vivaldi, Arc (macOS) and Chromium show under the heading Bookmarks, found by their name, folder (`Bookmarks bar/Work`) or address (`pull` → Pull requests), with the folder and address below the name (and the profile when the browser has several). **↩** opens the page in the browser it came from, or in the default browser if that one is gone. Every profile of the installed browsers is read (with Chrome, also the bookmarks of an account signed in without sync), again whenever a bookmarks file changed by the time the panel opens. At most 10 bookmarks show per search, the ones you open often first among equal matches. Only `http` and `https` bookmarks are listed, each address once per browser, and they rank below apps and commands that match as well. Safari and Firefox are not read, and Arc's sidebar (pinned tabs, spaces) is not in its bookmarks file, so it is not found either.
+
 ### System
 
 - **Start screen saver** (type `sc`, `screen saver` or `화면 보호기`): the panel closes, the app you were using comes back to the front, and the screen saver starts half a second later, so releasing **↩** does not end it. macOS: the screen saver chosen in System Settings. Windows: the one set in Windows' screen saver settings; if none is set, the panel stays open and says so.
@@ -205,14 +209,14 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`. To go to the launcher, pre
 
 ## Privacy
 
-- **No network.** ratelpaw sends nothing anywhere, and nothing while you type. The exceptions are running a quicklink, a web search item or a translation row (`tr <text>`), which hands the URL (with what you typed) to your browser or mail app; a translation sends the text to the site chosen in Settings (Google Translate, Papago or DeepL) and the text is not stored. There is no quicklink by default, and web search items can be turned off.
+- **No network.** ratelpaw sends nothing anywhere, and nothing while you type. The exceptions are running a quicklink, a web search item, a translation row (`tr <text>`) or a bookmark, which hands the URL (with what you typed) to your browser or mail app; a translation sends the text to the site chosen in Settings (Google Translate, Papago or DeepL) and the text is not stored. There is no quicklink by default, and web search items can be turned off.
 - **Clipboard history is stored unencrypted** in a local SQLite database: `~/Library/Application Support/dev.harry.ratelpaw/clipboard.sqlite3` (Windows `%APPDATA%\dev.harry.ratelpaw\clipboard.sqlite3`). On macOS the file is readable by your account only, but anyone or anything that can read your files can read your history. Deleting uses SQLite's secure delete and clearing compacts the file; copies the system keeps elsewhere (backups, freed disk blocks) are out of ratelpaw's reach.
 - **What is not recorded:** copies marked concealed or transient by the app that made them (macOS) or excluded from clipboard history (Windows), and copies made while an app in your exclusion list is in front. **Limits of these rules:**
   - Passwords copied from a password manager's **browser extension or command-line tool** are recorded, because the app in front is the browser or terminal and such copies usually carry no marker. ratelpaw deletes an item again if the clipboard is emptied within 120 seconds, which catches tools that clear the clipboard; a tool that restores the previous content instead is not caught. Pause recording before copying secrets this way, or delete the item afterwards.
   - The app in front is checked every 500 ms, not followed continuously. A copy in an excluded app followed by switching through two other apps within half a second is attributed to the last of them.
   - Windows: Store (UWP) apps all appear as `ApplicationFrameHost.exe`, so they cannot be excluded by name.
 - Clipboard contents, script output and arguments are never written to the log.
-- Settings are in `settings.json` in the same folder; launch counts used for ranking in `usage.json` (result ids and counts, no queries), together with when each browser was last used for a web search (`web:browser/<id>`, no queries).
+- Settings are in `settings.json` in the same folder; launch counts used for ranking in `usage.json` (result ids and counts, no queries), together with when each browser was last used for a web search (`web:browser/<id>`, no queries). A bookmark is counted under a hash of its browser and address, never the address itself. Bookmarks are read from the browsers' files and never copied to ratelpaw's folder.
 
 ## Limits
 
@@ -234,6 +238,7 @@ On Windows, `Ctrl` or `Alt` takes the place of `⌘`. To go to the launcher, pre
 - Images are decoded inside the app; a decoder bug that panics on a crafted image would quit ratelpaw (the release build aborts on a panic).
 - Scripts keep running if ratelpaw quits while they run.
 - Browser detection is a heuristic: on macOS an app that claims web links and HTML documents without being a browser may be listed, and a browser that does not claim them is not. On Windows it has never been run, and browsers have no icons there yet.
+- Bookmarks on Windows have not been read on a Windows PC; the browsers' registry names and folders follow their usual installs, and Arc is not read there.
 - Linux is not supported.
 
 ## Development
