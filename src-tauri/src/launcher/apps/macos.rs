@@ -27,6 +27,10 @@ const ALIAS_LANGUAGES: [&str; 2] = ["en", "ko"];
 /// Older bundles name their localization folders after the language.
 const LEGACY_LANGUAGE_FOLDERS: [(&str, &str); 2] = [("en", "English"), ("ko", "Korean")];
 const NAME_KEYS: [&str; 2] = ["CFBundleDisplayName", "CFBundleName"];
+/// The system's own apps outside the Applications folders (Finder, Dock,
+/// Installer, Archive Utility, ...). Indexed for search only: browsers are
+/// still looked for in `roots` alone.
+const CORE_SERVICES: &str = "/System/Library/CoreServices";
 
 /// `/Applications` (with Utilities), `/System/Applications` and
 /// `~/Applications`, a few folder levels deep.
@@ -46,7 +50,7 @@ pub fn scan(home: Option<&Path>) -> Vec<AppEntry> {
         max_depth: APP_SCAN_DEPTH,
         max_entries: MAX_APPS,
     };
-    let bundles = scan::walk(&roots(home), limits, |entry| {
+    let bundles = scan::walk(&search_roots(home), limits, |entry| {
         if entry.is_dir && is_bundle_name(entry.name) {
             scan::Visit::Collect
         } else if entry.is_dir {
@@ -60,6 +64,13 @@ pub fn scan(home: Option<&Path>) -> Vec<AppEntry> {
         .filter_map(|bundle| autoreleasepool(|_| describe(bundle)))
         .collect();
     usable(entries)
+}
+
+/// `roots` plus CoreServices: the folders whose apps search offers.
+fn search_roots(home: Option<&Path>) -> Vec<PathBuf> {
+    let mut roots = roots(home);
+    roots.push(PathBuf::from(CORE_SERVICES));
+    roots
 }
 
 /// The name without its `.app` extension, if it has one (any case).
@@ -400,6 +411,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn search_also_scans_core_services() {
+        let home = Path::new("/Users/me");
+        let search = search_roots(Some(home));
+        assert_eq!(search[..search.len() - 1], roots(Some(home))[..]);
+        assert_eq!(search.last(), Some(&PathBuf::from(CORE_SERVICES)));
+        assert!(!roots(Some(home)).contains(&PathBuf::from(CORE_SERVICES)));
+    }
+
+    #[test]
     fn recognises_bundle_names() {
         assert!(is_bundle_name("Safari.app"));
         assert!(is_bundle_name("Odd.APP"));
@@ -492,6 +512,12 @@ mod tests {
         assert!(apps
             .iter()
             .any(|entry| entry.path.starts_with("/System/Applications/Utilities")));
+        let finder = find("/System/Library/CoreServices/Finder.app").expect("Finder is indexed");
+        assert!(apps.iter().any(|entry| entry
+            .path
+            .starts_with("/System/Library/CoreServices/Applications")));
+        eprintln!("Finder: {} {:?}", finder.title, finder.aliases);
+        assert!(finder.names().any(|name| name == "Finder"));
     }
 
     #[test]

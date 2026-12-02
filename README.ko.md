@@ -65,7 +65,7 @@ pnpm tauri build --bundles app
 
 ### 검색
 
-- **앱**: `/Applications`, `/System/Applications`, `~/Applications`(폴더 3단계까지). Spotlight가 보여 주는 내 언어의 이름, 번들 이름, 앱이 제공하는 영어·한국어 이름으로 찾습니다. Windows에서는 시작 메뉴의 바로 가기입니다.
+- **앱**: `/Applications`, `/System/Applications`, `~/Applications`, `/System/Library/CoreServices`(Finder 등 시스템 앱)(폴더 3단계까지). Spotlight가 보여 주는 내 언어의 이름, 번들 이름, 앱이 제공하는 영어·한국어 이름으로 찾습니다. Windows에서는 시작 메뉴의 바로 가기입니다.
 - **파일**: 앱과 섞이지 않도록 별도 모드(**⌥⌘Space**, Windows **Alt+Shift+Space**, 또는 **파일 검색** 명령)에서 찾습니다. 이 모드에서는 웹 검색 항목 없이 파일만 나옵니다. 두 글자부터 Spotlight로 찾습니다. 홈 폴더의 보이는 폴더(`~/Library` 제외)와 iCloud Drive가 대상입니다. Windows에서는 데스크톱, 문서, 다운로드의 파일(폴더 4단계, 20,000개까지)입니다.
 - **시스템 설정 항목**(40개쯤: Wi-Fi, Bluetooth, 디스플레이, 사운드, 키보드, 개인정보 보호 및 보안 등): 영어·한국어 이름이나 흔히 쓰는 말(`wifi`, `와이파이`, `monitor`, `해상도`)로 찾습니다. 브라우저가 아니라 시스템 설정(Windows: 설정)의 그 화면을 열며, 잘 맞는 앱보다 아래에 나옵니다.
 - **한글.** 초성(`ㄱㅅㄱ` → 계산기), 조합 중인 글자(`계사` → 계산기), 반대 자판으로 친 글자 양방향(`ㅊㅗㄱㅐㅡㄷ` → Chrome, `rPtksrl` → 계산기). 글자를 조합하는 동안에도 결과가 바뀝니다.

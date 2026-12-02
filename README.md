@@ -65,7 +65,7 @@ The menu bar icon offers _Open ratelpaw_, _Settings…_ and _Quit ratelpaw_, in 
 
 ### Search
 
-- **Apps** in `/Applications`, `/System/Applications` and `~/Applications` (three folder levels deep), found by the name Spotlight shows in your language, the bundle name, and their English and Korean names when the app provides them. On Windows: the Start menu's shortcuts.
+- **Apps** in `/Applications`, `/System/Applications` and `~/Applications` and `/System/Library/CoreServices` (Finder and the system's other apps; three folder levels deep), found by the name Spotlight shows in your language, the bundle name, and their English and Korean names when the app provides them. On Windows: the Start menu's shortcuts.
 - **Files** in a mode of their own (**⌥⌘Space**, Windows **Alt+Shift+Space**, or the **Search files** command), so they never crowd the apps: the panel then lists files only, without web search items. Through Spotlight, from two characters on: your home folder's visible folders (not `~/Library`) and iCloud Drive. On Windows: files in Desktop, Documents and Downloads (four folder levels, 20,000 files).
 - **System settings panes** (about 40: Wi-Fi, Bluetooth, Displays, Sound, Keyboard, Privacy & Security…), by their English or Korean names or common words (`wifi`, `와이파이`, `monitor`, `해상도`). They open System Settings (Windows: Settings) at that page, never in a browser, and rank below apps that match well.
 - **Korean.** Initial consonants (`ㄱㅅㄱ` → 계산기), a syllable still being composed (`계사` → 계산기), and text typed with the other layout, both ways (`ㅊㅗㄱㅐㅡㄷ` → Chrome, `rPtksrl` → 계산기). Results update while a syllable is being composed.

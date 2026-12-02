@@ -603,7 +603,8 @@ Id `app:<absolute path>`. Running opens the app (macOS `open <path>` with an arg
 
 - macOS: `.app` bundles in `/Applications`, `/System/Applications` and `~/Applications`, up to three
   folder levels deep (so `Utilities` and vendor folders are included), without entering bundles or
-  following folder links. The title is the name Spotlight shows in the user's language
+  following folder links, and the system's own apps in `/System/Library/CoreServices` the same way
+  (Finder, Dock, Installer, Archive Utility, ...; search only, not browser detection). The title is the name Spotlight shows in the user's language
   (`kMDItemDisplayName`, e.g. 계산기), falling back to Finder's display name; the bundle file name,
   `CFBundleDisplayName`/`CFBundleName` and the English and Korean names from `InfoPlist.loctable` or
   `en`/`ko.lproj/InfoPlist.strings` also find it. Icons are rendered with `NSWorkspace` as 64×64 PNG
