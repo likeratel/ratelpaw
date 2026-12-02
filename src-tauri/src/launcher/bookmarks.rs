@@ -13,9 +13,10 @@
 //!
 //! A bookmark is found by its title, its folder path (`Bookmarks bar/Work`)
 //! or its URL (without `https://` and `www.`), in that order of strength,
-//! never by scattered letters, and always a level below another row that
-//! matches as well: an exact title with the largest usage boost stays below
-//! an app or command whose name is exactly what was typed (`TITLE_PENALTY`).
+//! never by scattered letters, and always one match level below another row
+//! that matches as well (`TITLE_PENALTY`; levels in `Registry::rank`): an
+//! exact title ranks with prefix matches, below an app or command whose name
+//! is exactly what was typed, however often it was run.
 //! Only `http` and `https` bookmarks are kept, and a URL once per browser
 //! (the first one found: `Default` first, `Bookmarks` before
 //! `AccountBookmarks`, then the bookmarks bar, other bookmarks and mobile
@@ -65,7 +66,6 @@ use super::{
     action::Action,
     icons::{self, IconSource},
     matcher::{self, Prepared, Score},
-    usage,
     web::Targets,
     Candidate, Locale, Provider, Query, ResultKind,
 };
@@ -117,13 +117,15 @@ const CANCEL_CHECK_EVERY: usize = 512;
 /// The weakest match kept: a substring, also typed with the other layout.
 /// Scattered letters across thousands of titles and URLs are noise.
 const MIN_MATCH: Score = matcher::SUBSTRING - matcher::LAYOUT_PENALTY;
-/// Taken off a title match: an exact title (also typed with the other
-/// layout) plus the largest usage boost stays below an app or command
-/// whose name is exactly what was typed, so bookmarks never pass it.
-const TITLE_PENALTY: Score = usage::MAX_BOOST + matcher::LAYOUT_PENALTY + 1;
-/// A folder path match ranks below the same match of a title.
+/// Taken off a title match: the gap between two matches, so a bookmark
+/// (also matched with the other layout) is ranked at exactly the next
+/// weaker match level: an exact title with prefix matches, and so on.
+const TITLE_PENALTY: Score = matcher::EXACT - matcher::PREFIX;
+/// A folder path match ranks below the same match of a title, at the same
+/// level.
 const FOLDER_PENALTY: Score = TITLE_PENALTY + 20;
-/// A URL match ranks below the same match of a folder path.
+/// A URL match ranks below the same match of a folder path, at the same
+/// level.
 const URL_PENALTY: Score = FOLDER_PENALTY + 20;
 /// The parts of a profile row's subtitle.
 const SUBTITLE_SEPARATOR: &str = " · ";
@@ -169,12 +171,12 @@ const ALLOW_ACCESS_KEYWORDS: &[&str] = &[
     "전체 디스크 접근",
 ];
 
-// The penalties keep every bookmark below an exact name, and a folder or
-// URL match below the next stronger match of a title.
-const _: () = assert!(
-    matcher::EXACT - TITLE_PENALTY + usage::MAX_BOOST < matcher::EXACT - matcher::LAYOUT_PENALTY
-);
-const _: () = assert!(URL_PENALTY - TITLE_PENALTY < matcher::EXACT - matcher::PREFIX);
+// Every match is the same distance above the next weaker one, so the title
+// penalty moves each down exactly one level; every bookmark kept still
+// scores above zero. `each_bookmark_is_one_level_below_its_match` checks
+// the levels.
+const _: () = assert!(matcher::PREFIX - matcher::WORD_PREFIX == TITLE_PENALTY);
+const _: () = assert!(matcher::WORD_PREFIX - matcher::SUBSTRING == TITLE_PENALTY);
 const _: () = assert!(MIN_MATCH > URL_PENALTY);
 
 /// A Chromium-based browser whose bookmarks are read: where its data
@@ -1084,8 +1086,8 @@ fn score(pattern: &matcher::Pattern, entry: &Entry) -> Option<Score> {
 /// The "Allow bookmark access" row, if a query of at least
 /// `ALLOW_ACCESS_MIN_CHARS` matches the start of a word of its title (in
 /// either language) or a keyword. Ranked like a bookmark title
-/// (`TITLE_PENALTY`), so it never passes a row whose name is exactly what
-/// was typed.
+/// (`TITLE_PENALTY`), a level below its match, so it never passes a row
+/// whose name is exactly what was typed.
 fn allow_access_row(query: &Query) -> Option<Candidate> {
     if query.text.chars().count() < ALLOW_ACCESS_MIN_CHARS {
         return None;
@@ -1228,7 +1230,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::launcher::{usage::Usage, Locale, Registry, SearchScope};
+    use crate::launcher::{match_level, usage::Usage, Locale, Registry, SearchScope};
 
     const CHROME: &Vendor = &VENDORS[0];
     const EDGE: &Vendor = &VENDORS[1];
@@ -1464,6 +1466,30 @@ mod tests {
             ],
             vec![url_node("Pull requests again", "https://github.com/pulls")],
         )
+    }
+
+    #[test]
+    fn each_bookmark_is_one_level_below_its_match() {
+        use matcher::{EXACT, LAYOUT_PENALTY, PREFIX, SUBSTRING, WORD_PREFIX};
+        for matched in [EXACT, PREFIX, WORD_PREFIX, SUBSTRING] {
+            for typed in [matched, matched - LAYOUT_PENALTY] {
+                assert!(typed >= MIN_MATCH, "{typed}");
+                let level = match_level(typed);
+                for penalty in [TITLE_PENALTY, FOLDER_PENALTY, URL_PENALTY] {
+                    assert_eq!(
+                        match_level(typed - penalty),
+                        level - 1,
+                        "{typed} - {penalty}"
+                    );
+                }
+                // The access row, ranked like a title, from a word prefix up.
+                if typed >= ALLOW_ACCESS_MIN_MATCH {
+                    assert_eq!(match_level(typed - TITLE_PENALTY), level - 1, "{typed}");
+                }
+            }
+        }
+        // Scattered letters are left out.
+        const { assert!(matcher::SUBSEQUENCE < MIN_MATCH) };
     }
 
     #[test]

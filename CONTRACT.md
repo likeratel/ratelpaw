@@ -520,17 +520,30 @@ complete, is ignored.
   which halves every 14 days without use. Usage never lifts a weaker match over a better one: for
   `safari`, Safari (exact) stays above a much-used Safari Technology Preview (prefix). Counts are kept per
   result id in `usage.json` in the app data directory (at most 2000 ids; nothing about the query).
-- Apps first: the best rows (by score plus usage, at most as many as fit) are taken first, whatever
-  their kind. Among them, when an app matches at least the start of its name or of a word in it
+- Rows are ordered by match level first, then apps before every other kind within a level, then
+  score plus usage. The levels, best first, by the score without usage: the calculator (1151, above
+  an exact title with the largest boost); exact (901–1150: 1000, 950 in the other layout, and 999
+  for a quicklink or translation called by its keyword and a web address); prefix (701–900); word
+  prefix (501–700); substring (301–500); scattered letters (below 301). Each level spans 99 points
+  under its match, so it holds the other-layout reading (−50) and a bookmark's title, folder and URL
+  steps (see _Bookmarks_), and usage never moves a row to another level. So among rows that match
+  equally well an app always comes first, however often the others were run; a better match of
+  another kind still comes before it. Files (file mode) are not split into levels: their scores
+  are halved, so they rank by score plus usage alone.
+- Apps first: the first rows in that order (at most as many as fit) are taken, whatever
+  their kind. When many apps match at one level (one letter, say), they can fill the list and
+  leave out rows of other kinds at that level and below; a row that matches better is never left
+  out for them. Among them, when an app matches at least the start of its name or of a word in it
   (word prefix or better, also when typed with the other keyboard layout; usage does not count toward this), a leading group comes before the
   rest: those apps, any row whose title or keyword is exactly what was typed (in either layout), a quicklink
   filled in by its keyword (`g rust`, see _Quicklinks_), the translation row (`tr hello`, see
   _Translation_), the calculator row (see _Calculator_) and the web address row (see _Website_); the
   user named the last five. Bookmarks
   never join the group, not even with an exact title (see _Bookmarks_). Inside the
-  group, and among the rest, the order of score and usage stays. An app that only matches inside
-  a word or by scattered letters (`quit` in QuickTime Player) is ranked with the other rows by
-  score. So `sc` puts Screenshot above the screen saver command, `quit` keeps Quit RatelPaw (its
+  group, and among the rest, the order above stays. An app that only matches inside
+  a word or by scattered letters (`quit` in QuickTime Player) does not lead: it stays at its match
+  level, above the other rows of that level (`creen` puts Screenshot above the screen saver
+  command, both found inside a word) and below every better match. So `sc` puts Screenshot above the screen saver command, `quit` keeps Quit RatelPaw (its
   keyword) first, `settings` lists Open RatelPaw settings (keyword) then System Settings (a word)
   then rows that merely start with the text, and many apps matching one letter never push out a
   command that matches better. An empty query finds no app, so the list of built-in commands is
@@ -1064,12 +1077,13 @@ more than one profile; icon the browser's icon (none on Windows yet). Not reveal
   folders nested more than 61 levels below a root, past the JSON parser's limit of 128 levels.
 - Matching: the title, the folder path and the URL without `https://`/`http://` and `www.` (so
   `https` and `www` find nothing), its first 256 characters only, each scored like other rows, at least a substring (no scattered
-  letters), minus 201 for a title, 221 for a folder path and 241 for a URL; the best of the three
-  counts. 201 is the largest usage boost plus the other-layout penalty plus one, so a bookmark with
-  an exact title and the largest boost stays below any row whose name is exactly what was typed,
-  and a folder or URL match stays below the next stronger title match. A search returns up to 50
-  bookmarks (best match first), and an answer keeps at most 10 of them, the best by score plus
-  usage boost, so a bookmark run often makes it in among many equal matches, and many bookmarks
+  letters), minus 200 for a title, 220 for a folder path and 240 for a URL; the best of the three
+  counts. 200 is the gap between two match levels, so every bookmark ranks exactly one level below
+  its match (an exact title with prefix matches, in either layout), however often it was run: it
+  stays below any row whose name is exactly what was typed, and a folder or URL match stays at the
+  title's level, a little below it. A search returns up to 50
+  bookmarks (best match first), and an answer keeps at most 10 of them, the first in the ranking
+  order (see _Searching_), so a bookmark run often makes it in among many equal matches, and many bookmarks
   matching a short query never push out other rows. An empty query offers none.
 - Reading: when the indexes are rebuilt (`refresh`, which also finds the browsers again) and, in
   the background, every time the panel opens; a file whose modification time and size are
@@ -1092,7 +1106,7 @@ more than one profile; icon the browser's icon (none on Windows yet). Not reveal
   adds the row `bookmark:allow-access`: kind `bookmark` (under "Bookmarks"), title in the UI
   language, subtitle "Turn on Full Disk Access so RatelPaw can read browser bookmarks" / "전체 디스크
   접근 권한을 켜야 브라우저 북마크를 읽을 수 있습니다", no icon, not revealable, no argument, scored
-  like a bookmark title (minus 201). It is not offered for every query: the notice already opens on
+  like a bookmark title (minus 200). It is not offered for every query: the notice already opens on
   its own once per launch, and a row on every search would crowd out results for a user who chose
   not to allow access. Running it opens the bookmark access notice; the panel hides and the notice
   keeps the focus. Counted for ranking like a bookmark.
@@ -1108,8 +1122,8 @@ A curated list of the system's settings pages, kind `setting`, under the heading
 / "시스템 설정" (macOS) or "Settings" / "설정" (Windows). Found by the English or Korean title or a
 keyword in either language (e.g. Wi-Fi: wifi, wireless, 와이파이, 무선; Displays: display, monitor,
 resolution, 모니터, 해상도), with the usual matching (initial consonants, the other keyboard layout);
-titled in `Settings.language`. An empty query lists none. Rows rank by score with the others; apps
-that match well lead (see _Searching_), and a pane named exactly what was typed joins them.
+titled in `Settings.language`. An empty query lists none. Rows rank with the others by match level
+and score plus usage, after an app that matches as well; apps that match well lead (see _Searching_), and a pane named exactly what was typed joins them.
 
 Running a row hands its fixed URI to the OS opener (macOS `open -u <uri>`, Windows
 `ShellExecuteW`), never to a browser; the UI only sends the result id, so nothing else can be

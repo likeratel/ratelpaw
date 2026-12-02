@@ -301,7 +301,8 @@ pub trait Provider: Send + Sync {
         true
     }
     /// For a ranked provider: how many of its rows an answer keeps at most,
-    /// the best by score plus usage boost. The provider should return more
+    /// the best in ranking order (match level, apps first, then score plus
+    /// usage boost: see `Registry::rank`). The provider should return more
     /// candidates than this, so a row the user runs often can still make
     /// it in. None keeps every row that fits.
     fn max_rows(&self) -> Option<usize> {
@@ -495,8 +496,9 @@ impl Registry {
     }
 
     /// Results of every provider that answered within its budget, best
-    /// first: match score plus usage boost. Equal scores keep provider
-    /// order, then each provider's own order. Starting a search cancels the
+    /// first (see `rank`): match level, then apps before other kinds, then
+    /// match score plus usage boost. Rows still equal keep provider order,
+    /// then each provider's own order. Starting a search cancels the
     /// previous one.
     ///
     /// A provider that misses its budget but has a `late_budget` keeps
@@ -586,10 +588,11 @@ impl Registry {
         SearchOutcome { results, late }
     }
 
-    /// Adds the usage boost, keeps the best by it, moves the leading rows
-    /// (`leads`) before the rest when there is an app among them, and puts
-    /// the trailing rows after them: `MAX_RESULTS` in all, the trailing rows
-    /// always included (they are few).
+    /// Adds the usage boost, orders the rows by match level, apps first
+    /// within a level, then score plus usage, keeps the first ones, moves
+    /// the leading rows (`leads`) before the rest when there is an app among
+    /// them, and puts the trailing rows after them: `MAX_RESULTS` in all,
+    /// the trailing rows always included (they are few).
     fn rank(
         &self,
         scored: Vec<(Score, SearchResult)>,
@@ -610,17 +613,30 @@ impl Registry {
                 (score, score + boost, result)
             })
             .collect();
-        boosted.sort_by(|(_, left, _), (_, right, _)| right.cmp(left));
+        // Better match level first; within a level, apps before the other
+        // kinds, then score plus usage. Usage never moves a row to another
+        // level, so it orders rows within a level only.
+        boosted.sort_by(
+            |(left_score, left, left_row), (right_score, right, right_row)| {
+                row_level(*right_score, right_row)
+                    .cmp(&row_level(*left_score, left_row))
+                    .then_with(|| {
+                        (right_row.kind == ResultKind::App).cmp(&(left_row.kind == ResultKind::App))
+                    })
+                    .then_with(|| right.cmp(left))
+            },
+        );
         self.keep_max_rows(&mut boosted);
-        // The best `room` rows by score are kept first, whatever their kind,
+        // The first `room` rows in that order are kept, whatever their kind,
         // so many apps matching one letter never crowd out a command that
-        // matches better; the leading rows are then moved up among them.
+        // matches better (they do crowd out other rows of their own level);
+        // the leading rows are then moved up among them.
         boosted.truncate(room);
         let leading_app = boosted
             .iter()
             .any(|(score, _, result)| result.kind == ResultKind::App && leads(*score, result));
         if leading_app {
-            // Stable: each group keeps the order of score and usage.
+            // Stable: each group keeps the order above.
             let (leading, rest): (Vec<_>, Vec<_>) = boosted
                 .into_iter()
                 .partition(|(score, _, result)| leads(*score, result));
@@ -769,9 +785,53 @@ impl Registry {
     }
 }
 
+/// How far below a match a row can score and stay at that match's level:
+/// room for the other keyboard layout (`LAYOUT_PENALTY`, 50) and for the
+/// steps between a bookmark's title, folder and URL (40, see
+/// `bookmarks`), while the next weaker match (200 below) is a level down.
+const LEVEL_SPAN: Score = 99;
+/// The lowest score of each level, best first: above any exact title with
+/// its usage (the calculator's), then exact, prefix, word prefix and
+/// substring. Below the last is scattered letters.
+const LEVEL_FLOORS: [Score; 5] = [
+    matcher::EXACT + usage::MAX_BOOST + 1,
+    matcher::EXACT - LEVEL_SPAN,
+    matcher::PREFIX - LEVEL_SPAN,
+    matcher::WORD_PREFIX - LEVEL_SPAN,
+    matcher::SUBSTRING - LEVEL_SPAN,
+];
+// Each level holds its match read with the other layout, and stops above
+// the next weaker match.
+const _: () = assert!(LEVEL_SPAN >= matcher::LAYOUT_PENALTY);
+const _: () = assert!(matcher::PREFIX < matcher::EXACT - LEVEL_SPAN);
+const _: () = assert!(matcher::WORD_PREFIX < matcher::PREFIX - LEVEL_SPAN);
+const _: () = assert!(matcher::SUBSTRING < matcher::WORD_PREFIX - LEVEL_SPAN);
+const _: () = assert!(matcher::SUBSEQUENCE < matcher::SUBSTRING - LEVEL_SPAN);
+
+/// The match level of a score (`LEVEL_FLOORS`): exact, prefix, word
+/// prefix, substring or scattered letters, each including its reading in
+/// the other keyboard layout, and the calculator's level above them. A
+/// higher level is a better match.
+fn match_level(score: Score) -> u8 {
+    let below = LEVEL_FLOORS.iter().filter(|&&floor| score < floor).count();
+    (LEVEL_FLOORS.len() - below) as u8
+}
+
+/// The level a row is ranked by. Files (`SearchScope::Files`) all share one:
+/// their scores are halved (`files`), so the match levels do not apply, and
+/// they rank by score plus usage alone.
+fn row_level(score: Score, result: &SearchResult) -> u8 {
+    if result.kind == ResultKind::File {
+        0
+    } else {
+        match_level(score)
+    }
+}
+
 /// The weakest match that lets an app lead: the start of its name or of a
 /// word in it. An app found by a substring or scattered letters (`quit` in
-/// QuickTime Player) is ranked with the other rows by score. Text typed with
+/// QuickTime Player) does not lead: it stays at its match level, first
+/// among the rows of that level. Text typed with
 /// the other keyboard layout costs `LAYOUT_PENALTY`, so `ㅊㅗㄱㅐㅡㄷ` (chrome)
 /// leads like `chrome`; both thresholds stay above the next weaker match.
 const APP_LEAD_SCORE: Score = matcher::WORD_PREFIX - matcher::LAYOUT_PENALTY;
@@ -784,8 +844,8 @@ const EXACT_LEAD_SCORE: Score = matcher::EXACT - matcher::LAYOUT_PENALTY;
 /// into the group): apps matching at least at `APP_LEAD_SCORE`, any row
 /// whose title or keyword is exactly what was typed (`quit` → Quit
 /// ratelpaw), and a quicklink its keyword filled in (`g rust`); the user
-/// named the last two. Within the group the order of score and usage
-/// stays. An empty query finds no app, so the suggestions list is
+/// named the last two. Within the group the ranking order (match level,
+/// apps first, score and usage) stays. An empty query finds no app, so the suggestions list is
 /// unchanged.
 fn leads(match_score: Score, result: &SearchResult) -> bool {
     match result.kind {
@@ -1120,8 +1180,8 @@ mod tests {
 
     #[tokio::test]
     async fn apps_come_first_when_the_query_finds_one() {
-        // "sc": the screen saver command (keyword "screensaver"), a script
-        // and a file match as well as Screenshot, and come first by
+        // "sc": the screen saver command (keyword "screensaver"), a bookmark
+        // and a script match as well as Screenshot, and come first by
         // provider order; the apps still lead.
         let registry = registry(vec![
             kinded(
@@ -1139,8 +1199,8 @@ mod tests {
                 ],
             ),
             kinded(
-                "file",
-                vec![("scan.pdf", ResultKind::File, matcher::PREFIX)],
+                "bookmark",
+                vec![("scanner", ResultKind::Bookmark, matcher::PREFIX)],
             ),
             kinded(
                 "script",
@@ -1153,7 +1213,7 @@ mod tests {
                 "app:Screenshot",
                 "app:Script Editor",
                 "builtin:screen-saver",
-                "file:scan.pdf",
+                "bookmark:scanner",
                 "script:scale.sh",
                 "builtin:settings",
             ]
@@ -1186,7 +1246,7 @@ mod tests {
             ids(&registry, "quit").await,
             ["builtin:quit", "script:requite.sh", "app:QuickTime Player"]
         );
-        // A substring app is no stronger: it is ranked by score too.
+        // A substring app is no stronger: it stays below a better match.
         let registry = registry_with_usage(
             vec![
                 kinded(
@@ -1307,7 +1367,7 @@ mod tests {
         ]);
         let found = ids(&registry, "r").await;
         assert_eq!(found.len(), MAX_RESULTS);
-        // The best 50 by score: the command and 49 apps, apps first.
+        // The first 50: the better command and 49 apps, apps first.
         assert_eq!(found[MAX_RESULTS - 1], "builtin:restart");
         assert!(found[..MAX_RESULTS - 1]
             .iter()
@@ -1318,13 +1378,16 @@ mod tests {
     #[tokio::test]
     async fn without_an_app_the_order_is_by_score() {
         let registry = registry(vec![
-            kinded("file", vec![("a.txt", ResultKind::File, matcher::EXACT)]),
+            kinded(
+                "bookmark",
+                vec![("a", ResultKind::Bookmark, matcher::EXACT)],
+            ),
             kinded(
                 "builtin",
                 vec![("quit", ResultKind::Command, matcher::PREFIX)],
             ),
         ]);
-        assert_eq!(ids(&registry, "a").await, ["file:a.txt", "builtin:quit"]);
+        assert_eq!(ids(&registry, "a").await, ["bookmark:a", "builtin:quit"]);
         // An empty query lists what it did before: no app answers it.
         assert!(ids(&registry, "").await.is_empty());
     }
@@ -1499,6 +1562,96 @@ mod tests {
             .await
             .iter()
             .any(|id| id.starts_with("url:")));
+    }
+
+    #[tokio::test]
+    async fn an_app_comes_first_among_equal_matches() {
+        // Both found inside a word; the command was run often, the app never.
+        let used = registry_with_usage(
+            vec![
+                kinded(
+                    "app",
+                    vec![("Big Reader", ResultKind::App, matcher::SUBSTRING)],
+                ),
+                kinded(
+                    "builtin",
+                    vec![("Open Reader", ResultKind::Command, matcher::SUBSTRING)],
+                ),
+            ],
+            &[
+                "builtin:Open Reader",
+                "builtin:Open Reader",
+                "builtin:Open Reader",
+            ],
+        );
+        assert_eq!(
+            ids(&used, "eader").await,
+            ["app:Big Reader", "builtin:Open Reader"]
+        );
+        // A better match still comes first, app or not.
+        let better = registry(vec![
+            kinded(
+                "app",
+                vec![("Big Reader", ResultKind::App, matcher::SUBSTRING)],
+            ),
+            kinded(
+                "builtin",
+                vec![("Open Reader", ResultKind::Command, matcher::PREFIX)],
+            ),
+        ]);
+        assert_eq!(
+            ids(&better, "eader").await,
+            ["builtin:Open Reader", "app:Big Reader"]
+        );
+    }
+
+    #[test]
+    fn each_match_has_its_own_level() {
+        use matcher::{EXACT, LAYOUT_PENALTY, PREFIX, SUBSEQUENCE, SUBSTRING, WORD_PREFIX};
+        // Each match, as typed and read with the other layout, is at its own
+        // level; floors 1151, 901, 701, 501 and 301.
+        let matches = [EXACT, PREFIX, WORD_PREFIX, SUBSTRING, SUBSEQUENCE];
+        for (index, score) in matches.into_iter().enumerate() {
+            let level = match_level(score);
+            assert_eq!(match_level(score - LAYOUT_PENALTY), level, "{score}");
+            assert_eq!(match_level(score - LEVEL_SPAN), level, "{score}");
+            if let Some(&weaker) = matches.get(index + 1) {
+                assert_eq!(match_level(weaker), level - 1, "{score}");
+            }
+        }
+        assert_eq!(match_level(0), match_level(SUBSEQUENCE));
+        assert_eq!(
+            match_level(SUBSTRING - LEVEL_SPAN - 1),
+            match_level(SUBSEQUENCE)
+        );
+        // A keyword (quicklink, translation) or a typed address: exact.
+        assert_eq!(match_level(EXACT - 1), match_level(EXACT));
+        // The calculator, above any exact title with its usage.
+        let calculator = EXACT + usage::MAX_BOOST + 1;
+        assert_eq!(match_level(calculator), match_level(EXACT) + 1);
+        assert_eq!(match_level(EXACT + usage::MAX_BOOST), match_level(EXACT));
+        assert_eq!(LEVEL_FLOORS, [calculator, 901, 701, 501, 301]);
+    }
+
+    #[tokio::test]
+    async fn files_rank_by_score_and_usage_alone() {
+        // File scores are halved, so the match levels do not apply: a file
+        // run often that matches a word can pass one that starts with the
+        // text.
+        let registry = registry_with_usage(
+            vec![kinded(
+                "file",
+                vec![
+                    ("report.txt", ResultKind::File, matcher::PREFIX / 2),
+                    ("old report.txt", ResultKind::File, matcher::WORD_PREFIX / 2),
+                ],
+            )],
+            &["file:old report.txt"; 20],
+        );
+        assert_eq!(
+            ids(&registry, "rep").await,
+            ["file:old report.txt", "file:report.txt"]
+        );
     }
 
     #[tokio::test]

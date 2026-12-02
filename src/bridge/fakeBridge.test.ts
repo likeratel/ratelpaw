@@ -412,11 +412,12 @@ describe("fake ranking", () => {
 
   it("lets only apps matching a word's start lead", async () => {
     const bridge = createFakeBridge();
-    // "creen" is inside Screenshot's name: the app does not lead.
+    // "creen" is inside Screenshot's name: the app does not lead, but it
+    // comes before a command that also matches only inside a word.
     const inside = await find(bridge, "creen", "en");
     expect(found(inside.results).map((r) => r.id)).toEqual([
-      "builtin:screen-saver",
       "app:/System/Applications/Utilities/Screenshot.app",
+      "builtin:screen-saver",
     ]);
     // "center": Center Window by its keyword, then Print Center by a word.
     const center = await find(bridge, "center", "en");

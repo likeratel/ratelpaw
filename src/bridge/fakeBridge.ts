@@ -529,6 +529,27 @@ function namedExactly(result: SearchResult, query: string): boolean {
 }
 
 /**
+ * Whether a row matches the start of its title, or of a word in it or in a
+ * name or keyword it is found by (a quicklink's keyword too): roughly the
+ * core's word prefix or better.
+ */
+function matchesWordStart(
+  result: SearchResult,
+  query: string,
+  links: readonly Quicklink[],
+): boolean {
+  const link = links.find(
+    (candidate) => `quicklink:${candidate.id}` === result.id,
+  );
+  const names = [
+    result.title,
+    ...(FAKE_NAMES.get(result.id) ?? []),
+    ...(link?.keyword === undefined ? [] : [link.keyword]),
+  ];
+  return names.some((name) => fakeMatchesWordStart(query, name));
+}
+
+/**
  * Whether an app matches well enough to lead: the start of its name or of
  * a word in it, like the core's `WORD_PREFIX` (`saf` → Safari, not `fari`).
  */
@@ -1091,12 +1112,25 @@ export function createFakeBridge(
     const strongApps = apps.filter((result) => appLeads(result, query));
     const weakApps = apps.filter((result) => !strongApps.includes(result));
     // Like the core: rows named exactly what was typed come first, then a
-    // link filled in by its keyword. Bookmarks rank a level below the other
-    // rows and never lead; the fake puts them after all of them. When an app matches the start of its
+    // link filled in by its keyword. When an app matches the start of its
     // name or of a word, those rows and the apps lead together, before
     // everything else. An app matching only inside a word (`creen` in
-    // Screenshot) ranks with the other rows; the fake puts it after them.
+    // Screenshot) does not lead, but comes first among the rows that match
+    // as well: after the rows matching the start of a word, before the
+    // other rows matching inside one. Bookmarks rank a level below the
+    // other rows and never lead; the fake puts them after all of them.
     const exact = [...apps, ...matched].filter(isExact);
+    const notExact = (result: SearchResult) => !isExact(result);
+    const others = matched.filter(notExact);
+    const startingWords = others.filter((result) =>
+      matchesWordStart(result, query, settings.quicklinks),
+    );
+    const following = [
+      ...startingWords,
+      ...weakApps.filter(notExact),
+      ...others.filter((result) => !startingWords.includes(result)),
+      ...bookmarkRows,
+    ];
     const ordered =
       strongApps.length > 0
         ? {
@@ -1106,13 +1140,9 @@ export function createFakeBridge(
               ...address,
               ...links.prefixed,
               ...translation,
-              ...strongApps.filter((result) => !isExact(result)),
+              ...strongApps.filter(notExact),
             ],
-            following: [
-              ...matched.filter((result) => !isExact(result)),
-              ...weakApps.filter((result) => !isExact(result)),
-              ...bookmarkRows,
-            ],
+            following,
           }
         : {
             leading: [],
@@ -1122,9 +1152,7 @@ export function createFakeBridge(
               ...address,
               ...links.prefixed,
               ...translation,
-              ...matched.filter((result) => !isExact(result)),
-              ...weakApps.filter((result) => !isExact(result)),
-              ...bookmarkRows,
+              ...following,
             ],
           };
     // Like the core: the web search items follow every other row.
