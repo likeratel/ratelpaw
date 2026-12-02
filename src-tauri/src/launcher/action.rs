@@ -12,6 +12,7 @@ use crate::{
     clipboard::ClipboardHistory,
     error::{IpcError, IpcResult, CLIPBOARD_FAILED, OPEN_FAILED},
     panel::{self, FocusReturn, PanelMode},
+    permission_window::{self, Notice},
     platform, quicklink,
     scripts::{self, ScriptCall, ScriptOutput},
     settings_window,
@@ -61,6 +62,9 @@ pub enum Action {
     /// Puts text on the clipboard (a calculation's result); nothing is
     /// pasted, so the user pastes it wherever they want.
     CopyText(String),
+    /// Opens the bookmark access notice (macOS: how to turn on Full Disk
+    /// Access), which takes the focus.
+    OpenBookmarkAccessNotice,
 }
 
 impl Action {
@@ -76,7 +80,8 @@ impl Action {
             | Self::Quicklink { .. }
             | Self::OpenUrl(_)
             | Self::OpenSystemSettings(_)
-            | Self::WebSearch { .. } => FocusReturn::Keep,
+            | Self::WebSearch { .. }
+            | Self::OpenBookmarkAccessNotice => FocusReturn::Keep,
             // The screen saver is not a window to type into: the previous
             // app gets the keys back, under the screen saver and after it.
             Self::StartScreenSaver
@@ -200,6 +205,7 @@ pub async fn execute(app: &AppHandle, action: &Action) -> IpcResult<Option<Scrip
             Ok(())
         }
         Action::CopyText(text) => copy_text(app, text).await,
+        Action::OpenBookmarkAccessNotice => permission_window::open(app, Notice::Bookmarks).await,
         Action::Quicklink { name, .. } => {
             log::error!("Quicklink {name} was run without being bound to its query.");
             Err(IpcError::new(OPEN_FAILED, "The link could not be opened."))
@@ -306,6 +312,10 @@ mod tests {
         assert_eq!(Action::OpenSettings.focus_after(), FocusReturn::Keep);
         assert_eq!(Action::Quit.focus_after(), FocusReturn::Restore);
         assert_eq!(Action::Restart.focus_after(), FocusReturn::Restore);
+        assert_eq!(
+            Action::OpenBookmarkAccessNotice.focus_after(),
+            FocusReturn::Keep
+        );
         let open = Action::Open(PathBuf::from("/Applications/Safari.app"));
         assert_eq!(open.focus_after(), FocusReturn::Keep);
         assert_eq!(

@@ -128,7 +128,7 @@ fn apply_launcher(app: &AppHandle, settings: &Settings) {
 }
 
 /// The tray menu and the titles of the settings window and the
-/// Accessibility notice follow the language at once; the web pages follow
+/// permission notices follow the language at once; the web pages follow
 /// `settings-changed` themselves.
 fn apply_language(app: &AppHandle, settings: &Settings) {
     let locale = settings.language.locale();

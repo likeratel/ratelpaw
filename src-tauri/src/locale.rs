@@ -1,5 +1,5 @@
 //! The language of text the core shows itself (the tray menu, the titles of
-//! the settings window and the Accessibility notice, and dialog titles), from `Settings.language`. For
+//! the settings window and the permission notices, and dialog titles), from `Settings.language`. For
 //! "system" it is chosen like the web UI chooses its own: the first
 //! preferred language that is Korean or English, else English.
 
@@ -45,6 +45,7 @@ pub enum Text {
     Quit,
     SettingsTitle,
     PermissionTitle,
+    BookmarkAccessTitle,
     ChooseScriptFolder,
     ChooseApp,
 }
@@ -62,6 +63,8 @@ impl Text {
             (Self::SettingsTitle, Locale::Ko) => "RatelPaw 설정",
             (Self::PermissionTitle, Locale::En) => "Accessibility permission",
             (Self::PermissionTitle, Locale::Ko) => "손쉬운 사용 권한",
+            (Self::BookmarkAccessTitle, Locale::En) => "Bookmark access",
+            (Self::BookmarkAccessTitle, Locale::Ko) => "북마크 접근 권한",
             (Self::ChooseScriptFolder, Locale::En) => "Choose the script folder",
             (Self::ChooseScriptFolder, Locale::Ko) => "스크립트 폴더 선택",
             (Self::ChooseApp, Locale::En) => "Choose an app to exclude",
@@ -103,6 +106,7 @@ mod tests {
             Text::Quit,
             Text::SettingsTitle,
             Text::PermissionTitle,
+            Text::BookmarkAccessTitle,
             Text::ChooseScriptFolder,
             Text::ChooseApp,
         ] {

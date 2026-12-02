@@ -19,6 +19,7 @@
 //! registry is built (`lib.rs`).
 
 pub mod action;
+pub mod address;
 pub mod apps;
 pub mod bookmarks;
 pub mod builtin;
@@ -185,6 +186,8 @@ pub enum ResultKind {
     Calculator,
     /// A browser bookmark (`bookmark`).
     Bookmark,
+    /// The web address typed, to open in the default browser (`url`).
+    Url,
     /// A web search with the typed query (`web`), listed after every
     /// other kind.
     Web,
@@ -799,6 +802,8 @@ fn leads(match_score: Score, result: &SearchResult) -> bool {
         ResultKind::Translate => true,
         // Arithmetic is not a name: what was typed asks for its result.
         ResultKind::Calculator => true,
+        // An address typed asks to be opened, like arithmetic its result.
+        ResultKind::Url => true,
         // Ranked a level below other rows (see `bookmarks`), so even an
         // exact title stays out of the group.
         ResultKind::Bookmark => false,
@@ -1443,6 +1448,98 @@ mod tests {
             .await
             .iter()
             .any(|id| id.starts_with("calc:")));
+    }
+
+    #[tokio::test]
+    async fn an_address_comes_first_and_is_never_counted() {
+        // Above a much-used row that merely starts with the text, and with
+        // an app leading.
+        let registry = registry_with_usage(
+            vec![
+                kinded(
+                    "app",
+                    vec![("naver.com helper", ResultKind::App, matcher::PREFIX)],
+                ),
+                kinded(
+                    "builtin",
+                    vec![("naver.com tool", ResultKind::Command, matcher::PREFIX)],
+                ),
+                Arc::new(calculator::Calculator),
+                Arc::new(address::Addresses::new()),
+                Arc::new(Trailing),
+            ],
+            &[
+                "app:naver.com helper",
+                "app:naver.com helper",
+                "app:naver.com helper",
+                "builtin:naver.com tool",
+                "builtin:naver.com tool",
+            ],
+        );
+        let found = ids(&registry, "naver.com").await;
+        assert_eq!(found.len(), 4);
+        assert!(found[0].starts_with("url:"), "{found:?}");
+        assert_eq!(
+            found[1..],
+            [
+                "app:naver.com helper",
+                "builtin:naver.com tool",
+                "web:search"
+            ]
+        );
+        assert_eq!(
+            registry.resolve(&found[0]),
+            Ok(Action::OpenUrl("https://naver.com/".into()))
+        );
+        assert!(!registry.record_use(&found[0]));
+        let usage = registry.usage();
+        assert_eq!(usage.boost(&found[0], usage::now_seconds()), 0);
+        // A file name is no address.
+        assert!(!ids(&registry, "file.txt")
+            .await
+            .iter()
+            .any(|id| id.starts_with("url:")));
+    }
+
+    #[tokio::test]
+    async fn an_app_named_exactly_like_an_address_stays_first() {
+        // Never used, against a much-used prefix match: the exact app is
+        // first, the address second.
+        let with_app = registry_with_usage(
+            vec![
+                kinded("app", vec![("zoom.us", ResultKind::App, matcher::EXACT)]),
+                kinded(
+                    "builtin",
+                    vec![("zoom.us tool", ResultKind::Command, matcher::PREFIX)],
+                ),
+                Arc::new(address::Addresses::new()),
+            ],
+            &["builtin:zoom.us tool", "builtin:zoom.us tool"],
+        );
+        let found = ids(&with_app, "zoom.us").await;
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[0], "app:zoom.us");
+        assert!(found[1].starts_with("url:"), "{found:?}");
+        assert_eq!(found[2], "builtin:zoom.us tool");
+        // A command named exactly so, with no app leading, too.
+        let command = registry(vec![
+            kinded(
+                "builtin",
+                vec![("draw.io", ResultKind::Command, matcher::EXACT)],
+            ),
+            Arc::new(address::Addresses::new()),
+        ]);
+        let found = ids(&command, "draw.io").await;
+        assert_eq!(found[0], "builtin:draw.io");
+        assert!(found[1].starts_with("url:"), "{found:?}");
+        // Without such an app, the address is first.
+        let without = registry(vec![
+            kinded("app", vec![("zoom", ResultKind::App, matcher::PREFIX)]),
+            Arc::new(address::Addresses::new()),
+        ]);
+        let found = ids(&without, "zoom.us").await;
+        assert!(found[0].starts_with("url:"), "{found:?}");
+        assert_eq!(found[1], "app:zoom");
     }
 
     #[tokio::test]

@@ -15,11 +15,14 @@ use crate::{
     error::{IpcError, IpcResult, INVALID_ARGUMENT, INVALID_SETTINGS, OPEN_FAILED, UNKNOWN_RESULT},
     input_source::{self, InputSource},
     launcher::{
-        action, scripts::Scripts, usage::Usage, Registry, ResolveError, SearchRequest,
-        SearchResponse, SearchUpdated,
+        action::{self, Action},
+        bookmarks::Bookmarks,
+        scripts::Scripts,
+        usage::Usage,
+        Registry, ResolveError, SearchRequest, SearchResponse, SearchUpdated,
     },
     panel::{self, FocusReturn},
-    permission_window::{self, require_permission_window},
+    permission_window::{self, require_notice, Notice},
     platform, preferences,
     scripts::{LeftOut, ScriptOutput, MAX_ARGUMENT_CHARS},
     settings::{Settings, ShortcutAction},
@@ -292,7 +295,7 @@ pub async fn list_input_sources(app: AppHandle, window: Window) -> IpcResult<Vec
 /// (always true where none is needed).
 #[tauri::command]
 pub async fn accessibility_status(window: Window) -> IpcResult<bool> {
-    require_permission_window(&window)?;
+    require_notice(&window, Notice::Accessibility)?;
     Ok(platform::accessibility_granted())
 }
 
@@ -302,7 +305,7 @@ pub async fn accessibility_status(window: Window) -> IpcResult<bool> {
 /// through `AXIsProcessTrustedWithOptions`).
 #[tauri::command]
 pub async fn open_accessibility_settings(window: Window) -> IpcResult<()> {
-    require_permission_window(&window)?;
+    require_notice(&window, Notice::Accessibility)?;
     #[cfg(target_os = "macos")]
     {
         let opened = tauri::async_runtime::spawn_blocking(platform::request_accessibility).await;
@@ -324,12 +327,62 @@ pub async fn open_accessibility_settings(window: Window) -> IpcResult<()> {
     ))
 }
 
-/// The Accessibility notice closes itself (its Close button, or once the
+/// A permission notice closes itself (its Close button, or once the
 /// permission is granted).
 #[tauri::command]
-pub async fn close_permission_window(app: AppHandle, window: Window) -> IpcResult<()> {
-    require_permission_window(&window)?;
-    permission_window::close(&app)
+pub async fn close_permission_window(window: Window) -> IpcResult<()> {
+    permission_window::close(&window)
+}
+
+/// The bookmark access notice: reads the browsers' bookmark files again
+/// now and answers whether macOS allows it (always true where nothing is
+/// refused). Once it does, the bookmarks are searchable at once.
+#[tauri::command]
+pub async fn bookmark_access_status(app: AppHandle, window: Window) -> IpcResult<bool> {
+    require_notice(&window, Notice::Bookmarks)?;
+    let bookmarks = Arc::clone(app.state::<Arc<Bookmarks>>().inner());
+    tauri::async_runtime::spawn_blocking(move || bookmarks.check_access())
+        .await
+        .map_err(|error| {
+            log::error!("Bookmark access could not be checked: {error}");
+            IpcError::new(OPEN_FAILED, "Bookmark access could not be checked.")
+        })
+}
+
+/// The bookmark access notice, at the user's request: opens System
+/// Settings at Privacy & Security › Full Disk Access.
+#[tauri::command]
+pub async fn open_full_disk_access_settings(window: Window) -> IpcResult<()> {
+    require_notice(&window, Notice::Bookmarks)?;
+    #[cfg(target_os = "macos")]
+    {
+        let opened =
+            tauri::async_runtime::spawn_blocking(platform::open_full_disk_access_settings).await;
+        let failure = match opened {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(error)) => error.to_string(),
+            Err(error) => error.to_string(),
+        };
+        log::error!("The Full Disk Access settings could not be opened: {failure}");
+        Err(IpcError::new(
+            OPEN_FAILED,
+            "System Settings could not be opened.",
+        ))
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err(IpcError::new(
+        OPEN_FAILED,
+        "This system needs no Full Disk Access.",
+    ))
+}
+
+/// The bookmark access notice, at the user's request: restarts RatelPaw
+/// like the "Restart RatelPaw" command (macOS may apply Full Disk Access
+/// only to a new process).
+#[tauri::command]
+pub async fn restart_app(app: AppHandle, window: Window) -> IpcResult<()> {
+    require_notice(&window, Notice::Bookmarks)?;
+    action::execute(&app, &Action::Restart).await.map(|_| ())
 }
 
 #[tauri::command]

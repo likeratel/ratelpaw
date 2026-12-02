@@ -12,9 +12,11 @@
 .permission {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-height: 100vh;
-  padding: 22px 24px 20px;
+  /* Tight enough that the bookmark notice in Korean, with three buttons
+     and an error line, still fits 420×280 without scrolling. */
+  padding: 18px 24px 16px;
 }
 
 .permission-header {

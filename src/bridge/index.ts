@@ -32,6 +32,8 @@ const FAKE_SCRIPTS_LEFT_OUT_PARAM = "fake-scripts-left-out";
 const FAKE_INPUT_SOURCE_PARAM = "fake-input-source";
 /** Preview-only URL parameter: `?fake-accessibility-denied` (macOS permission missing). */
 const FAKE_ACCESSIBILITY_DENIED_PARAM = "fake-accessibility-denied";
+/** Preview-only URL parameter: `?fake-bookmarks-blocked` (macOS refuses the bookmark files). */
+const FAKE_BOOKMARKS_BLOCKED_PARAM = "fake-bookmarks-blocked";
 /** Preview-only URL parameter: `?fake-scripts-left-out-total=57` (more than listed). */
 const FAKE_SCRIPTS_LEFT_OUT_TOTAL_PARAM = "fake-scripts-left-out-total";
 
@@ -101,6 +103,9 @@ function selectBridge(): Bridge {
     ),
     accessibilityGranted: !new URLSearchParams(window.location.search).has(
       FAKE_ACCESSIBILITY_DENIED_PARAM,
+    ),
+    bookmarkAccessBlocked: new URLSearchParams(window.location.search).has(
+      FAKE_BOOKMARKS_BLOCKED_PARAM,
     ),
     ...(fakeCount(FAKE_SCRIPTS_LEFT_OUT_TOTAL_PARAM) > 0 && {
       scriptsLeftOutTotal: fakeCount(FAKE_SCRIPTS_LEFT_OUT_TOTAL_PARAM),

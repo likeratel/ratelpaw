@@ -13,6 +13,7 @@ camelCase keys.
 | `panel` | `index.html?view=panel` | The search panel. 680×440 logical px, borderless, transparent (on macOS with the native `popover` vibrancy material behind the page, corner radius 14 px), always on top, not in the taskbar or window cycle. Created hidden at launch. Shown centred on the monitor under the cursor; on macOS it opens on the current Space, also over full-screen apps. |
 | `settings` | `index.html?view=settings` | Normal window, 820×640 (at least 680×480), created on demand. Titled "RatelPaw settings" / "RatelPaw 설정" by `Settings.language`, retitled when it is saved. |
 | `permission` | `index.html?view=permission` | The Accessibility notice (macOS): a normal window, 420×280, not resizable, centred, created on demand and given the focus. Titled "Accessibility permission" / "손쉬운 사용 권한" by `Settings.language`, retitled when it is saved. See _Accessibility notice_. |
+| `bookmark-access` | `index.html?view=permission&kind=bookmarks` | The bookmark access notice (macOS): a window like `permission`, of its own, so both notices can be open at once. Titled "Bookmark access" / "북마크 접근 권한". See _Bookmark access notice_. |
 
 The app lives in the menu bar (macOS, no Dock icon) or the system tray (Windows). The tray menu has
 _Open RatelPaw_ (shows the panel), _Settings…_ and _Quit RatelPaw_ (Korean: _RatelPaw 열기_, _설정…_,
@@ -114,6 +115,7 @@ type ResultKind =
   | "setting"
   | "translate"
   | "calculator"
+  | "url"
   | "bookmark"
   | "web";
 type Translator = "google" | "papago" | "deepl";
@@ -417,7 +419,10 @@ app couldn't be used, anything else that no app could be chosen.
 | `open_script_folder` | – | – | Settings window only. Shows the script folder in use (not the form's unsaved one): macOS `open -R <folder>` (selected in its parent's Finder window), Windows `explorer.exe "<folder>"` (passed raw in quotes, since Explorer splits its command line on commas; a path holding `"` is refused, as for reveal), macOS with an argument list. It is never opened with its default handler, since a folder named `….app` would be launched. `open_failed` if it does not exist or cannot be shown. |
 | `accessibility_status` | – | `boolean` | Accessibility notice only (`invalid_argument` from any other window). Whether ratelpaw has the Accessibility permission now (`AXIsProcessTrusted`, never prompting); always true on Windows. |
 | `open_accessibility_settings` | – | – | Accessibility notice only, and only when the user asks ("Open System Settings"). Asks macOS for Accessibility (`AXIsProcessTrustedWithOptions` with the prompt, which also lists ratelpaw in the pane) and opens System Settings › Privacy & Security › Accessibility (`x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`); macOS may show its own Accessibility prompt on top. The notice stays open. `open_failed` if System Settings could not be opened, and always on other platforms (no permission is needed there). |
-| `close_permission_window` | – | – | Accessibility notice only. Closes the notice. |
+| `close_permission_window` | – | – | Either notice (`permission` or `bookmark-access`; `invalid_argument` from any other window). Closes the notice that asks. |
+| `bookmark_access_status` | – | `boolean` | Bookmark access notice only (`invalid_argument` from any other window). Reads the installed browsers' bookmark files again now (see _Bookmarks_) and answers whether none was refused; when they can be read, the bookmarks are searchable at once. Always true on Windows. `open_failed` if the check itself failed. |
+| `open_full_disk_access_settings` | – | – | Bookmark access notice only, and only when the user asks ("Open System Settings"). Opens System Settings › Privacy & Security › Full Disk Access (`x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles`); macOS has no prompt for it. The notice stays open. `open_failed` if System Settings could not be opened, and always on other platforms. |
+| `restart_app` | – | – | Bookmark access notice only, and only when the user asks ("Restart RatelPaw"). Restarts the app like `builtin:restart`. |
 
 The dialogs run in the core (`tauri-plugin-dialog`'s Rust API). No capability grants the plugin's
 own commands, so the web UI cannot open a dialog or browse the disk itself; it only receives the one
@@ -499,7 +504,7 @@ complete, is ignored.
 ### Searching
 
 - `SearchRequest.scope` picks the providers: `"apps"` asks every provider but files (built-in
-  commands, window commands, apps, settings panes, scripts, quicklinks, translation, calculator, browser bookmarks, web search), `"files"` only files (see
+  commands, window commands, apps, settings panes, scripts, quicklinks, translation, calculator, web address, browser bookmarks, web search), `"files"` only files (see
   _Files_). Everything below holds for both; file mode simply has no other rows, no web search
   items and no leading group. Only file search answers late, so only `"files"` answers are ever
   incomplete. Both scopes share the `sequence` count and the remembered ids.
@@ -520,7 +525,8 @@ complete, is ignored.
   (word prefix or better, also when typed with the other keyboard layout; usage does not count toward this), a leading group comes before the
   rest: those apps, any row whose title or keyword is exactly what was typed (in either layout), a quicklink
   filled in by its keyword (`g rust`, see _Quicklinks_), the translation row (`tr hello`, see
-  _Translation_) and the calculator row (see _Calculator_); the user named the last four. Bookmarks
+  _Translation_), the calculator row (see _Calculator_) and the web address row (see _Website_); the
+  user named the last five. Bookmarks
   never join the group, not even with an exact title (see _Bookmarks_). Inside the
   group, and among the rest, the order of score and usage stays. An app that only matches inside
   a word or by scattered letters (`quit` in QuickTime Player) is ranked with the other rows by
@@ -529,8 +535,8 @@ complete, is ignored.
   then rows that merely start with the text, and many apps matching one letter never push out a
   command that matches better. An empty query finds no app, so the list of built-in commands is
   unchanged.
-- A run counts for ranking under its result id, except the translation and calculator rows' (their
-  keys come from the typed text, which must not end up in `usage.json`).
+- A run counts for ranking under its result id, except the translation, calculator and web address
+  rows' (their keys come from the typed text, which must not end up in `usage.json`).
 - Web search items (provider `web`) are not ranked: they follow every other row, in their own
   order, and get no usage boost. The other rows are cut so that the answer stays at 50 in all.
 - Every provider runs at once on its own thread with a time budget. A provider that misses it is left
@@ -980,6 +986,47 @@ largest usage boost, and it joins the leading group (see _Searching_), so it com
   when an excluded app is in front when the watcher sees the change or was at the check before. The
   run is not counted for ranking.
 
+## Website (provider `url`)
+
+A web address typed in the launcher offers one row, kind `url`, under the heading "Website" /
+"웹사이트": title `Open <query>` / `<query> 열기` (the query trimmed, e.g. `Open bbstudio.cc`),
+subtitle the URL it opens (`https://bbstudio.cc`). Its score is just below an exact title (even
+one never run) and above every other match, even with the largest usage boost, and it joins the
+leading group (see _Searching_). So it comes first, unless a row is named exactly what was typed:
+an app called `zoom.us`, `Notion.so` or `draw.io`, a command or a script keeps the first place and
+the address comes second. No query is both arithmetic and an address.
+
+- An address has no whitespace or control character. It is either:
+  - `http://` or `https://` (any case) and a URL with a non-empty host: any host is taken
+    (`http://intranet`, `https://[::1]:8443`, `https://node.js`), but not a user name or password
+    (`https://user@host`) or port 0; or
+  - without a scheme, a host, an optional `:port` (digits, 1–65535), then anything after the first
+    `/`, `?` or `#`. The host is `localhost` (any case), an IPv4 address of exactly four decimal
+    octets 0–255 without leading zeros (`192.168.0.1`; `3.14`, `1.2.3` and `192.168.0.01` are not), or
+    a domain of two labels or more whose last label is in IANA's list of top-level domains (version
+    2026120100, 1,435 domains, kept as `src-tauri/src/launcher/tlds-alpha-by-domain.txt`): each label
+    1–63 ASCII letters, digits or hyphens, not starting or ending with a hyphen, at most 253
+    characters in all, compared without case. A domain with other letters (`네이버.한국`) is converted
+    to ASCII (IDNA, as URL parsers do) and checked as that.
+- No row for: `file.txt` or `node.js` (not top-level domains), a single label (`bbstudio`), an empty
+  label (`a..com`, `example.com.`), other schemes (`mailto:`, `ftp://`), user information before the
+  path (`user@host`), an IPv6 address without a scheme, or a port of 0 or above 65535. Some file
+  names do end in a top-level domain (`readme.md`, `main.rs`, `setup.py`, `archive.zip`) and are offered
+  as addresses; a row named exactly so still comes first.
+- Without a scheme, `localhost` and IPv4 addresses that reach only this computer or a local network
+  (loopback `127.0.0.0/8`, private `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, link-local
+  `169.254.0.0/16`, shared `100.64.0.0/10` and `0.0.0.0`) get `http://`; every other host gets
+  `https://`.
+- The URL opened is the WHATWG parse of the scheme and the query: the host in lower case and, for a
+  non-ASCII domain, in its ASCII form (`https://xn--950bt9s8xi.xn--3e0b707e`, also in the subtitle),
+  the path percent-encoded, a default port dropped, and `/` added when there is no path. The subtitle
+  leaves out that added `/` (`https://bbstudio.cc`; it opens `https://bbstudio.cc/`).
+- As with translation, the URL is bound to the row's key (a hash of it) when the row is shown.
+  Running the row opens that URL (always `http` or `https`) in the default browser, checked again
+  and handed to the system as a quicklink's (see _Quicklinks_; `open_failed` when it cannot be
+  opened), and hides the panel. Nothing is sent
+  while the user types. The run is not counted for ranking.
+
 ## Bookmarks (provider `bookmark`)
 
 The bookmarks of Chromium-based browsers, kind `bookmark`, under the heading "Bookmarks" / "북마크":
@@ -1032,6 +1079,28 @@ more than one profile; icon the browser's icon (none on Windows yet). Not reveal
   are bound to the key when the row is shown. Running it opens that URL (checked again as an
   `http`/`https` link) in that browser, like a web search item, or with the system's default
   browser if the browser is no longer found; the panel hides and the browser keeps the focus.
+- Access (macOS): reading another app's data folder needs Full Disk Access. A read of an installed
+  browser's `Local State`, data folder listing, `Bookmarks` or `AccountBookmarks` that the OS
+  refuses (`PermissionDenied`: `EPERM` or `EACCES`, also when looking the file up) marks bookmark
+  access as blocked until a read finds nothing refused; a missing file or folder (browser never
+  run) is not refused. A refused file is logged once and read again on every reload even when its
+  time and size are unchanged, so access granted later is noticed (and the rows rebuilt). Windows
+  never counts as blocked.
+- While blocked, a query of at least 2 characters that matches the start of a word (also typed
+  with the other layout) of "Allow bookmark access" / "북마크 접근 허용" (both titles count in either
+  language) or of a keyword (`bookmarks`, `permission`, `full disk access`, `권한`, `전체 디스크 접근`)
+  adds the row `bookmark:allow-access`: kind `bookmark` (under "Bookmarks"), title in the UI
+  language, subtitle "Turn on Full Disk Access so RatelPaw can read browser bookmarks" / "전체 디스크
+  접근 권한을 켜야 브라우저 북마크를 읽을 수 있습니다", no icon, not revealable, no argument, scored
+  like a bookmark title (minus 201). It is not offered for every query: the notice already opens on
+  its own once per launch, and a row on every search would crowd out results for a user who chose
+  not to allow access. Running it opens the bookmark access notice; the panel hides and the notice
+  keeps the focus. Counted for ranking like a bookmark.
+- The first read after launch (the launch `refresh`, not a panel-opening reload that came first)
+  tells the core whether access is blocked. If it is, the core opens the bookmark access notice,
+  once per run, unless the panel is on screen at that moment (the user is typing there): then the
+  notice is not opened automatically in this run, and only the row opens it. The next launch
+  checks again.
 
 ## Settings panes (provider `setting`)
 
@@ -1356,6 +1425,31 @@ windows now." / "허용되었습니다. 이제 창을 옮길 수 있습니다." 
 and closes itself 1.5 s later. Closing the window stops the checks. Opening it again while it is
 open brings it to the front; opening is serialized, so two quick presses create one notice. The window command that needed the permission is not run again;
 the user repeats it. Pasting keeps its own guidance in clipboard history (see _Pasting_).
+
+### Bookmark access notice
+
+The `bookmark-access` window (macOS), opened when bookmark access is blocked (see _Bookmarks_): on
+its own once after launch, or by the panel's `bookmark:allow-access` row. The same page as the
+Accessibility notice (`view=permission`, `kind=bookmarks`), with its language, appearance, focus,
+serialized opening and 420×280 size. It shows:
+
+- the title "Allow RatelPaw to read browser bookmarks" / "RatelPaw가 브라우저 북마크를 읽도록 허용해
+  주세요";
+- why: "On macOS only apps turned on under Privacy & Security › Full Disk Access can read other
+  apps' data folders. RatelPaw reads only the bookmark files and never sends them anywhere."
+  (Korean alike);
+- "Open System Settings" / "시스템 설정 열기" (focused; `open_full_disk_access_settings`);
+- the same note as the Accessibility notice (remove with − and add again with + after a new build);
+- "Close" / "닫기" (`close_permission_window`);
+- after 10 s without access, also "Restart RatelPaw" / "RatelPaw 다시 시작" (`restart_app`), as
+  macOS may apply the permission only to a new process.
+
+While open it asks `bookmark_access_status` at once and then every second, one check at a time
+(the next 1 s after the previous one answered; the Accessibility notice does the same; a failed
+check is logged and tried again); each check reads the files again, so the bookmarks are searchable as soon
+as access is allowed. Then it stops asking, shows "Allowed. You can search bookmarks now." /
+"허용되었습니다. 이제 북마크를 검색할 수 있습니다." in place of the explanation and buttons, and
+closes itself 1.5 s later.
 
 ### Shortcuts
 

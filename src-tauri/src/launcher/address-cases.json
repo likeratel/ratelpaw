@@ -1,0 +1,374 @@
+[
+  {
+    "input": "bbstudio.cc",
+    "shown": "https://bbstudio.cc"
+  },
+  {
+    "input": "BBSTUDIO.CC",
+    "shown": "https://bbstudio.cc"
+  },
+  {
+    "input": "bbstudio.cc/",
+    "shown": "https://bbstudio.cc/"
+  },
+  {
+    "input": "naver.com",
+    "shown": "https://naver.com"
+  },
+  {
+    "input": "docs.github.com/pulls",
+    "shown": "https://docs.github.com/pulls"
+  },
+  {
+    "input": "example.co.kr?q=1",
+    "shown": "https://example.co.kr/?q=1"
+  },
+  {
+    "input": "example.com#top",
+    "shown": "https://example.com/#top"
+  },
+  {
+    "input": "example.com?",
+    "shown": "https://example.com/?"
+  },
+  {
+    "input": "medium.com/@someone",
+    "shown": "https://medium.com/@someone"
+  },
+  {
+    "input": "my-site.dev:8443/a",
+    "shown": "https://my-site.dev:8443/a"
+  },
+  {
+    "input": "example.com:443",
+    "shown": "https://example.com"
+  },
+  {
+    "input": "example.com:1",
+    "shown": "https://example.com:1"
+  },
+  {
+    "input": "example.com:65535",
+    "shown": "https://example.com:65535"
+  },
+  {
+    "input": "example.com:0",
+    "shown": null
+  },
+  {
+    "input": "example.com:65536",
+    "shown": null
+  },
+  {
+    "input": "example.com:",
+    "shown": null
+  },
+  {
+    "input": "example.com:+80",
+    "shown": null
+  },
+  {
+    "input": "readme.md",
+    "shown": "https://readme.md"
+  },
+  {
+    "input": "localhost",
+    "shown": "http://localhost"
+  },
+  {
+    "input": "localhost:3000",
+    "shown": "http://localhost:3000"
+  },
+  {
+    "input": "LOCALHOST:3000/api?x=1",
+    "shown": "http://localhost:3000/api?x=1"
+  },
+  {
+    "input": "localhost:0",
+    "shown": null
+  },
+  {
+    "input": "192.168.0.1",
+    "shown": "http://192.168.0.1"
+  },
+  {
+    "input": "192.168.0.1:8080",
+    "shown": "http://192.168.0.1:8080"
+  },
+  {
+    "input": "10.0.0.1",
+    "shown": "http://10.0.0.1"
+  },
+  {
+    "input": "127.0.0.1:5173/",
+    "shown": "http://127.0.0.1:5173/"
+  },
+  {
+    "input": "172.16.5.4",
+    "shown": "http://172.16.5.4"
+  },
+  {
+    "input": "172.32.0.1",
+    "shown": "https://172.32.0.1"
+  },
+  {
+    "input": "169.254.1.1",
+    "shown": "http://169.254.1.1"
+  },
+  {
+    "input": "100.64.0.1",
+    "shown": "http://100.64.0.1"
+  },
+  {
+    "input": "100.128.0.1",
+    "shown": "https://100.128.0.1"
+  },
+  {
+    "input": "0.0.0.0:8000",
+    "shown": "http://0.0.0.0:8000"
+  },
+  {
+    "input": "8.8.8.8",
+    "shown": "https://8.8.8.8"
+  },
+  {
+    "input": "3.14",
+    "shown": null
+  },
+  {
+    "input": "1.2.3",
+    "shown": null
+  },
+  {
+    "input": "1.2.3.4.5",
+    "shown": null
+  },
+  {
+    "input": "256.1.1.1",
+    "shown": null
+  },
+  {
+    "input": "192.168.0.01",
+    "shown": null
+  },
+  {
+    "input": "192.168..1",
+    "shown": null
+  },
+  {
+    "input": "https://bbstudio.cc",
+    "shown": "https://bbstudio.cc"
+  },
+  {
+    "input": "http://bbstudio.cc",
+    "shown": "http://bbstudio.cc"
+  },
+  {
+    "input": "HTTPS://BBSTUDIO.CC/A",
+    "shown": "https://bbstudio.cc/A"
+  },
+  {
+    "input": "https://bbstudio.cc/",
+    "shown": "https://bbstudio.cc/"
+  },
+  {
+    "input": "http://intranet",
+    "shown": "http://intranet"
+  },
+  {
+    "input": "https://node.js",
+    "shown": "https://node.js"
+  },
+  {
+    "input": "https://[::1]:8443",
+    "shown": "https://[::1]:8443"
+  },
+  {
+    "input": "https://",
+    "shown": null
+  },
+  {
+    "input": "http://user@example.com",
+    "shown": null
+  },
+  {
+    "input": "https://user:secret@example.com",
+    "shown": null
+  },
+  {
+    "input": "https://example.com:0",
+    "shown": null
+  },
+  {
+    "input": "https:// example.com",
+    "shown": null
+  },
+  {
+    "input": "https:example.com",
+    "shown": null
+  },
+  {
+    "input": "mailto:someone@example.com",
+    "shown": null
+  },
+  {
+    "input": "ftp://example.com",
+    "shown": null
+  },
+  {
+    "input": "file:///etc/hosts",
+    "shown": null
+  },
+  {
+    "input": "javascript:alert(1)",
+    "shown": null
+  },
+  {
+    "input": "user@example.com",
+    "shown": null
+  },
+  {
+    "input": "user:pass@example.com",
+    "shown": null
+  },
+  {
+    "input": "file.txt",
+    "shown": null
+  },
+  {
+    "input": "node.js",
+    "shown": null
+  },
+  {
+    "input": "bbstudio",
+    "shown": null
+  },
+  {
+    "input": "example.local",
+    "shown": null
+  },
+  {
+    "input": "",
+    "shown": null
+  },
+  {
+    "input": "[::1]:8080",
+    "shown": null
+  },
+  {
+    "input": "-bad.com",
+    "shown": null
+  },
+  {
+    "input": "bad-.com",
+    "shown": null
+  },
+  {
+    "input": "a..com",
+    "shown": null
+  },
+  {
+    "input": "example.com.",
+    "shown": null
+  },
+  {
+    "input": "ex_ample.com",
+    "shown": null
+  },
+  {
+    "input": "bbstudio.cc\\evil.com",
+    "shown": null
+  },
+  {
+    "input": "bbstudio%2Ecc",
+    "shown": null
+  },
+  {
+    "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+    "shown": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com"
+  },
+  {
+    "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+    "shown": null
+  },
+  {
+    "input": "네이버.한국",
+    "shown": "https://xn--950bt9s8xi.xn--3e0b707e"
+  },
+  {
+    "input": "네이버.com/검색",
+    "shown": "https://xn--950bt9s8xi.com/%EA%B2%80%EC%83%89"
+  },
+  {
+    "input": "네이버.없음",
+    "shown": null
+  },
+  {
+    "input": "네이버",
+    "shown": null
+  },
+  {
+    "input": "네이버@evil.com",
+    "shown": null
+  },
+  {
+    "input": "é@evil.com",
+    "shown": null
+  },
+  {
+    "input": "네이버.com\\evil.com",
+    "shown": null
+  },
+  {
+    "input": "네이버.com%2F",
+    "shown": null
+  },
+  {
+    "input": "네이버%2Ecom",
+    "shown": null
+  },
+  {
+    "input": "é%2Ecom",
+    "shown": null
+  },
+  {
+    "input": "네이버[1].com",
+    "shown": null
+  },
+  {
+    "input": "1+1",
+    "shown": null
+  },
+  {
+    "input": "bbstudio.cc and more",
+    "shown": null
+  },
+  {
+    "input": "bbstudio.cc\t",
+    "shown": null
+  },
+  {
+    "input": "naver.com\u0007",
+    "shown": null
+  },
+  {
+    "input": "naver.com\u0085",
+    "shown": null
+  },
+  {
+    "input": "naver.com\u00a0",
+    "shown": null
+  },
+  {
+    "input": "naver.com\u3000",
+    "shown": null
+  },
+  {
+    "input": "naver.com\u2028",
+    "shown": null
+  },
+  {
+    "input": "naver.com\ufeff",
+    "shown": "https://naver.com"
+  }
+]

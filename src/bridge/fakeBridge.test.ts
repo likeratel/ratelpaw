@@ -607,6 +607,52 @@ describe("fake window commands", () => {
   });
 });
 
+describe("fake address row", () => {
+  it("comes first and opens the address without counting it", async () => {
+    const bridge = createFakeBridge();
+    const { results } = await find(bridge, "bbstudio.cc", "en");
+    expect(results[0]).toMatchObject({
+      title: "Open bbstudio.cc",
+      subtitle: "https://bbstudio.cc",
+      kind: "url",
+      icon: null,
+      revealable: false,
+      argument: null,
+    });
+    expect(results[0].id).toMatch(/^url:[0-9a-f]{16}$/u);
+    await bridge.runResult(results[0].id);
+    const after = bridge.controls.snapshot();
+    expect(after.addressesOpened).toEqual(["https://bbstudio.cc/"]);
+    expect(after.ran).toEqual([]);
+    expect(after.hidden).toBe(1);
+    const korean = await find(bridge, "localhost:3000", "ko");
+    expect(korean.results[0]).toMatchObject({
+      title: "localhost:3000 열기",
+      subtitle: "http://localhost:3000",
+    });
+    const file = await find(bridge, "file.txt", "en");
+    expect(file.results.some((result) => result.kind === "url")).toBe(false);
+  });
+
+  it("comes second after a row named exactly so", async () => {
+    // A quicklink stands for an app named `zoom.us`: the fake's apps are fixed.
+    const bridge = createFakeBridge("macos", {
+      quicklinks: [{ id: "zoom", name: "zoom.us", url: "https://zoom.us/app" }],
+    });
+    const named = await find(bridge, "zoom.us", "en");
+    expect(named.results[0]).toMatchObject({
+      title: "zoom.us",
+      kind: "quicklink",
+    });
+    expect(named.results[1]).toMatchObject({
+      title: "Open zoom.us",
+      kind: "url",
+    });
+    const unnamed = await find(createFakeBridge(), "zoom.us", "en");
+    expect(unnamed.results[0]).toMatchObject({ kind: "url" });
+  });
+});
+
 describe("fake calculator row", () => {
   it("comes first and copies the plain result without counting it", async () => {
     const bridge = createFakeBridge();
@@ -699,6 +745,53 @@ describe("fake bookmark rows", () => {
     const again = await titles();
     expect(again).toHaveLength(10);
     expect(again[0]).toBe("Zebra page 11");
+  });
+});
+
+describe("fake bookmark access", () => {
+  const bookmarkRows = async (bridge: Bridge, query: string, locale: Locale) =>
+    found((await find(bridge, query, locale)).results).filter(
+      (result) => result.kind === "bookmark",
+    );
+
+  it("offers the access row instead of bookmarks while blocked, when asked for", async () => {
+    const bridge = createFakeBridge("macos", { bookmarkAccessBlocked: true });
+    expect(await bookmarkRows(bridge, "pull", "en")).toEqual([]);
+    for (const query of ["a", "llow", "zz"]) {
+      expect(await bookmarkRows(bridge, query, "en")).toEqual([]);
+    }
+    const [row] = await bookmarkRows(bridge, "bookmark", "en");
+    expect(row).toMatchObject({
+      id: "bookmark:allow-access",
+      title: "Allow bookmark access",
+      kind: "bookmark",
+      revealable: false,
+      argument: null,
+    });
+    const [korean] = await bookmarkRows(bridge, "권한", "ko");
+    expect(korean.title).toBe("북마크 접근 허용");
+    await bridge.runResult(row.id);
+    const after = bridge.controls.snapshot();
+    expect(after.bookmarkNotices).toBe(1);
+    expect(after.hidden).toBe(1);
+    expect(after.bookmarksOpened).toEqual([]);
+  });
+
+  it("answers the notice's check and lists bookmarks once allowed", async () => {
+    const bridge = createFakeBridge("macos", { bookmarkAccessBlocked: true });
+    expect(await bridge.bookmarkAccessStatus()).toBe(false);
+    bridge.controls.setBookmarkAccessBlocked(false);
+    expect(await bridge.bookmarkAccessStatus()).toBe(true);
+    expect(
+      (await bookmarkRows(bridge, "pull", "en")).map((row) => row.title),
+    ).toEqual(["Pull requests"]);
+    expect(await bookmarkRows(bridge, "full disk", "en")).toEqual([]);
+    await bridge.openFullDiskAccessSettings();
+    await bridge.restartApp();
+    const after = bridge.controls.snapshot();
+    expect(after.bookmarkAccessChecks).toBe(2);
+    expect(after.fullDiskAccessRequests).toBe(1);
+    expect(after.restarts).toBe(1);
   });
 });
 

@@ -411,7 +411,9 @@ async fn ask_for_permission(app: &AppHandle, error: IpcError) -> IpcError {
         log::warn!("A window command was refused while Accessibility is granted.");
         return IpcError::new(WINDOW_COMMAND_FAILED, REFUSED_WHILE_TRUSTED);
     }
-    if let Err(failure) = permission_window::open(app).await {
+    if let Err(failure) =
+        permission_window::open(app, permission_window::Notice::Accessibility).await
+    {
         log::error!(
             "The Accessibility notice could not be opened: {}",
             failure.message

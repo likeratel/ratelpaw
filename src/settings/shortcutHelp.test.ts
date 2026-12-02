@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { viewFromSearch } from "../view";
+import { permissionKindFromSearch, viewFromSearch } from "../view";
 import { defaultSettings, type Settings } from "../bridge/types";
 import { refusedShortcut, shortcutHelp } from "./shortcutHelp";
 
@@ -39,6 +39,16 @@ describe("views", () => {
     expect(viewFromSearch("?view=permission")).toBe("permission");
     expect(viewFromSearch("?view=other")).toBe("panel");
     expect(viewFromSearch("")).toBe("panel");
+  });
+
+  it("shows the Accessibility notice unless the bookmark one is asked for", () => {
+    expect(permissionKindFromSearch("?view=permission")).toBe("accessibility");
+    expect(permissionKindFromSearch("?view=permission&kind=bookmarks")).toBe(
+      "bookmarks",
+    );
+    expect(permissionKindFromSearch("?view=permission&kind=other")).toBe(
+      "accessibility",
+    );
   });
 });
 

@@ -588,6 +588,27 @@ export const FAKE_BOOKMARKS: readonly FakeBookmark[] = [
   },
 ];
 
+/**
+ * The row the core offers while macOS refuses the bookmark files
+ * (`bookmark:allow-access`): its titles, subtitles and the keywords that
+ * find it besides the titles.
+ */
+export const FAKE_ALLOW_BOOKMARK_ACCESS = {
+  id: "bookmark:allow-access",
+  titles: { en: "Allow bookmark access", ko: "북마크 접근 허용" },
+  subtitles: {
+    en: "Turn on Full Disk Access so RatelPaw can read browser bookmarks",
+    ko: "전체 디스크 접근 권한을 켜야 브라우저 북마크를 읽을 수 있습니다",
+  },
+  keywords: [
+    "bookmarks",
+    "permission",
+    "full disk access",
+    "권한",
+    "전체 디스크 접근",
+  ],
+} as const;
+
 export function fakeIcon(app: FakeApp): string {
   const letter = Array.from(app.title)[0] ?? "?";
   const svg =

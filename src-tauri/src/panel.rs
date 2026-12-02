@@ -140,6 +140,12 @@ pub fn is_panel(label: &str) -> bool {
     label == PANEL_LABEL
 }
 
+/// Whether the panel is on screen (with or without the focus).
+pub fn is_visible(app: &AppHandle) -> bool {
+    app.get_webview_window(PANEL_LABEL)
+        .is_some_and(|window| window.is_visible().unwrap_or(false))
+}
+
 /// Whether the panel is shown and has the focus.
 pub fn is_in_front(app: &AppHandle) -> bool {
     app.get_webview_window(PANEL_LABEL).is_some_and(|window| {

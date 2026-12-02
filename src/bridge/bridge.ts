@@ -62,8 +62,20 @@ export interface Bridge {
    * Privacy & Security › Accessibility (macOS).
    */
   openAccessibilitySettings(): Promise<void>;
-  /** Accessibility notice: closes its own window. */
+  /** A permission notice: closes its own window. */
   closePermissionWindow(): Promise<void>;
+  /**
+   * Bookmark access notice: reads the bookmark files again and answers
+   * whether macOS allows it now (Full Disk Access).
+   */
+  bookmarkAccessStatus(): Promise<boolean>;
+  /**
+   * Bookmark access notice, at the user's request: opens System Settings at
+   * Privacy & Security › Full Disk Access (macOS).
+   */
+  openFullDiskAccessSettings(): Promise<void>;
+  /** Bookmark access notice, at the user's request: restarts RatelPaw. */
+  restartApp(): Promise<void>;
   onSettingsChanged(listener: Listener<Settings>): Promise<Unlisten>;
   onPanelShown(listener: Listener<PanelModePayload>): Promise<Unlisten>;
   onPanelModeRequested(listener: Listener<PanelModePayload>): Promise<Unlisten>;

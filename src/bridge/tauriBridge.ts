@@ -12,6 +12,7 @@ import {
 import {
   accessibilityStatusSchema,
   argumentSchema,
+  bookmarkAccessStatusSchema,
   bootstrapSchema,
   clipboardPageSchema,
   clipboardQuerySchema,
@@ -138,6 +139,11 @@ export function createTauriBridge(): Bridge {
     openAccessibilitySettings: () =>
       call("open_accessibility_settings", nothing),
     closePermissionWindow: () => call("close_permission_window", nothing),
+    bookmarkAccessStatus: () =>
+      call("bookmark_access_status", bookmarkAccessStatusSchema),
+    openFullDiskAccessSettings: () =>
+      call("open_full_disk_access_settings", nothing),
+    restartApp: () => call("restart_app", nothing),
     onSettingsChanged: (listener) =>
       subscribe("settings-changed", settingsSchema, listener),
     onPanelShown: (listener) =>

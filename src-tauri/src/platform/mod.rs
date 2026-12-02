@@ -7,7 +7,8 @@
 //! with the default browser, `open_url_in` for a web search in a chosen
 //! browser, `start_screen_saver`, and `accessibility_granted` (the macOS
 //! Accessibility permission that window management needs; always
-//! true on Windows). macOS also has `request_accessibility`.
+//! true on Windows). macOS also has `request_accessibility` and
+//! `open_full_disk_access_settings`.
 
 use std::{io, path::Path};
 

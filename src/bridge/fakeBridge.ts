@@ -5,6 +5,7 @@ import {
   type Unlisten,
 } from "./bridge";
 import {
+  FAKE_ALLOW_BOOKMARK_ACCESS,
   FAKE_APPS,
   FAKE_BOOKMARKS,
   FAKE_BROWSERS,
@@ -30,6 +31,7 @@ import {
   type FakeCommand,
   type FakeScript,
 } from "./fakeData";
+import { fakeAddress } from "./fakeAddress";
 import { fakeCalculate } from "./fakeCalculator";
 import {
   buildQuicklinkUrl,
@@ -45,6 +47,8 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
  * ordering by use.
  */
 const FAKE_MAX_BOOKMARK_ROWS = 10;
+/** As the core's `bookmarks::ALLOW_ACCESS_MIN_CHARS`. */
+const FAKE_ALLOW_ACCESS_MIN_CHARS = 2;
 /** As the core's `CLIPBOARD_REPEAT_GUARD`. */
 const FAKE_CLIPBOARD_REPEAT_GUARD_MS = 500;
 import {
@@ -128,6 +132,14 @@ export interface FakeSnapshot {
   readonly permissionWindowCloses: number;
   /** How many times the Accessibility notice asked whether it was granted. */
   readonly accessibilityChecks: number;
+  /** How many times the panel's "Allow bookmark access" row opened its notice. */
+  readonly bookmarkNotices: number;
+  /** How many times the bookmark access notice asked whether it was allowed. */
+  readonly bookmarkAccessChecks: number;
+  /** How many times the bookmark access notice opened Full Disk Access. */
+  readonly fullDiskAccessRequests: number;
+  /** How many times the bookmark access notice restarted RatelPaw. */
+  readonly restarts: number;
   /** Search scopes the UI asked for, oldest first (with `queries`). */
   readonly scopes: readonly SearchScope[];
   /** Clipboard searches, oldest first. */
@@ -146,6 +158,8 @@ export interface FakeSnapshot {
   readonly translations: readonly string[];
   /** Calculation results put on the clipboard, oldest first. */
   readonly textsCopied: readonly string[];
+  /** Typed addresses opened in the default browser, oldest first. */
+  readonly addressesOpened: readonly string[];
   /** Bookmarks opened: the browser (null: the default) and URL, oldest first. */
   readonly bookmarksOpened: readonly FakeWebSearch[];
   /** Settings pane URIs handed to the OS opener, oldest first. */
@@ -188,6 +202,14 @@ export interface FakeBridgeControls {
    * Accessibility notice's check answers.
    */
   setAccessibilityGranted(granted: boolean): void;
+  /**
+   * Whether macOS refuses the browsers' bookmark files (Full Disk Access
+   * off): no bookmarks, the "Allow bookmark access" row, and what the
+   * bookmark access notice's check answers.
+   */
+  setBookmarkAccessBlocked(blocked: boolean): void;
+  /** The next "Open System Settings" of the bookmark notice fails with this error. */
+  failNextFullDiskAccessSettings(code: string, message: string): void;
   /** Whether an app was in front before the panel opened. */
   setPreviousApp(present: boolean): void;
   /** The next window command fails at `stage`. */
@@ -308,6 +330,8 @@ export interface FakeBridgeOptions {
   readonly accessibilityGranted?: boolean;
   /** The browsers' bookmarks; `FAKE_BOOKMARKS` by default. */
   readonly bookmarks?: readonly FakeBookmark[];
+  /** Whether macOS refuses the bookmark files at first (not by default). */
+  readonly bookmarkAccessBlocked?: boolean;
 }
 
 function emit<T>(channel: Channel<T>, payload: T): void {
@@ -731,6 +755,9 @@ export function createFakeBridge(
   const translateTargets = new Map<string, string>();
   let translations: string[] = [];
   let textsCopied: string[] = [];
+  /** What each address row opens, bound when it was shown. */
+  const addressTargets = new Map<string, string>();
+  let addressesOpened: string[] = [];
   /** What each bookmark row opens, bound when it was shown. */
   const bookmarkTargets = new Map<string, FakeWebSearch>();
   let bookmarksOpened: FakeWebSearch[] = [];
@@ -751,6 +778,12 @@ export function createFakeBridge(
   let permissionNotices = 0;
   let permissionWindowCloses = 0;
   let accessibilityChecks = 0;
+  let bookmarkAccessBlocked = options.bookmarkAccessBlocked ?? false;
+  let bookmarkNotices = 0;
+  let bookmarkAccessChecks = 0;
+  let fullDiskAccessRequests = 0;
+  let restarts = 0;
+  let nextFullDiskAccessError: BridgeError | null = null;
   let clipboardQueries: string[] = [];
   let nextClipError: BridgeError | null = null;
   let clipboardListDelayMs = 0;
@@ -799,6 +832,12 @@ export function createFakeBridge(
     },
     setAccessibilityGranted: (granted) => {
       accessibilityGranted = granted;
+    },
+    setBookmarkAccessBlocked: (blocked) => {
+      bookmarkAccessBlocked = blocked;
+    },
+    failNextFullDiskAccessSettings: (code, message) => {
+      nextFullDiskAccessError = new BridgeError(code, message);
     },
     setPreviousApp: (present) => {
       previousApp = present;
@@ -920,6 +959,10 @@ export function createFakeBridge(
       permissionNotices,
       permissionWindowCloses,
       accessibilityChecks,
+      bookmarkNotices,
+      bookmarkAccessChecks,
+      fullDiskAccessRequests,
+      restarts,
       clipboardQueries,
       reshown,
       windowsArranged,
@@ -928,6 +971,7 @@ export function createFakeBridge(
       webSearches,
       translations,
       textsCopied,
+      addressesOpened,
       bookmarksOpened,
       settingsPanesOpened,
       scriptFolderOpens,
@@ -1029,7 +1073,13 @@ export function createFakeBridge(
     const apps = appResults(query);
     const translation = translateResults(raw, locale);
     const calculation = calculatorResults(raw);
-    const bookmarkRows = bookmarkResults(query);
+    // Never both: an address is no arithmetic. Like the core, the address
+    // comes right after rows named exactly what was typed (an app `zoom.us`)
+    // and before everything else.
+    const address = addressResults(raw, locale);
+    const bookmarkRows = bookmarkAccessBlocked
+      ? allowAccessResults(query, locale)
+      : bookmarkResults(query);
     const matched = [
       ...settingResults(query, locale),
       ...scriptResults(query, locale),
@@ -1053,6 +1103,7 @@ export function createFakeBridge(
             leading: [
               ...calculation,
               ...exact,
+              ...address,
               ...links.prefixed,
               ...translation,
               ...strongApps.filter((result) => !isExact(result)),
@@ -1068,6 +1119,7 @@ export function createFakeBridge(
             following: [
               ...calculation,
               ...exact,
+              ...address,
               ...links.prefixed,
               ...translation,
               ...matched.filter((result) => !isExact(result)),
@@ -1169,6 +1221,49 @@ export function createFakeBridge(
           argument: null,
         } satisfies SearchResult;
       });
+  }
+
+  /**
+   * While the bookmark files are refused: the "Allow bookmark access" row
+   * when a query of at least two characters matches the start of a word of
+   * its title (either language) or a keyword, like the core's.
+   */
+  function allowAccessResults(query: string, locale: Locale): SearchResult[] {
+    if (Array.from(query).length < FAKE_ALLOW_ACCESS_MIN_CHARS) return [];
+    const row = FAKE_ALLOW_BOOKMARK_ACCESS;
+    const names = [row.titles.en, row.titles.ko, ...row.keywords];
+    if (!names.some((name) => fakeMatchesWordStart(query, name))) return [];
+    return [
+      {
+        id: row.id,
+        title: row.titles[locale],
+        subtitle: row.subtitles[locale],
+        kind: "bookmark",
+        icon: null,
+        revealable: false,
+        argument: null,
+      },
+    ];
+  }
+
+  /** The address row for `raw`, bound to its URL like the core's. */
+  function addressResults(raw: string, locale: Locale): SearchResult[] {
+    const typed = raw.normalize("NFC").trim();
+    const address = fakeAddress(typed);
+    if (address === null) return [];
+    const id = `url:${fakeHash(address.url)}`;
+    addressTargets.set(id, address.url);
+    return [
+      {
+        id,
+        title: locale === "ko" ? `${typed} 열기` : `Open ${typed}`,
+        subtitle: address.shown,
+        kind: "url",
+        icon: null,
+        revealable: false,
+        argument: null,
+      },
+    ];
   }
 
   /** The calculator row for `raw`: first, keyed by the plain result. */
@@ -1431,6 +1526,23 @@ export function createFakeBridge(
         hidden += 1;
         return null;
       }
+      if (result.kind === "url") {
+        if (argument !== null) throw invalid("This result takes no argument.");
+        const url = addressTargets.get(result.id);
+        if (url === undefined) throw unknownResult();
+        // Opened in the default browser, not counted for ranking, as in the core.
+        addressesOpened = [...addressesOpened, url];
+        hidden += 1;
+        return null;
+      }
+      if (result.id === FAKE_ALLOW_BOOKMARK_ACCESS.id) {
+        if (argument !== null) throw invalid("This result takes no argument.");
+        // The panel hides and the notice takes the focus, as in the core.
+        bookmarkNotices += 1;
+        ran = [...ran, result.id];
+        hidden += 1;
+        return null;
+      }
       if (result.kind === "bookmark") {
         if (argument !== null) throw invalid("This result takes no argument.");
         const target = bookmarkTargets.get(result.id);
@@ -1596,6 +1708,21 @@ export function createFakeBridge(
     },
     closePermissionWindow: async () => {
       permissionWindowCloses += 1;
+    },
+    bookmarkAccessStatus: async () => {
+      bookmarkAccessChecks += 1;
+      return !bookmarkAccessBlocked;
+    },
+    openFullDiskAccessSettings: async () => {
+      if (nextFullDiskAccessError !== null) {
+        const error = nextFullDiskAccessError;
+        nextFullDiskAccessError = null;
+        throw error;
+      }
+      fullDiskAccessRequests += 1;
+    },
+    restartApp: async () => {
+      restarts += 1;
     },
     onSettingsChanged: async (listener) => listenTo(settingsChannel, listener),
     onPanelShown: async (listener) => listenTo(panelChannel, listener),

@@ -28,6 +28,7 @@ export const RESULT_KINDS = [
   "setting",
   "translate",
   "calculator",
+  "url",
   "bookmark",
   "web",
 ] as const;
@@ -439,6 +440,9 @@ export const panelModePayloadSchema = z.object({ mode: panelModeSchema });
 
 /** `accessibility_status`: whether ratelpaw has the permission now. */
 export const accessibilityStatusSchema = z.boolean();
+
+/** `bookmark_access_status`: whether macOS lets ratelpaw read bookmarks now. */
+export const bookmarkAccessStatusSchema = z.boolean();
 
 export const clipboardQuerySchema = z.object({
   query: chars(MAX_QUERY_LENGTH),

@@ -34,11 +34,22 @@
 //! and browser are bound to the key when the row is shown, so running it
 //! opens exactly that page; in the system's default browser if the
 //! bookmark's browser is no longer installed by then.
+//!
+//! macOS lets an app read another app's data folder only when the user
+//! turned on Full Disk Access for it. While a file of an installed browser
+//! is refused (`io::ErrorKind::PermissionDenied`: `EPERM` or `EACCES`; a
+//! missing file is not refused), access counts as blocked
+//! (`Bookmarks::access_blocked`): a search that matches the "Allow bookmark
+//! access" row (`ALLOW_ACCESS_KEY`) offers it, which opens the bookmark
+//! access notice, and the first read after launch tells `on_first_read`,
+//! which opens that notice once. A refused file is read again on every
+//! reload (it is not cached), so access granted later is noticed
+//! (`check_access`). Other platforms never count as blocked.
 
 use std::{
     collections::{HashMap, HashSet},
-    fs,
-    io::Read,
+    fmt, fs,
+    io::{self, Read},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -56,7 +67,7 @@ use super::{
     matcher::{self, Prepared, Score},
     usage,
     web::Targets,
-    Candidate, Provider, Query, ResultKind,
+    Candidate, Locale, Provider, Query, ResultKind,
 };
 use crate::{
     browsers::{self, Browser, Discovery},
@@ -134,6 +145,29 @@ const BOOKMARKS_FILES: [&str; 2] = [BOOKMARKS_FILE, ACCOUNT_BOOKMARKS_FILE];
 const LOCAL_STATE_FILE: &str = "Local State";
 const DEFAULT_PROFILE: &str = "Default";
 const NUMBERED_PROFILE_PREFIX: &str = "Profile ";
+/// The key of the row that opens the bookmark access notice while access
+/// is blocked. Never a bookmark's key (those are hex digits).
+pub const ALLOW_ACCESS_KEY: &str = "allow-access";
+const ALLOW_ACCESS_TITLE_EN: &str = "Allow bookmark access";
+const ALLOW_ACCESS_TITLE_KO: &str = "북마크 접근 허용";
+const ALLOW_ACCESS_SUBTITLE_EN: &str =
+    "Turn on Full Disk Access so RatelPaw can read browser bookmarks";
+const ALLOW_ACCESS_SUBTITLE_KO: &str =
+    "전체 디스크 접근 권한을 켜야 브라우저 북마크를 읽을 수 있습니다";
+/// The weakest match that shows the access row: the start of a word of its
+/// title or a keyword (also typed with the other layout), never a letter
+/// inside one.
+const ALLOW_ACCESS_MIN_MATCH: Score = matcher::WORD_PREFIX - matcher::LAYOUT_PENALTY;
+/// The shortest query that shows the access row, so one letter does not.
+const ALLOW_ACCESS_MIN_CHARS: usize = 2;
+/// Words that find the row besides its titles, in either language.
+const ALLOW_ACCESS_KEYWORDS: &[&str] = &[
+    "bookmarks",
+    "permission",
+    "full disk access",
+    "권한",
+    "전체 디스크 접근",
+];
 
 // The penalties keep every bookmark below an exact name, and a folder or
 // URL match below the next stronger match of a title.
@@ -337,14 +371,66 @@ fn stamp(path: &Path) -> Option<Stamp> {
         .then(|| (metadata.modified().ok(), metadata.len()))
 }
 
+/// Whether the OS refused access to `path` (rather than it missing), for a
+/// file `stamp` found nothing for.
+fn metadata_denied(path: &Path) -> bool {
+    fs::metadata(path).is_err_and(|error| is_denied(&error))
+}
+
+/// macOS: the app lacks Full Disk Access (`EPERM`), or the file's own
+/// permissions refuse it (`EACCES`).
+fn is_denied(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied
+}
+
+/// Why a file was not used.
+#[derive(Debug)]
+struct ReadError {
+    reason: String,
+    /// The OS refused access (`is_denied`).
+    denied: bool,
+}
+
+impl From<io::Error> for ReadError {
+    fn from(error: io::Error) -> Self {
+        Self {
+            denied: is_denied(&error),
+            reason: error.to_string(),
+        }
+    }
+}
+
+impl From<String> for ReadError {
+    fn from(reason: String) -> Self {
+        Self {
+            reason,
+            denied: false,
+        }
+    }
+}
+
+impl fmt::Display for ReadError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.reason)
+    }
+}
+
 type Profiles = Arc<Vec<Profile>>;
+
+/// A file as read last time. A refused one (`denied`) is read again even
+/// when unchanged, so access granted since is noticed.
+struct Cached<T> {
+    stamp: Stamp,
+    value: T,
+    denied: bool,
+}
 
 /// Files read before, kept while they are unchanged.
 #[derive(Default)]
 struct Cache {
-    bookmarks: HashMap<PathBuf, (Stamp, Arc<Vec<Parsed>>)>,
+    bookmarks: HashMap<PathBuf, Cached<Arc<Vec<Parsed>>>>,
     /// None where `Local State` could not be used.
-    local_states: HashMap<PathBuf, (Stamp, Option<Profiles>)>,
+    local_states: HashMap<PathBuf, Cached<Option<Profiles>>>,
     /// What the index was last built from.
     signature: Option<Signature>,
 }
@@ -356,9 +442,13 @@ struct Signature {
     profiles: Vec<Vec<Profile>>,
     /// Each profile's bookmark files as last seen.
     files: Vec<(PathBuf, Option<Stamp>)>,
+    /// A file was refused, so the same files may hold more once allowed.
+    denied: bool,
 }
 
 type Discover = Box<dyn Fn() -> Discovery + Send + Sync>;
+/// Told once, after the first `refresh`, whether access is blocked.
+type FirstRead = Box<dyn FnOnce(bool) + Send>;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -374,6 +464,11 @@ struct Shared {
     index: RwLock<Arc<Index>>,
     /// A panel-opening reload is running.
     reloading: AtomicBool,
+    /// The last reload was refused a file of an installed browser.
+    denied: AtomicBool,
+    /// Whether a refused file counts as blocked access (macOS).
+    reports_denied: bool,
+    first_read: Mutex<Option<FirstRead>>,
 }
 
 /// Clears `reloading` when a background reload stops, even by a panic.
@@ -400,9 +495,42 @@ impl Bookmarks {
                 cache: Mutex::new(Cache::default()),
                 index: RwLock::new(Arc::new(Index::default())),
                 reloading: AtomicBool::new(false),
+                denied: AtomicBool::new(false),
+                reports_denied: cfg!(target_os = "macos"),
+                first_read: Mutex::new(None),
             }),
             targets: Mutex::new(Targets::new()),
         }
+    }
+
+    /// As `new`, counting refused files as blocked access on any platform.
+    #[cfg(test)]
+    fn reporting_denied(sources: Vec<Source>, discover: Discover) -> Self {
+        let mut bookmarks = Self::new(sources, discover);
+        Arc::get_mut(&mut bookmarks.shared)
+            .expect("not shared yet")
+            .reports_denied = true;
+        bookmarks
+    }
+
+    /// Whether macOS refuses a file of an installed browser (Full Disk
+    /// Access is off), as of the last read. Always false elsewhere.
+    pub fn access_blocked(&self) -> bool {
+        self.shared.access_blocked()
+    }
+
+    /// `callback` is told, once after the first `refresh` (at launch),
+    /// whether access is blocked.
+    pub fn on_first_read(&self, callback: FirstRead) {
+        *lock(&self.shared.first_read) = Some(callback);
+    }
+
+    /// Reads the files again now (on the caller's thread) and answers
+    /// whether access is allowed, so bookmarks are searchable at once when
+    /// it is.
+    pub fn check_access(&self) -> bool {
+        let denied = self.shared.reload();
+        !(self.shared.reports_denied && denied)
     }
 
     /// The platform's data folders (macOS: under `~/Library/Application
@@ -465,9 +593,16 @@ impl Shared {
         )
     }
 
+    fn access_blocked(&self) -> bool {
+        self.reports_denied && self.denied.load(Ordering::Acquire)
+    }
+
     /// Reads what changed since the last time, for the browsers found last,
-    /// and swaps in a new index if anything did.
-    fn reload(&self) {
+    /// swaps in a new index if anything did, and notes whether a file was
+    /// refused.
+    /// Returns whether a file was refused; stored under the cache lock, so
+    /// reloads that overlap store their results in the order they read.
+    fn reload(&self) -> bool {
         let mut cache = lock(&self.cache);
         // Read under the lock, so a reload that waited for another one uses
         // the browsers `refresh` stored meanwhile.
@@ -478,6 +613,7 @@ impl Shared {
         let mut read = Vec::new();
         let mut used_bookmarks = HashSet::new();
         let mut used_states = HashSet::new();
+        let mut denied = false;
         for source in &self.sources {
             let Some(wanted) = source.vendor.browser_id() else {
                 continue;
@@ -493,9 +629,17 @@ impl Shared {
             used_states.insert(state_path.clone());
             // `Local State` changes often (the browser writes it while it
             // runs); only the profiles it lists matter.
-            let profiles = cache_profiles(&mut cache, &state_path, stamp(&state_path))
-                .map(|profiles| profiles.to_vec())
-                .unwrap_or_else(|| profiles_on_disk(&source.data_dir));
+            let (listed, state_denied) =
+                cache_profiles(&mut cache, &state_path, stamp(&state_path));
+            denied |= state_denied;
+            let profiles = match listed {
+                Some(profiles) => profiles.to_vec(),
+                None => {
+                    let (profiles, dir_denied) = profiles_on_disk(&source.data_dir);
+                    denied |= dir_denied;
+                    profiles
+                }
+            };
             profile_lists.push(profiles.clone());
             let profile_count = profiles.len();
             let mut loaded = Vec::new();
@@ -505,10 +649,13 @@ impl Shared {
                     let file_stamp = stamp(&path);
                     files.push((path.clone(), file_stamp));
                     let Some(file_stamp) = file_stamp else {
+                        denied |= metadata_denied(&path);
                         continue;
                     };
                     used_bookmarks.insert(path.clone());
-                    let parsed = cache_bookmarks(&mut cache, &path, file_stamp, source.vendor);
+                    let (parsed, file_denied) =
+                        cache_bookmarks(&mut cache, &path, file_stamp, source.vendor);
+                    denied |= file_denied;
                     loaded.push((profile.clone(), parsed));
                 }
             }
@@ -529,9 +676,11 @@ impl Shared {
             browsers,
             profiles: profile_lists,
             files,
+            denied,
         };
+        self.denied.store(denied, Ordering::Release);
         if cache.signature.as_ref() == Some(&signature) {
-            return;
+            return denied;
         }
         let index = build_index(read);
         log::info!(
@@ -544,78 +693,105 @@ impl Shared {
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Arc::new(index);
         cache.signature = Some(signature);
+        denied
     }
 }
 
-/// The profiles listed in `Local State`, read again only when it changed;
-/// None when it is missing or cannot be used.
-fn cache_profiles(cache: &mut Cache, path: &Path, file_stamp: Option<Stamp>) -> Option<Profiles> {
-    let file_stamp = file_stamp?;
-    if let Some((seen, profiles)) = cache.local_states.get(path) {
-        if *seen == file_stamp {
-            return profiles.clone();
-        }
+/// Whether a file refused before (and refused again now) was already
+/// logged: it is read on every reload until access is allowed, and logged
+/// once, also when it changed meanwhile (the browser rewrites `Local State`
+/// while it runs).
+fn logged_before<T>(previous: Option<&Cached<T>>, error: &ReadError) -> bool {
+    error.denied && previous.is_some_and(|cached| cached.denied)
+}
+
+/// The profiles listed in `Local State`, read again only when it changed
+/// (or was refused); None when it is missing or cannot be used. Also
+/// whether it was refused.
+fn cache_profiles(
+    cache: &mut Cache,
+    path: &Path,
+    file_stamp: Option<Stamp>,
+) -> (Option<Profiles>, bool) {
+    let Some(file_stamp) = file_stamp else {
+        return (None, metadata_denied(path));
+    };
+    let previous = cache.local_states.get(path);
+    if let Some(cached) = previous.filter(|cached| cached.stamp == file_stamp && !cached.denied) {
+        return (cached.value.clone(), false);
     }
-    let profiles = match read_limited(path, MAX_LOCAL_STATE_BYTES)
-        .and_then(|text| profiles_from_local_state(&text))
+    let (profiles, denied) = match read_limited(path, MAX_LOCAL_STATE_BYTES)
+        .and_then(|text| profiles_from_local_state(&text).map_err(ReadError::from))
     {
-        Ok(profiles) => Some(Arc::new(profiles)),
-        Err(reason) => {
-            log::warn!(
-                "The browser profiles in {} could not be read: {reason}",
-                path.display()
-            );
-            None
+        Ok(profiles) => (Some(Arc::new(profiles)), false),
+        Err(error) => {
+            if !logged_before(previous, &error) {
+                log::warn!(
+                    "The browser profiles in {} could not be read: {error}",
+                    path.display()
+                );
+            }
+            (None, error.denied)
         }
     };
-    cache
-        .local_states
-        .insert(path.to_path_buf(), (file_stamp, profiles.clone()));
-    profiles
+    cache.local_states.insert(
+        path.to_path_buf(),
+        Cached {
+            stamp: file_stamp,
+            value: profiles.clone(),
+            denied,
+        },
+    );
+    (profiles, denied)
 }
 
-/// The bookmarks of `path`, read again only when it changed. A file that
-/// cannot be read counts as empty until it changes.
+/// The bookmarks of `path`, read again only when it changed (or was
+/// refused), and whether it was refused. A file that cannot be read counts
+/// as empty until it changes.
 fn cache_bookmarks(
     cache: &mut Cache,
     path: &Path,
     file_stamp: Stamp,
     vendor: &Vendor,
-) -> Arc<Vec<Parsed>> {
-    if let Some((seen, parsed)) = cache.bookmarks.get(path) {
-        if *seen == file_stamp {
-            return Arc::clone(parsed);
-        }
+) -> (Arc<Vec<Parsed>>, bool) {
+    let previous = cache.bookmarks.get(path);
+    if let Some(cached) = previous.filter(|cached| cached.stamp == file_stamp && !cached.denied) {
+        return (Arc::clone(&cached.value), false);
     }
-    let parsed = match read_limited(path, MAX_BOOKMARKS_FILE_BYTES)
-        .and_then(|text| parse_bookmarks(&text))
+    let (parsed, denied) = match read_limited(path, MAX_BOOKMARKS_FILE_BYTES)
+        .and_then(|text| parse_bookmarks(&text).map_err(ReadError::from))
     {
-        Ok(parsed) => parsed,
-        Err(reason) => {
-            log::warn!(
-                "{} bookmarks in {} were left out: {reason}",
-                vendor.name,
-                path.display()
-            );
-            Vec::new()
+        Ok(parsed) => (parsed, false),
+        Err(error) => {
+            if !logged_before(previous, &error) {
+                log::warn!(
+                    "{} bookmarks in {} were left out: {error}",
+                    vendor.name,
+                    path.display()
+                );
+            }
+            (Vec::new(), error.denied)
         }
     };
     let parsed = Arc::new(parsed);
-    cache
-        .bookmarks
-        .insert(path.to_path_buf(), (file_stamp, Arc::clone(&parsed)));
-    parsed
+    cache.bookmarks.insert(
+        path.to_path_buf(),
+        Cached {
+            stamp: file_stamp,
+            value: Arc::clone(&parsed),
+            denied,
+        },
+    );
+    (parsed, denied)
 }
 
 /// The file as text, unless it is larger than `max_bytes`.
-fn read_limited(path: &Path, max_bytes: u64) -> Result<String, String> {
-    let file = fs::File::open(path).map_err(|error| error.to_string())?;
+fn read_limited(path: &Path, max_bytes: u64) -> Result<String, ReadError> {
+    let file = fs::File::open(path)?;
     let mut text = String::new();
-    file.take(max_bytes + 1)
-        .read_to_string(&mut text)
-        .map_err(|error| error.to_string())?;
+    file.take(max_bytes + 1).read_to_string(&mut text)?;
     if text.len() as u64 > max_bytes {
-        return Err(format!("it is larger than {max_bytes} bytes"));
+        return Err(format!("it is larger than {max_bytes} bytes").into());
     }
     Ok(text)
 }
@@ -650,10 +826,12 @@ fn profiles_from_local_state(text: &str) -> Result<Vec<Profile>, String> {
 }
 
 /// Without a usable `Local State`: the folders named `Default` or
-/// `Profile …` in the data folder, each named after its folder.
-fn profiles_on_disk(data_dir: &Path) -> Vec<Profile> {
-    let Ok(entries) = fs::read_dir(data_dir) else {
-        return Vec::new();
+/// `Profile …` in the data folder, each named after its folder. Also
+/// whether the folder could not be listed because it was refused.
+fn profiles_on_disk(data_dir: &Path) -> (Vec<Profile>, bool) {
+    let entries = match fs::read_dir(data_dir) {
+        Ok(entries) => entries,
+        Err(error) => return (Vec::new(), is_denied(&error)),
     };
     let profiles = entries
         .filter_map(Result::ok)
@@ -668,7 +846,7 @@ fn profiles_on_disk(data_dir: &Path) -> Vec<Profile> {
             dir,
         })
         .collect();
-    sorted_profiles(profiles)
+    (sorted_profiles(profiles), false)
 }
 
 /// A single plain folder name inside the data folder: nothing that could
@@ -903,16 +1081,56 @@ fn score(pattern: &matcher::Pattern, entry: &Entry) -> Option<Score> {
     .max()
 }
 
+/// The "Allow bookmark access" row, if a query of at least
+/// `ALLOW_ACCESS_MIN_CHARS` matches the start of a word of its title (in
+/// either language) or a keyword. Ranked like a bookmark title
+/// (`TITLE_PENALTY`), so it never passes a row whose name is exactly what
+/// was typed.
+fn allow_access_row(query: &Query) -> Option<Candidate> {
+    if query.text.chars().count() < ALLOW_ACCESS_MIN_CHARS {
+        return None;
+    }
+    let names = [ALLOW_ACCESS_TITLE_EN, ALLOW_ACCESS_TITLE_KO];
+    let score = query
+        .pattern
+        .best_score(
+            names
+                .into_iter()
+                .chain(ALLOW_ACCESS_KEYWORDS.iter().copied()),
+        )
+        .filter(|score| *score >= ALLOW_ACCESS_MIN_MATCH)?;
+    let (title, subtitle) = match query.locale {
+        Locale::En => (ALLOW_ACCESS_TITLE_EN, ALLOW_ACCESS_SUBTITLE_EN),
+        Locale::Ko => (ALLOW_ACCESS_TITLE_KO, ALLOW_ACCESS_SUBTITLE_KO),
+    };
+    Some(Candidate {
+        key: ALLOW_ACCESS_KEY.into(),
+        title: title.into(),
+        subtitle: Some(subtitle.into()),
+        kind: ResultKind::Bookmark,
+        icon: None,
+        revealable: false,
+        argument: None,
+        score: score - TITLE_PENALTY,
+    })
+}
+
 impl Provider for Bookmarks {
     fn id(&self) -> &'static str {
         PROVIDER_ID
     }
 
-    /// The best `MAX_CANDIDATES` bookmarks; an empty query lists none.
+    /// The best `MAX_CANDIDATES` bookmarks, and the "Allow bookmark access"
+    /// row while access is blocked and the query matches it; an empty query
+    /// lists none.
     fn search(&self, query: &Query) -> Vec<Candidate> {
         if query.text.is_empty() {
             return Vec::new();
         }
+        let access_row = self
+            .access_blocked()
+            .then(|| allow_access_row(query))
+            .flatten();
         let index = self.index();
         let mut found: Vec<(Score, &Entry)> = Vec::new();
         for (position, entry) in index.entries.iter().enumerate() {
@@ -927,34 +1145,36 @@ impl Provider for Bookmarks {
         found.sort_by(|(left, _), (right, _)| right.cmp(left));
         found.truncate(MAX_CANDIDATES);
         let mut targets = lock(&self.targets);
-        found
-            .into_iter()
-            .map(|(score, entry)| {
-                let browser = &index.browsers[entry.browser];
-                targets.bind(
-                    &entry.key,
-                    Target {
-                        url: entry.url.clone(),
-                        browser: browser.clone(),
-                    },
-                );
-                Candidate {
-                    key: entry.key.clone(),
-                    title: entry.title.clone(),
-                    subtitle: Some(entry.subtitle.clone()),
-                    kind: ResultKind::Bookmark,
-                    icon: browser.icon.as_deref().map(icons::url),
-                    revealable: false,
-                    argument: None,
-                    score,
-                }
-            })
-            .collect()
+        let bookmarks = found.into_iter().map(|(score, entry)| {
+            let browser = &index.browsers[entry.browser];
+            targets.bind(
+                &entry.key,
+                Target {
+                    url: entry.url.clone(),
+                    browser: browser.clone(),
+                },
+            );
+            Candidate {
+                key: entry.key.clone(),
+                title: entry.title.clone(),
+                subtitle: Some(entry.subtitle.clone()),
+                kind: ResultKind::Bookmark,
+                icon: browser.icon.as_deref().map(icons::url),
+                revealable: false,
+                argument: None,
+                score,
+            }
+        });
+        access_row.into_iter().chain(bookmarks).collect()
     }
 
     /// Opens the URL shown in the bookmark's browser, or in the system's
-    /// default browser if that one is no longer found.
+    /// default browser if that one is no longer found. The access row opens
+    /// the bookmark access notice.
     fn resolve(&self, key: &str) -> Option<Action> {
+        if key == ALLOW_ACCESS_KEY {
+            return Some(Action::OpenBookmarkAccessNotice);
+        }
         let target = lock(&self.targets).get(key).cloned()?;
         let found = self.shared.found();
         let browser = found
@@ -968,7 +1188,8 @@ impl Provider for Bookmarks {
         })
     }
 
-    /// Finds the browsers again and reads the files that changed.
+    /// Finds the browsers again and reads the files that changed. The
+    /// first time, tells `on_first_read` whether access is blocked.
     fn refresh(&self) {
         let found = (self.shared.discover)();
         *self
@@ -977,6 +1198,10 @@ impl Provider for Bookmarks {
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Arc::new(found);
         self.shared.reload();
+        let first_read = lock(&self.shared.first_read).take();
+        if let Some(first_read) = first_read {
+            first_read(self.access_blocked());
+        }
     }
 
     fn max_rows(&self) -> Option<usize> {
@@ -1739,6 +1964,191 @@ mod tests {
         );
         assert!(search(&bookmarks, "zzqfar").is_empty());
         assert_eq!(titles(&search(&bookmarks, "long.example")), ["Long page"]);
+    }
+
+    #[test]
+    fn only_a_refusal_counts_as_denied() {
+        assert!(is_denied(&io::Error::from(io::ErrorKind::PermissionDenied)));
+        assert!(!is_denied(&io::Error::from(io::ErrorKind::NotFound)));
+        #[cfg(unix)]
+        {
+            // EPERM (macOS without Full Disk Access) and EACCES.
+            assert!(is_denied(&io::Error::from_raw_os_error(1)));
+            assert!(is_denied(&io::Error::from_raw_os_error(13)));
+            // ENOENT.
+            assert!(!is_denied(&io::Error::from_raw_os_error(2)));
+        }
+        let missing = tempfile::tempdir().unwrap().path().join("gone");
+        assert!(!metadata_denied(&missing));
+        assert!(!profiles_on_disk(&missing).1);
+    }
+
+    #[test]
+    fn a_file_refused_again_is_logged_once_even_after_it_changed() {
+        let refused = || ReadError::from(io::Error::from(io::ErrorKind::PermissionDenied));
+        let cached = |stamp: Stamp, denied: bool| Cached {
+            stamp,
+            value: (),
+            denied,
+        };
+        let before: Stamp = (None, 10);
+        // Chrome rewrote `Local State`: a new time and size.
+        let rewritten = cached((Some(SystemTime::UNIX_EPOCH), 99), true);
+        assert!(logged_before(Some(&rewritten), &refused()));
+        assert!(logged_before(Some(&cached(before, true)), &refused()));
+        // Refused for the first time, or another failure: logged.
+        assert!(!logged_before::<()>(None, &refused()));
+        assert!(!logged_before(Some(&cached(before, false)), &refused()));
+        let broken = ReadError::from(String::from("it is broken"));
+        assert!(!logged_before(Some(&cached(before, true)), &broken));
+    }
+
+    /// A provider that counts refusals as blocked access, reading Chrome
+    /// from `dir`.
+    fn reporting(dir: &Path) -> Bookmarks {
+        let found = Discovery::tidy(vec![browser(CHROME, "Google Chrome")], None);
+        Bookmarks::reporting_denied(
+            vec![Source {
+                vendor: CHROME,
+                data_dir: dir.to_path_buf(),
+            }],
+            Box::new(move || found.clone()),
+        )
+    }
+
+    #[test]
+    fn a_missing_data_folder_or_file_is_not_blocked() {
+        let dir = tempfile::tempdir().unwrap();
+        let bookmarks = reporting(&dir.path().join("Never run"));
+        bookmarks.refresh();
+        assert!(!bookmarks.access_blocked());
+        let profile_only = data_dir(&[("Default", "Me", work_bookmarks())]);
+        fs::remove_file(profile_only.path().join("Default").join(BOOKMARKS_FILE)).unwrap();
+        let bookmarks = reporting(profile_only.path());
+        bookmarks.refresh();
+        assert!(!bookmarks.access_blocked());
+        assert!(search(&bookmarks, "allow bookmark").is_empty());
+    }
+
+    #[cfg(unix)]
+    fn set_mode(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_data_folder_blocks_until_allowed() {
+        let dir = data_dir(&[("Default", "Me", work_bookmarks())]);
+        set_mode(dir.path(), 0o000);
+        let bookmarks = reporting(dir.path());
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let record = Arc::clone(&told);
+        bookmarks.on_first_read(Box::new(move |blocked| lock(&record).push(blocked)));
+        bookmarks.refresh();
+        assert!(bookmarks.access_blocked());
+        assert_eq!(*lock(&told), [true]);
+        assert!(!bookmarks.check_access());
+        // Told once per run, not on later reads.
+        bookmarks.refresh();
+        assert_eq!(*lock(&told), [true]);
+        set_mode(dir.path(), 0o755);
+        assert!(bookmarks.check_access());
+        assert!(!bookmarks.access_blocked());
+        assert_eq!(
+            titles(&search(&bookmarks, "pull requests")),
+            ["Pull requests"]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_file_is_read_again_although_unchanged() {
+        let dir = data_dir(&[("Default", "Me", work_bookmarks())]);
+        let file = dir.path().join("Default").join(BOOKMARKS_FILE);
+        set_mode(&file, 0o000);
+        let bookmarks = reporting(dir.path());
+        bookmarks.refresh();
+        assert!(bookmarks.access_blocked());
+        assert!(search(&bookmarks, "pull requests")
+            .iter()
+            .all(|found| found.key == ALLOW_ACCESS_KEY));
+        // Same time and size: still read again, and the rows rebuilt.
+        set_mode(&file, 0o644);
+        bookmarks.panel_opened();
+        bookmarks.wait_for_reload();
+        assert!(!bookmarks.access_blocked());
+        assert_eq!(
+            titles(&search(&bookmarks, "pull requests")),
+            ["Pull requests"]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_access_row_shows_only_while_blocked_and_asked_for() {
+        let dir = data_dir(&[("Default", "Me", work_bookmarks())]);
+        let state = dir.path().join(LOCAL_STATE_FILE);
+        set_mode(&state, 0o000);
+        let profile = dir.path().join("Default");
+        set_mode(&profile, 0o000);
+        let bookmarks = reporting(dir.path());
+        bookmarks.refresh();
+        assert!(bookmarks.access_blocked());
+        let access = |text: &str, locale: Locale| {
+            bookmarks
+                .search(&Query::new(text, locale))
+                .into_iter()
+                .find(|found| found.key == ALLOW_ACCESS_KEY)
+        };
+        for text in [
+            "bookmark",
+            "Allow",
+            "북마크",
+            "권한",
+            "permission",
+            "full disk",
+        ] {
+            assert!(access(text, Locale::En).is_some(), "{text}");
+        }
+        for text in ["", "a", "zz", "chrome", "llow", "pull"] {
+            assert!(access(text, Locale::En).is_none(), "{text}");
+        }
+        let english = access("bookmark", Locale::En).unwrap();
+        assert_eq!(english.title, "Allow bookmark access");
+        assert_eq!(english.kind, ResultKind::Bookmark);
+        assert!(english.score < matcher::EXACT - TITLE_PENALTY + 1);
+        assert_eq!(
+            access("북마크", Locale::Ko).unwrap().title,
+            "북마크 접근 허용"
+        );
+        assert_eq!(
+            bookmarks.resolve(ALLOW_ACCESS_KEY),
+            Some(Action::OpenBookmarkAccessNotice)
+        );
+        set_mode(&state, 0o644);
+        set_mode(&profile, 0o755);
+        assert!(bookmarks.check_access());
+        assert!(access("bookmark", Locale::En).is_none());
+    }
+
+    #[test]
+    fn readable_files_are_not_blocked_and_tell_the_first_read() {
+        let dir = data_dir(&[("Default", "Me", work_bookmarks())]);
+        let bookmarks = reporting(dir.path());
+        let told = Arc::new(Mutex::new(Vec::new()));
+        let record = Arc::clone(&told);
+        bookmarks.on_first_read(Box::new(move |blocked| lock(&record).push(blocked)));
+        // Opening the panel before the first refresh does not count.
+        bookmarks.panel_opened();
+        bookmarks.wait_for_reload();
+        assert!(lock(&told).is_empty());
+        bookmarks.refresh();
+        assert_eq!(*lock(&told), [false]);
+        assert!(bookmarks.check_access());
+        assert!(search(&bookmarks, "bookmark")
+            .iter()
+            .all(|found| found.key != ALLOW_ACCESS_KEY));
     }
 
     #[test]

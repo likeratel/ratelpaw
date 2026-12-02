@@ -36,6 +36,7 @@ use tauri::{
 use crate::{
     clipboard::{scheme as clipboard_scheme, store::Store as ClipboardStore, ClipboardHistory},
     launcher::{
+        address::Addresses,
         apps::{AppIndex, Apps},
         bookmarks::Bookmarks,
         builtin::BuiltinCommands,
@@ -130,6 +131,9 @@ pub fn run() {
             commands::accessibility_status,
             commands::open_accessibility_settings,
             commands::close_permission_window,
+            commands::bookmark_access_status,
+            commands::open_full_disk_access_settings,
+            commands::restart_app,
             clipboard::commands::clipboard_list,
             clipboard::commands::clipboard_copy,
             clipboard::commands::clipboard_delete,
@@ -208,9 +212,11 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The result providers: built-in commands, window commands, apps, script
-/// commands, quicklinks, translation, the calculator, browser bookmarks,
+/// commands, quicklinks, translation, the calculator, web addresses, browser bookmarks,
 /// files and (after all of them) web search. The script, quicklink and web search providers are
-/// also managed on their own, so saving settings can update them.
+/// also managed on their own, so saving settings can update them. Bookmarks
+/// too, for the bookmark access notice; the first time they are read, a
+/// refusal (macOS: no Full Disk Access) opens that notice.
 fn build_launcher(
     app: &App,
     settings: &Settings,
@@ -242,6 +248,14 @@ fn build_launcher(
         Arc::clone(&usage),
     ));
     let bookmarks = Arc::new(Bookmarks::for_platform(home.clone()));
+    let handle = app.handle().clone();
+    bookmarks.on_first_read(Box::new(move |blocked| {
+        if blocked {
+            task::dispatch("Opening the bookmark access notice", async move {
+                permission_window::open_bookmarks_at_launch(&handle).await
+            });
+        }
+    }));
     let mut providers: Vec<Arc<dyn Provider>> = vec![
         Arc::new(BuiltinCommands),
         Arc::new(WindowCommands),
@@ -251,6 +265,7 @@ fn build_launcher(
         Arc::clone(&quicklinks) as Arc<dyn Provider>,
         Arc::clone(&translate) as Arc<dyn Provider>,
         Arc::new(Calculator),
+        Arc::new(Addresses::new()),
         Arc::clone(&bookmarks) as Arc<dyn Provider>,
     ];
     app.manage(script_provider);
@@ -263,8 +278,10 @@ fn build_launcher(
     let registry = Registry::with_usage(providers, usage)?;
     let icons = IconCache::for_platform(paths.app_cache_dir()?.join("icons"), app_index)
         .with_source(Arc::clone(&web) as Arc<dyn icons::IconSource>)
-        .with_source(bookmarks as Arc<dyn icons::IconSource>);
+        .with_source(Arc::clone(&bookmarks) as Arc<dyn icons::IconSource>);
     app.manage(web);
+    // The bookmark access notice checks access through it.
+    app.manage(bookmarks);
     Ok((registry, icons))
 }
 

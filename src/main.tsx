@@ -6,7 +6,7 @@ import { PanelApp } from "./panel/PanelApp";
 import { PermissionApp } from "./permission/PermissionApp";
 import { SettingsApp } from "./settings/SettingsApp";
 import { followLanguage } from "./shared/followLanguage";
-import { viewFromSearch } from "./view";
+import { permissionKindFromSearch, viewFromSearch } from "./view";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./styles/base.css";
 import "./styles/panel.css";
@@ -31,7 +31,11 @@ function Root() {
     case "settings":
       return <SettingsApp />;
     case "permission":
-      return <PermissionApp />;
+      return (
+        <PermissionApp
+          kind={permissionKindFromSearch(window.location.search)}
+        />
+      );
     case "panel":
       return <PanelApp />;
   }

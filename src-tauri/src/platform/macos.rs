@@ -322,6 +322,17 @@ extern "C" {
 const ACCESSIBILITY_SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
 
+/// System Settings › Privacy & Security › Full Disk Access.
+const FULL_DISK_ACCESS_SETTINGS_URL: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles";
+
+/// Opens System Settings at Full Disk Access, which reading other apps'
+/// data folders (browser bookmarks) needs. macOS has no prompt for it: the
+/// user turns RatelPaw on there.
+pub fn open_full_disk_access_settings() -> io::Result<()> {
+    open_url(FULL_DISK_ACCESS_SETTINGS_URL)
+}
+
 /// Whether ratelpaw has the Accessibility permission, which moving other
 /// apps' windows needs. Only checks; never prompts.
 pub fn accessibility_granted() -> bool {

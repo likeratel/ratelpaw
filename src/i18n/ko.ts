@@ -34,6 +34,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.kind.translate": "번역",
   "panel.kind.bookmark": "북마크",
   "panel.kind.calculator": "계산",
+  "panel.kind.url": "웹사이트",
   "panel.section.web": "웹 검색",
   "panel.section.app": "앱",
   "panel.section.file": "파일",
@@ -45,6 +46,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.section.translate": "번역",
   "panel.section.bookmark": "북마크",
   "panel.section.calculator": "계산기",
+  "panel.section.url": "웹사이트",
   "panel.noLocal":
     "이 컴퓨터에서 찾은 항목이 없습니다. 아래에서 웹을 검색해 보세요.",
   "panel.hint.quickRun": "바로 실행",
@@ -68,6 +70,12 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "permission.granted": "허용되었습니다. 이제 창을 옮길 수 있습니다.",
   "permission.openFailed": "시스템 설정을 열지 못했습니다.",
   "permission.closeFailed": "이 창을 닫지 못했습니다.",
+  "bookmarkAccess.title": "RatelPaw가 브라우저 북마크를 읽도록 허용해 주세요",
+  "bookmarkAccess.why":
+    "macOS에서는 개인정보 보호 및 보안 › 전체 디스크 접근 권한에서 켠 앱만 다른 앱의 데이터 폴더를 읽을 수 있습니다. RatelPaw는 북마크 파일만 읽고 외부로 보내지 않습니다.",
+  "bookmarkAccess.granted": "허용되었습니다. 이제 북마크를 검색할 수 있습니다.",
+  "bookmarkAccess.restart": "RatelPaw 다시 시작",
+  "bookmarkAccess.restartFailed": "RatelPaw를 다시 시작하지 못했습니다.",
   "output.exitCode": "종료 코드 {code}",
   "output.timedOut": "{seconds}초가 지나 중지됨",
   "output.signal": "시그널로 종료됨",
