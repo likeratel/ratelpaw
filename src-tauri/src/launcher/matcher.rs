@@ -112,7 +112,7 @@ impl Pattern {
         self.variants
             .iter()
             .filter_map(|variant| {
-                score_chars(&variant.chars, &text.chars, variant.allow_subsequence)
+                score_chars(&variant.chars, text, variant.allow_subsequence)
                     .map(|score| score.saturating_sub(variant.penalty))
             })
             .max()
@@ -129,13 +129,48 @@ impl Pattern {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Prepared {
     chars: Vec<char>,
+    /// Where a capital follows a lower-case letter (`Git` in RatelGit): a
+    /// word starts there although lower-casing hides it.
+    case_starts: Vec<bool>,
 }
 
 impl Prepared {
     pub fn new(text: &str) -> Self {
+        let chars: Vec<char> = normalize(text).chars().collect();
+        let case_starts = case_word_starts(text, chars.len());
+        Self { chars, case_starts }
+    }
+
+    /// Like `new`, but a capital does not start a word: for text whose
+    /// case means nothing, such as the random ids in a URL (`dQw4w9WgXcQ`).
+    pub fn ignoring_case_starts(text: &str) -> Self {
         Self {
             chars: normalize(text).chars().collect(),
+            case_starts: Vec::new(),
         }
+    }
+}
+
+/// For each character of `normalize(text)`, whether it starts a word only
+/// by its case: an upper-case letter right after a lower-case one. Each
+/// character's lower case is counted, so one that lower-cases to several
+/// (İ) keeps the rest aligned. Should whole-text lower-casing still differ
+/// in length, there are no such starts rather than misplaced ones.
+fn case_word_starts(text: &str, length: usize) -> Vec<bool> {
+    let composed: String = text.nfc().collect();
+    let mut starts = Vec::with_capacity(length);
+    let mut previous: Option<char> = None;
+    for character in composed.trim().chars() {
+        let starts_word = character.is_uppercase() && previous.is_some_and(char::is_lowercase);
+        for (index, _) in character.to_lowercase().enumerate() {
+            starts.push(starts_word && index == 0);
+        }
+        previous = Some(character);
+    }
+    if starts.len() == length {
+        starts
+    } else {
+        Vec::new()
     }
 }
 
@@ -177,11 +212,15 @@ fn matches_at(query: &[char], text: &[char], start: usize) -> bool {
         })
 }
 
-fn is_word_start(text: &[char], index: usize) -> bool {
-    index == 0 || (!text[index - 1].is_alphanumeric() && text[index].is_alphanumeric())
+fn is_word_start(text: &Prepared, index: usize) -> bool {
+    let chars = &text.chars;
+    index == 0
+        || (!chars[index - 1].is_alphanumeric() && chars[index].is_alphanumeric())
+        || text.case_starts.get(index).copied().unwrap_or(false)
 }
 
-fn score_chars(query: &[char], text: &[char], allow_subsequence: bool) -> Option<Score> {
+fn score_chars(query: &[char], prepared: &Prepared, allow_subsequence: bool) -> Option<Score> {
+    let text = prepared.chars.as_slice();
     if query.is_empty() || text.is_empty() {
         return None;
     }
@@ -200,7 +239,7 @@ fn score_chars(query: &[char], text: &[char], allow_subsequence: bool) -> Option
     let starts = 0..=text.len() - query.len();
     if starts
         .clone()
-        .any(|start| is_word_start(text, start) && matches_at(query, text, start))
+        .any(|start| is_word_start(prepared, start) && matches_at(query, text, start))
     {
         return Some(WORD_PREFIX);
     }
@@ -241,6 +280,22 @@ mod tests {
         assert_eq!(score("elp", "Quit ratelpaw"), Some(SUBSTRING));
         assert_eq!(score("qrp", "Quit ratelpaw"), Some(SUBSEQUENCE));
         assert_eq!(score("xyz", "Quit ratelpaw"), None);
+    }
+
+    #[test]
+    fn a_capital_inside_a_name_starts_a_word() {
+        assert_eq!(score("git", "RatelGit"), Some(WORD_PREFIX));
+        assert_eq!(score("hub", "GitHub Desktop"), Some(WORD_PREFIX));
+        assert_eq!(score("pal", "PayPal"), Some(WORD_PREFIX));
+        assert_eq!(score("elg", "RatelGit"), Some(SUBSTRING));
+        assert_eq!(score("git", "ratelgit"), Some(SUBSTRING));
+        assert_eq!(score("ml", "HTML"), Some(SUBSTRING));
+        // İ lower-cases to two characters; the start after it stays aligned.
+        assert_eq!(score("b", "İaB"), Some(WORD_PREFIX));
+        assert_eq!(
+            Pattern::new("xc").score_prepared(&Prepared::ignoring_case_starts("v=dQw4w9WgXcQ")),
+            Some(SUBSTRING)
+        );
     }
 
     #[test]
@@ -331,7 +386,9 @@ mod tests {
             "계산기",
             &nfd("계산기"),
             "Google Chrome",
+            "RatelGit",
             "  Café Menu ",
+            "İstanbulΣΣ",
             "시스템 설정",
             "",
         ];
@@ -345,6 +402,7 @@ mod tests {
             "ㅊㅗㄱㅐㅡㄷ",
             "rPtksrl",
             "café",
+            "git",
             "",
             "xyz",
         ];

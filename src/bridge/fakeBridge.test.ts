@@ -4,7 +4,7 @@ import {
   FAKE_CHOSEN_FOLDER,
   FAKE_TAKEN_SHORTCUTS,
 } from "./fakeBridge";
-import { fakeMatches } from "./fakeData";
+import { fakeMatches, fakeMatchesWordStart } from "./fakeData";
 import type { Bridge } from "./bridge";
 import type {
   Locale,
@@ -428,6 +428,14 @@ describe("fake ranking", () => {
     ]);
     expect(ids).toContain("window:center-third");
     expect(ids.indexOf("window:center-third")).toBeGreaterThan(1);
+  });
+
+  it("treats a capital inside a name as the start of a word", () => {
+    expect(fakeMatchesWordStart("git", "RatelGit")).toBe(true);
+    expect(fakeMatchesWordStart("hub", "GitHub Desktop")).toBe(true);
+    expect(fakeMatchesWordStart("elg", "RatelGit")).toBe(false);
+    expect(fakeMatchesWordStart("git", "ratelgit")).toBe(false);
+    expect(fakeMatchesWordStart("ml", "HTML")).toBe(false);
   });
 
   it("puts apps before scripts, windows and commands", async () => {

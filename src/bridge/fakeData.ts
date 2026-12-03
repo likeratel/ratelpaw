@@ -636,12 +636,14 @@ function initialOf(character: string): string | null {
 
 /**
  * Whether `query` matches the start of `text` or of a word in it, the
- * weakest match that lets an app lead in the core (`WORD_PREFIX`).
+ * weakest match that lets an app lead in the core (`WORD_PREFIX`). A
+ * capital after a lower-case letter starts a word too (`Git` in RatelGit).
  */
 export function fakeMatchesWordStart(query: string, text: string): boolean {
   const length = Array.from(query.normalize("NFC")).length;
   if (length === 0) return true;
   return text
+    .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
     .split(/\s+/u)
     .concat(text)
     .some((word) =>

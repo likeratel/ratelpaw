@@ -1052,7 +1052,7 @@ fn build_index(read: Vec<BrowserBookmarks>) -> Index {
                     title: bookmark.title.clone(),
                     matched_title: Prepared::new(&bookmark.title),
                     matched_folder: Prepared::new(&bookmark.folder),
-                    matched_url: Prepared::new(&match_url(&bookmark.url)),
+                    matched_url: Prepared::ignoring_case_starts(&match_url(&bookmark.url)),
                     subtitle: subtitle(shown_profile, &bookmark.folder, &bookmark.url),
                     url: bookmark.url.clone(),
                     browser: position,

@@ -1603,6 +1603,26 @@ mod tests {
             ids(&better, "eader").await,
             ["builtin:Open Reader", "app:Big Reader"]
         );
+        // `git`: RatelGit by the word its capital starts, a bookmark by its
+        // title's start less the bookmark penalty; the app comes first.
+        let git = registry(vec![
+            kinded(
+                "bookmark",
+                vec![(
+                    "GitHub Actions",
+                    ResultKind::Bookmark,
+                    matcher::PREFIX - 200,
+                )],
+            ),
+            kinded(
+                "app",
+                vec![("RatelGit", ResultKind::App, matcher::WORD_PREFIX)],
+            ),
+        ]);
+        assert_eq!(
+            ids(&git, "git").await,
+            ["app:RatelGit", "bookmark:GitHub Actions"]
+        );
     }
 
     #[test]
