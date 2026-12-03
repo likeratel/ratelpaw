@@ -61,6 +61,24 @@ test("file mode lists files only: no apps, commands or web search", async ({
     .toEqual(["file:/Users/me/Desktop/safari-bookmarks.html"]);
 });
 
+test("folders show as folders under the one Files heading", async ({
+  page,
+}) => {
+  await openFileSearch(page);
+  await page.keyboard.type("invoice");
+  const rows = page.getByRole("option");
+  await expect(rows).toHaveText([/Invoices/, /invoice-1042\.pdf/]);
+  await expect(rows.nth(0)).toHaveAttribute("data-kind", "folder");
+  await expect(rows.nth(0)).toContainText("Folder");
+  await expect(rows.nth(1)).toHaveAttribute("data-kind", "file");
+  await expect(rows.nth(1)).toContainText("File");
+  await expect(page.locator(".panel-section")).toHaveText(["Files"]);
+  await expect(page.locator(".panel-section")).toHaveAttribute(
+    "data-kind",
+    "file",
+  );
+});
+
 test("a file can be shown in its folder", async ({ page }) => {
   await openFileSearch(page);
   await page.keyboard.type("report");

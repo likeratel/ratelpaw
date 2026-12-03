@@ -31,6 +31,8 @@ export interface FakeApp {
 export interface FakeFile {
   readonly path: string;
   readonly folder: string;
+  /** A directory (not a package), shown as a folder. */
+  readonly isFolder?: boolean;
 }
 
 export const FAKE_COMMANDS: readonly FakeBuiltinCommand[] = [
@@ -309,6 +311,12 @@ export const FAKE_FILES: readonly FakeFile[] = [
     path: "/Users/me/Projects/ratelpaw/README.md",
     folder: "~/Projects/ratelpaw",
   },
+  {
+    path: "/Users/me/Documents/Invoices",
+    folder: "~/Documents",
+    isFolder: true,
+  },
+  { path: "/Users/me/Downloads/invoice-1042.pdf", folder: "~/Downloads" },
 ];
 
 /**

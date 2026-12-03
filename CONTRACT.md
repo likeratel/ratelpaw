@@ -110,6 +110,7 @@ type ResultKind =
   | "command"
   | "app"
   | "file"
+  | "folder"
   | "script"
   | "quicklink"
   | "setting"
@@ -528,8 +529,8 @@ complete, is ignored.
   under its match, so it holds the other-layout reading (−50) and a bookmark's title, folder and URL
   steps (see _Bookmarks_), and usage never moves a row to another level. So among rows that match
   equally well an app always comes first, however often the others were run; a better match of
-  another kind still comes before it. Files (file mode) are not split into levels: their scores
-  are halved, so they rank by score plus usage alone.
+  another kind still comes before it. Files and folders (file mode) are not split into levels:
+  their scores are halved, so they rank by score plus usage alone.
 - Apps first: the first rows in that order (at most as many as fit) are taken, whatever
   their kind. When many apps match at one level (one letter, say), they can fill the list and
   leave out rows of other kinds at that level and below; a row that matches better is never left
@@ -650,7 +651,11 @@ Searched only in the panel's file mode (`SearchRequest.scope` `"files"`, opened 
 shortcut or `builtin:file-search`); the launcher lists no files. Id `file:<absolute path>`. Looked up only from 2 characters on; better matches come first (the match levels of
 _Searching_), and among equal matches shallower paths come first. At most 30
 per query. Running opens the file with its default app; revealable. Hidden items, the insides of app
-bundles and `node_modules`/`__pycache__` folders are left out.
+bundles and `node_modules`/`__pycache__` folders are left out. A directory (following symbolic
+links) has kind `folder` and everything else kind `file`; a macOS package (`.pages`, `.rtfd`,
+`.key` and the like, as `NSWorkspace` reports, also through a link) opens as one document, so it
+is a `file`, and so is a path whose metadata cannot be read. Only the rows returned are checked. The panel lists files
+and folders under one heading.
 
 - macOS: Spotlight (`MDQuery`, in-process; no `mdfind` process or shell) for names containing the
   query text literally (case-insensitive). Initial consonants and keyboard-layout readings are not
@@ -661,7 +666,7 @@ bundles and `node_modules`/`__pycache__` folders are left out.
 - Windows: an index of Desktop, Documents and Downloads, up to four folder levels and 20,000 files,
   built at launch and refreshed with the app index. Files deeper or past the limit are not found.
   Every indexed name is matched like apps (initials and layout readings included), and the best
-  matches are kept.
+  matches are kept. Only files are indexed, so no folders are found there.
 
 ## Keyboard (panel)
 

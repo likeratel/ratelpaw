@@ -150,7 +150,21 @@ impl Provider for Files {
             )
         });
         found.truncate(MAX_FILES);
+        // Only the rows kept are checked, so a search costs at most
+        // `MAX_FILES` metadata reads.
         found
+            .into_iter()
+            .map(|candidate| {
+                if is_folder(Path::new(&candidate.key)) {
+                    Candidate {
+                        kind: ResultKind::Folder,
+                        ..candidate
+                    }
+                } else {
+                    candidate
+                }
+            })
+            .collect()
     }
 
     /// Any existing absolute path; the registry only lets issued ids get
@@ -171,6 +185,45 @@ impl Provider for Files {
     fn refresh(&self) {
         self.source.refresh();
     }
+}
+
+/// Whether `path` is shown as a folder: a directory, following symbolic
+/// links, that is not a package. A package (`.app`, `.pages`, `.rtfd`) opens
+/// as one document, so it stays a file. A path that cannot be read stays a
+/// file too.
+fn is_folder(path: &Path) -> bool {
+    if !std::fs::metadata(path).is_ok_and(|metadata| metadata.is_dir()) {
+        return false;
+    }
+    // The package check does not follow a link, so it is asked of the
+    // directory the link leads to.
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    !is_package(&target)
+}
+
+/// Whether Finder shows the directory at `path` as a single file.
+#[cfg(target_os = "macos")]
+fn is_package(path: &Path) -> bool {
+    use objc2::rc::autoreleasepool;
+    use objc2_app_kit::NSWorkspace;
+    use objc2_foundation::NSString;
+
+    let Some(path) = path.to_str() else {
+        return false;
+    };
+    // Searches run off the main thread. objc2 does not mark `NSWorkspace`
+    // main-thread-only and exposes this method as safe to call from any
+    // thread, and the icon renderer and browser discovery already use the
+    // shared workspace off the main thread the same way.
+    autoreleasepool(|_| {
+        NSWorkspace::sharedWorkspace().isFilePackageAtPath(&NSString::from_str(path))
+    })
+}
+
+/// Packages are a macOS notion; elsewhere every directory is a folder.
+#[cfg(not(target_os = "macos"))]
+fn is_package(_path: &Path) -> bool {
+    false
 }
 
 /// Dependency and cache folders whose files nobody searches for by name.
@@ -291,6 +344,64 @@ mod tests {
             files.resolve(directory.path().join("gone.txt").to_str().unwrap()),
             None
         );
+    }
+
+    fn leaked(path: &Path) -> &'static str {
+        Box::leak(path.to_str().unwrap().to_owned().into_boxed_str())
+    }
+
+    #[test]
+    fn directories_are_folders_and_the_rest_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let folder = directory.path().join("report drafts");
+        std::fs::create_dir(&folder).unwrap();
+        let file = directory.path().join("report.txt");
+        std::fs::write(&file, b"").unwrap();
+        let gone = directory.path().join("report gone");
+        let files = files(vec![leaked(&folder), leaked(&file), leaked(&gone)]);
+        let found = files.search(&Query::new("report", Locale::En));
+        let kind_of = |path: &Path| {
+            found
+                .iter()
+                .find(|candidate| candidate.key == path.to_str().unwrap())
+                .map(|candidate| candidate.kind)
+        };
+        assert_eq!(kind_of(&folder), Some(ResultKind::Folder));
+        assert_eq!(kind_of(&file), Some(ResultKind::File));
+        // Unreadable paths stay files.
+        assert_eq!(kind_of(&gone), Some(ResultKind::File));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn packages_are_files() {
+        let directory = tempfile::tempdir().unwrap();
+        // Spotlight results never include `.app` (see `is_noise`), so a
+        // document package stands for them.
+        let package = directory.path().join("Report.rtfd");
+        std::fs::create_dir(&package).unwrap();
+        let link = directory.path().join("report link");
+        std::os::unix::fs::symlink(&package, &link).unwrap();
+        let files = files(vec![leaked(&package), leaked(&link)]);
+        let found = files.search(&Query::new("report", Locale::En));
+        assert_eq!(found.len(), 2);
+        assert!(found
+            .iter()
+            .all(|candidate| candidate.kind == ResultKind::File));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_to_directories_are_folders() {
+        let directory = tempfile::tempdir().unwrap();
+        let folder = directory.path().join("drafts");
+        std::fs::create_dir(&folder).unwrap();
+        let link = directory.path().join("report drafts");
+        std::os::unix::fs::symlink(&folder, &link).unwrap();
+        let files = files(vec![leaked(&link)]);
+        let found = files.search(&Query::new("report", Locale::En));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].kind, ResultKind::Folder);
     }
 
     #[test]

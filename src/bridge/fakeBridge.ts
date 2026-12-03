@@ -717,7 +717,7 @@ function fileResults(query: string): SearchResult[] {
     id: `file:${file.path}`,
     title: fileName(file.path),
     subtitle: file.folder,
-    kind: "file",
+    kind: file.isFolder ? "folder" : "file",
     icon: null,
     revealable: true,
     argument: null,

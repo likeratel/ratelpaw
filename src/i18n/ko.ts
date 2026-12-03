@@ -22,6 +22,7 @@ export const ko: Readonly<Record<MessageKey, string>> = {
   "panel.kind.command": "명령",
   "panel.kind.app": "앱",
   "panel.kind.file": "파일",
+  "panel.kind.folder": "폴더",
   "panel.hint.revealFinder": "Finder에서 보기",
   "panel.hint.revealExplorer": "탐색기에서 보기",
   "panel.revealFailed": "“{title}”의 위치를 보여 주지 못했습니다.",

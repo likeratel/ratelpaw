@@ -176,6 +176,8 @@ pub enum ResultKind {
     Command,
     App,
     File,
+    /// A directory found in file mode (`folder`); packages stay `File`.
+    Folder,
     Script,
     Quicklink,
     /// A system settings pane (`setting`).
@@ -817,11 +819,11 @@ fn match_level(score: Score) -> u8 {
     (LEVEL_FLOORS.len() - below) as u8
 }
 
-/// The level a row is ranked by. Files (`SearchScope::Files`) all share one:
-/// their scores are halved (`files`), so the match levels do not apply, and
-/// they rank by score plus usage alone.
+/// The level a row is ranked by. Files and folders (`SearchScope::Files`) all
+/// share one: their scores are halved (`files`), so the match levels do not
+/// apply, and they rank by score plus usage alone.
 fn row_level(score: Score, result: &SearchResult) -> u8 {
-    if result.kind == ResultKind::File {
+    if matches!(result.kind, ResultKind::File | ResultKind::Folder) {
         0
     } else {
         match_level(score)
@@ -1656,21 +1658,26 @@ mod tests {
     #[tokio::test]
     async fn files_rank_by_score_and_usage_alone() {
         // File scores are halved, so the match levels do not apply: a file
-        // run often that matches a word can pass one that starts with the
-        // text.
+        // or folder run often that matches a word can pass one that starts
+        // with the text.
         let registry = registry_with_usage(
             vec![kinded(
                 "file",
                 vec![
                     ("report.txt", ResultKind::File, matcher::PREFIX / 2),
                     ("old report.txt", ResultKind::File, matcher::WORD_PREFIX / 2),
+                    ("old reports", ResultKind::Folder, matcher::WORD_PREFIX / 2),
                 ],
             )],
-            &["file:old report.txt"; 20],
+            &[
+                &["file:old report.txt"; 20][..],
+                &["file:old reports"; 10][..],
+            ]
+            .concat(),
         );
         assert_eq!(
             ids(&registry, "rep").await,
-            ["file:old report.txt", "file:report.txt"]
+            ["file:old report.txt", "file:old reports", "file:report.txt"]
         );
     }
 

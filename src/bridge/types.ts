@@ -23,6 +23,7 @@ export const RESULT_KINDS = [
   "command",
   "app",
   "file",
+  "folder",
   "script",
   "quicklink",
   "setting",

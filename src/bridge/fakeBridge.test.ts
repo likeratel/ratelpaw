@@ -117,6 +117,16 @@ describe("fake bridge", () => {
     ]);
   });
 
+  it("marks directories as folders in file mode", async () => {
+    const bridge = createFakeBridge();
+    const results = (await findFiles(bridge, "invoice")).results;
+    expect(results.map((result) => [result.kind, result.title])).toEqual([
+      ["folder", "Invoices"],
+      ["file", "invoice-1042.pdf"],
+    ]);
+    expect(results[0].revealable).toBe(true);
+  });
+
   it("looks for files only from two characters on, in file mode only", async () => {
     const bridge = createFakeBridge();
     expect((await findFiles(bridge, "")).results).toEqual([]);

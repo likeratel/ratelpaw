@@ -20,6 +20,7 @@ export const en = {
   "panel.kind.command": "Command",
   "panel.kind.app": "App",
   "panel.kind.file": "File",
+  "panel.kind.folder": "Folder",
   "panel.hint.revealFinder": "Show in Finder",
   "panel.hint.revealExplorer": "Show in Explorer",
   "panel.revealFailed": "Couldn't show “{title}” in its folder.",

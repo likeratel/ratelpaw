@@ -5,6 +5,7 @@ import {
   Earth,
   FileCode,
   FileText,
+  Folder,
   Globe,
   Languages,
   Link,
@@ -23,6 +24,7 @@ const KIND_ICONS: Readonly<Record<ResultKind, LucideIcon>> = {
   command: SquareTerminal,
   app: AppWindow,
   file: FileText,
+  folder: Folder,
   script: FileCode,
   quicklink: Link,
   setting: Settings2,
@@ -37,6 +39,7 @@ const KIND_LABELS: Readonly<Record<ResultKind, MessageKey>> = {
   command: "panel.kind.command",
   app: "panel.kind.app",
   file: "panel.kind.file",
+  folder: "panel.kind.folder",
   script: "panel.kind.script",
   quicklink: "panel.kind.quicklink",
   setting: "panel.kind.setting",
@@ -47,10 +50,16 @@ const KIND_LABELS: Readonly<Record<ResultKind, MessageKey>> = {
   web: "panel.kind.web",
 };
 
+/** The kind whose heading a kind's rows share: files and folders are one. */
+function sectionGroup(kind: ResultKind): ResultKind {
+  return kind === "folder" ? "file" : kind;
+}
+
 const KIND_SECTIONS: Readonly<Record<ResultKind, MessageKey>> = {
   command: "panel.section.command",
   app: "panel.section.app",
   file: "panel.section.file",
+  folder: "panel.section.file",
   script: "panel.section.script",
   quicklink: "panel.section.quicklink",
   setting: "panel.section.setting",
@@ -176,9 +185,12 @@ export function ResultList({
           const isSelected = index === selected;
           // The selected row shows the key that runs it.
           const keyLabel = isSelected ? "↵" : quickRunLabel(index, platform);
-          // A quiet heading wherever the kind changes; the web search items
-          // follow every other row, so they always get one.
-          const startsSection = results[index - 1]?.kind !== result.kind;
+          // A quiet heading wherever the kind's group changes; the web
+          // search items follow every other row, so they always get one.
+          const group = sectionGroup(result.kind);
+          const previous = results[index - 1];
+          const startsSection =
+            previous === undefined || sectionGroup(previous.kind) !== group;
           // Keyed by the row, so rows move (not remount) when late ones arrive.
           return (
             <Fragment key={result.id}>
@@ -187,9 +199,9 @@ export function ResultList({
                   className="panel-section"
                   role="presentation"
                   aria-hidden
-                  data-kind={result.kind}
+                  data-kind={group}
                 >
-                  {t(sectionOf(result.kind, platform))}
+                  {t(sectionOf(group, platform))}
                 </li>
               )}
               <li
