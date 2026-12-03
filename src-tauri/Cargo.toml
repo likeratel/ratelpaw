@@ -1,6 +1,6 @@
 [package]
 name = "ratelpaw"
-version = "0.5.1"
+version = "0.5.2"
 description = "A keyboard launcher that works offline"
 license = "MIT"
 edition = "2021"
